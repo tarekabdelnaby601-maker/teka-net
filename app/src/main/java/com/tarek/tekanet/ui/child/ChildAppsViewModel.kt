@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import com.tarek.tekanet.domain.enforcedBlocks
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -104,7 +105,7 @@ class ChildAppsViewModel @Inject constructor(
                     .catch { }
                     .collect { updated: DeviceSettings ->
                         settings = updated
-                        blockState = blockState.copy(parentBlocked = updated.blockedApps.toSet())
+                        blockState = blockState.copy(parentBlocked = updated.enforcedBlocks())
                         rebuild()
                     }
             }

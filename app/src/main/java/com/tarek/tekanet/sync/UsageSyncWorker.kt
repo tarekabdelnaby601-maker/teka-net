@@ -39,7 +39,8 @@ class UsageSyncWorker(
             WorkerEntryPoint::class.java,
         )
         return runCatching {
-            entry.syncManager().syncNow()
+            // A failed upload must not skip the enforcement check below.
+            runCatching { entry.syncManager().syncNow() }
             // The parent's phone measures itself and stops there: starting the monitoring
             // service on it would put a tunnel and a cut on the controller.
             val session = runCatching { entry.sessionRepository().current() }.getOrNull()

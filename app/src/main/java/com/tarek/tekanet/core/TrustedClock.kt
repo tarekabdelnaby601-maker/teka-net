@@ -44,6 +44,11 @@ object TrustedClock {
     private const val STORE = "trusted-clock"
     private const val KEY_SERVER_MILLIS = "serverMillis"
     private const val KEY_NEWEST_DAY = "newestDay"
+    private const val KEY_ELAPSED = "elapsedAtServer"
+    private const val KEY_BOOT = "bootCount"
+
+    @Volatile
+    private var bootCount: Int = -1
 
     @Volatile
     private var store: android.content.SharedPreferences? = null
@@ -61,11 +66,30 @@ object TrustedClock {
         }.getOrNull() ?: return
         store = prefs
         val saved = prefs.getLong(KEY_SERVER_MILLIS, 0L)
+        bootCount = runCatching {
+            android.provider.Settings.Global.getInt(
+                context.contentResolver,
+                android.provider.Settings.Global.BOOT_COUNT,
+                -1,
+            )
+        }.getOrDefault(-1)
         if (saved > serverMillis) {
-            serverMillis = saved
-            // Anchored to this process's monotonic clock: the restored time is a floor
-            // that only real elapsed time advances, so the device clock is not consulted.
-            elapsedAtServer = SystemClock.elapsedRealtime()
+            val elapsed = prefs.getLong(KEY_ELAPSED, -1L)
+            if (bootCount >= 0 && prefs.getInt(KEY_BOOT, -1) == bootCount &&
+                elapsed >= 0L && elapsed <= SystemClock.elapsedRealtime()
+            ) {
+                // Same boot: the monotonic clock still counts the time the process was gone.
+                serverMillis = saved
+                elapsedAtServer = elapsed
+            } else {
+                // A different boot, or an anchor that cannot be trusted. The saved time is
+                // still a floor: dropping it handed the clock back to the phone, so a
+                // reboot followed by a date moved forward changed the month key and lifted
+                // the quota - the exact hole this class exists to close. The monotonic clock
+                // restarted with the boot, so a fresh anchor is the only honest one.
+                serverMillis = saved
+                elapsedAtServer = SystemClock.elapsedRealtime()
+            }
         }
         val day = prefs.getString(KEY_NEWEST_DAY, null)
         if (!day.isNullOrBlank() && day > newestStoredDay) {
@@ -78,10 +102,14 @@ object TrustedClock {
     private fun persist() {
         val prefs = store ?: return
         runCatching {
-            prefs.edit()
-                .putLong(KEY_SERVER_MILLIS, serverMillis)
-                .putString(KEY_NEWEST_DAY, newestStoredDay)
-                .apply()
+            val editor = prefs.edit().putString(KEY_NEWEST_DAY, newestStoredDay)
+            // With no server time yet, keep the saved anchor: it guards against a rolled-back clock.
+            if (serverMillis > 0L) {
+                editor.putLong(KEY_SERVER_MILLIS, serverMillis)
+                    .putLong(KEY_ELAPSED, elapsedAtServer)
+                    .putInt(KEY_BOOT, bootCount)
+            }
+            editor.apply()
         }
     }
 

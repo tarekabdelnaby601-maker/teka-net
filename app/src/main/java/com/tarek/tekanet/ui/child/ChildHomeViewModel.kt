@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import com.tarek.tekanet.domain.enforcedBlocks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tarek.tekanet.core.UiText
@@ -227,7 +228,7 @@ class ChildHomeViewModel @Inject constructor(
                     .catch { }
                     .collect { updated ->
                         settings = updated
-                        _state.update { it.copy(blockedByParent = updated.blockedApps.toSet()) }
+                        _state.update { it.copy(blockedByParent = updated.enforcedBlocks()) }
                         recomputeQuota()
                         // The line has to follow the document: it used to be computed once
                         // and never again when the snapshot landed.

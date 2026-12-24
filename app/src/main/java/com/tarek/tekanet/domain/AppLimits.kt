@@ -26,6 +26,11 @@ object AppLimits {
         bytesByPackage: Map<String, Long>,
     ): Map<String, AppBlock> {
         if (!settings.perAppDataLimitsEnabled) return emptyMap()
+        if (!com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.APP_CAP)
+        ) {
+            return emptyMap()
+        }
 
         val blocked = mutableMapOf<String, AppBlock>()
         settings.perAppDataLimitsMb.forEach { (packageName, limitMb) ->

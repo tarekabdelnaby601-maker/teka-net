@@ -20,3 +20,13 @@ data class AppBlockState(
     /** True when the child may not change this app's state at all. */
     fun lockedByParent(packageName: String): Boolean = packageName in parentBlocked
 }
+
+/** The parent's blocks that are really enforced: none while the blocking area is switched off. */
+fun com.tarek.tekanet.data.model.DeviceSettings.enforcedBlocks(): Set<String> =
+    if (com.tarek.tekanet.domain.features.FeatureFlags
+            .isOn(this, com.tarek.tekanet.domain.features.FeatureId.BLOCKING)
+    ) {
+        blockedApps.toSet()
+    } else {
+        emptySet()
+    }

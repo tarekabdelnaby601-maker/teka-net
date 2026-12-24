@@ -152,6 +152,7 @@ class SavingModeVpnService : VpnService() {
         cutAll: Boolean = false,
         reason: CutReason = CutReason.NONE,
         startId: Int = 0,
+        fallbackFor: Set<String> = emptySet(),
     ) {
         if (destroyed) return
         // No closeTunnel() here. The old tunnel is closed only after the new one is
@@ -183,6 +184,16 @@ class SavingModeVpnService : VpnService() {
             cutAll == appliedCutAll &&
             installedEpoch == appliedInstalledEpoch
         ) {
+            // The controller may have invalidated the record, so publish all of it again.
+            vpnState.setApplied(
+                com.tarek.tekanet.data.repository.VpnState.Applied(
+                    valid = true,
+                    excluded = excluded,
+                    blocked = blocked,
+                    cutAll = cutAll,
+                    fallbackFor = fallbackFor,
+                ),
+            )
             // The same cut for a different reason still has to reach the screens: with a
             // manual cut and a spent quota both true, the child's line kept naming the
             // parent after the quota was what ran out.
@@ -278,6 +289,7 @@ class SavingModeVpnService : VpnService() {
                     cutAll = true,
                     reason = CutReason.RULES,
                     startId = startId,
+                    fallbackFor = excluded,
                 )
             } else {
                 // Per-app mode with nothing it was asked to block installed here: keep the
@@ -285,15 +297,8 @@ class SavingModeVpnService : VpnService() {
                 // invalid state, so the controller's dedupe never settled and every derive
                 // started and stopped this service again - about two hundred times a day
                 // for one block on an app this phone does not have.
-                vpnState.setApplied(
-                    VpnState.Applied(
-                        valid = true,
-                        excluded = excluded,
-                        blocked = blocked,
-                        cutAll = false,
-                    ),
-                )
                 closeTunnel()
+                vpnState.idleBlocked = blocked
                 if (startId != 0) stopSelfResult(startId) else stopSelf()
             }
             return
@@ -331,6 +336,7 @@ class SavingModeVpnService : VpnService() {
             // exact case the guard exists to protect.
             tunnelStartId = startId
             tun = established
+            vpnState.idleBlocked = null
             appliedExcluded = excluded
             appliedBlocked = blocked
             appliedCutAll = cutAll
@@ -348,6 +354,7 @@ class SavingModeVpnService : VpnService() {
                     excluded = excluded,
                     blocked = blocked,
                     cutAll = cutAll,
+                    fallbackFor = fallbackFor,
                 ),
             )
             // A self-pipe per tunnel: it wakes the drain the moment the tunnel is replaced

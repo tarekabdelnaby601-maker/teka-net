@@ -247,6 +247,7 @@ class VpnController @Inject constructor(
         lastReason = CutReason.NONE
         lastAppliedRequest = 0L
         // The dedupe reads what the service reports, so that is what has to be dropped.
+        vpnState.idleBlocked = null
         vpnState.setApplied(VpnState.Applied())
     }
 
@@ -337,7 +338,14 @@ class VpnController @Inject constructor(
         childRead?.let { lastLocalBlocks = it }
         limitRead?.let { lastLimitBlocks = it }
         val childBlocks = childRead ?: lastLocalBlocks
-        val limitBlocks = limitRead ?: lastLimitBlocks
+        // Switched off means lifted now, not at the next check.
+        val limitBlocks = if (com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.APP_CAP)
+        ) {
+            limitRead ?: lastLimitBlocks
+        } else {
+            emptySet()
+        }
         val localBlocks = childBlocks + limitBlocks
         // One decision, from one place. The blocked set, the excluded set, whether this is
         // a device-wide cut and why: read together so the tunnel, the dedupe and the label
@@ -375,8 +383,14 @@ class VpnController @Inject constructor(
             appliedNow.cutAll &&
             appliedNow.excluded.isEmpty() &&
             !cutAll &&
-            excluded.isNotEmpty() &&
+            excluded == appliedNow.fallbackFor &&
             appliedNow.blocked == blocked
+        // Nothing installed to block: there is no tunnel to wait for.
+        if (!vpnState.isActive.value && !cutAll && excluded.isEmpty() &&
+            blocked == vpnState.idleBlocked
+        ) {
+            return Outcome.APPLIED
+        }
         if (appliedNow.valid &&
             vpnState.isActive.value &&
             (
@@ -475,6 +489,8 @@ class VpnController @Inject constructor(
         // Manual mode: the device-wide switch is the only thing that cuts.
         if (settings.cutMode == CutMode.MANUAL) return false
         if (!settings.wifiQuotaEnabled || settings.wifiQuotaMb <= 0) return false
+        if (!com.tarek.tekanet.domain.features.FeatureFlags
+            .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)) return false
         if (settings.wifiQuotaAction != QuotaAction.BLOCK_ALL) return false
         val deviceId = runCatching { sessionRepository.current().deviceId }.getOrNull().orEmpty()
         // Null is "could not read", not zero: a cut must not be lifted on an unread month.

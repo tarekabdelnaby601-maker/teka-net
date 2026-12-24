@@ -13,6 +13,7 @@ enum class SelfCheckGroup(val title: String) {
     DATA("قاعدة البيانات والربط"),
     BLOCKING("الحجب والاستهلاك"),
     WIDGET("الويدجت"),
+    FEATURES("الميزات"),
 }
 
 /**

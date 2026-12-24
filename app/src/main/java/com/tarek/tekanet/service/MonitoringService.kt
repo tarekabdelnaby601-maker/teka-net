@@ -115,10 +115,60 @@ class MonitoringService : Service() {
     /** Command ids being handled, so a re-attached listener cannot replay them. */
     private val inFlightCommands = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /**
+     * Install and replace broadcasts reach only receivers registered at run time.
+     *
+     * Built here, not as a `PackageChangeReceiver()`: that class is a Hilt entry point, and
+     * a hand-built instance has neither of its injected fields - every access threw, every
+     * throw was swallowed by the runCatching around it, and the receiver did nothing. This
+     * one uses the service's own dependencies, which are injected for real.
+     */
+    private val packageReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_PACKAGE_ADDED,
+                Intent.ACTION_PACKAGE_REMOVED,
+                Intent.ACTION_PACKAGE_REPLACED,
+                Intent.ACTION_PACKAGE_FULLY_REMOVED,
+                -> Unit
+                else -> return
+            }
+            // Our own replacement is not a change the parent's list cares about.
+            if (intent.data?.schemeSpecificPart == packageName) return
+            // The service is alive and owns the scope: no goAsync is needed, and the work
+            // must not outlive it.
+            scope.launch {
+                runCatching {
+                    preferences.setMarker(
+                        com.tarek.tekanet.sync.PackageChangeReceiver.MARKER_INVENTORY_DIRTY,
+                        "1",
+                    )
+                }
+                // The tunnel was built from the old installed set: drop what the controller
+                // believes is applied and derive again, or a newly installed blocked app is
+                // never captured until something else changes.
+                runCatching { vpnController.invalidateApplied() }
+                runCatching { vpnController.rederive(VpnController.Reason.CHILD_BLOCKS) }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         notifications.ensureChannels()
         running = true
+        val packageFilter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            packageReceiver,
+            packageFilter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     /** The newest start id, so a stop only cancels work that nothing newer replaced. */
@@ -601,6 +651,8 @@ class MonitoringService : Service() {
                     getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
                 }.getOrDefault(true)
                 if (wasScreenOn && !screenOn) {
+                    // So the same app is derived again when the screen comes back.
+                    lastForegroundSeen = null
                     runCatching {
                         vpnController.rederive(
                             VpnController.Reason.FOREGROUND,
@@ -734,6 +786,9 @@ class MonitoringService : Service() {
         val installed = runCatching { catalog.installedApps().map { it.packageName }.toSet() }
             .getOrDefault(emptySet())
         if (settings.whitelist.any { it in installed }) return
+        // Only report a cut that the service really made for this reason.
+        val applied = vpnState.applied.value
+        if (!applied.cutAll || applied.fallbackFor.isEmpty()) return
         reportOnce("whitelistGone:${facts.today}") {
             val session = sessionRepository.current()
             alertRepository.report(
@@ -794,6 +849,8 @@ class MonitoringService : Service() {
         // Manual mode: the device-wide switch is the only thing that cuts.
         if (settings.cutMode == CutMode.MANUAL) return false
         if (!settings.wifiQuotaEnabled || settings.wifiQuotaMb <= 0) return false
+        if (!com.tarek.tekanet.domain.features.FeatureFlags
+            .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)) return false
         if (settings.wifiQuotaAction != QuotaAction.BLOCK_ALL) return false
         val quota = settings.wifiQuotaMb.toLong() * BYTES_PER_MB
         return facts.monthBytes >= quota
@@ -1057,6 +1114,7 @@ class MonitoringService : Service() {
         // The scope goes first: requestStop sets the barrier that a derive already past its
         // last suspension point reads before it starts anything, and cancelling afterwards
         // left that derive free to start a tunnel under a service that was going away.
+        runCatching { unregisterReceiver(packageReceiver) }
         scope.cancel()
         vpnController.requestStop()
         networkCallback?.let { callback ->

@@ -493,7 +493,12 @@ class FamilyRepository @Inject constructor(
             .collection(FirestorePaths.FAMILIES).document(familyId)
             .collection(FirestorePaths.DEVICES).document(deviceId)
         val existing = runCatching { ref.get().await() }.getOrNull()
-        if (existing?.exists() == true) return
+        // An unreadable document may exist: writing over it would erase its settings.
+        if (existing == null) {
+            runCatching { prefs.setMarker("parentDeviceWriteFailed", "1") }
+            return
+        }
+        if (existing.exists()) return
         val data = buildDeviceMap(
             deviceId = deviceId,
             familyId = familyId,

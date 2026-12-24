@@ -650,7 +650,7 @@
     <string name="widget_quota_off">الكوتة مقفولة</string>
     <string name="app_cap_blocked_note">التطبيق ده واقف لحد بكره: خلص حده النهارده، والحد بيتفك لوحده.</string>
     <string name="account_lookup_failed">دخلت الحساب، بس مقدرتش أتأكد من الفاميلي بتاعته. جرّب تاني.</string>
-    <string name="self_test_title">الفحص الذاتي</string>
+    <string name="self_test_title">تجربة وتشخيص</string>
     <string name="self_test_subtitle">بيفحص التطبيق جزء جزء ويقول لك إيه اللي مش شغال</string>
     <string name="self_test_run">ابدأ الفحص</string>
     <string name="self_test_running">بيتفحص...</string>
@@ -658,7 +658,7 @@
     <string name="self_test_copy">انسخ النتيجة</string>
     <string name="self_test_summary">نجح %1$d، فشل %2$d. أول مشكلة: %3$s</string>
     <string name="self_test_all_passed">نجح %1$d، ومفيش أي مشكلة.</string>
-    <string name="self_test_entry">الفحص الذاتي</string>
+    <string name="self_test_entry">تجربة وتشخيص</string>
     <string name="self_test_live_run">تجربة ٥ دقايق</string>
     <string name="self_test_live_stop">اقفل التجربة</string>
     <string name="self_test_live_copy">انسخ التجربة</string>

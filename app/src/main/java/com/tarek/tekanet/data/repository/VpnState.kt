@@ -39,7 +39,13 @@ class VpnState @Inject constructor() {
         val excluded: Set<String> = emptySet(),
         val blocked: Set<String> = emptySet(),
         val cutAll: Boolean = false,
+        /** The allow-list the service turned into a full cut because none of it is installed. */
+        val fallbackFor: Set<String> = emptySet(),
     )
+
+    /** A block list with no installed app: applied, with no tunnel. Survives closing the tunnel. */
+    @Volatile
+    var idleBlocked: Set<String>? = null
 
     private val _applied = MutableStateFlow(Applied())
     val applied: StateFlow<Applied> = _applied.asStateFlow()

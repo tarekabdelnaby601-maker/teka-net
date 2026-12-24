@@ -152,6 +152,37 @@ class VpnStopTest {
         assertEquals(setOf("com.example.bank", game), plan.excluded)
     }
 
+    // ---- the feature switches reach the tunnel ---------------------------------------
+
+    @Test
+    fun `switching blocking off lifts the parent's blocks from the tunnel`() {
+        val off = settings(blocked = listOf(game)).copy(disabledFeatures = listOf("blocking"))
+        val plan = VpnPolicy(off, emptySet()).plan(environment())
+        assertFalse("BLOCKING off must leave nothing to enforce", plan.active)
+        assertTrue(plan.blocked.isEmpty())
+    }
+
+    @Test
+    fun `switching blocking off keeps the child's own stop in force`() {
+        // The child stopped an app himself: that is his own decision, not the parent's list,
+        // and it survives the area being switched off.
+        val off = settings().copy(disabledFeatures = listOf("blocking"))
+        val plan = VpnPolicy(off, setOf(game)).plan(environment())
+        assertTrue(plan.active)
+        assertEquals(setOf(game), plan.blocked)
+    }
+
+    @Test
+    fun `switching the daily cap off stops the cap from blocking anything`() {
+        val capped = settings().copy(
+            perAppDataLimitsEnabled = true,
+            perAppDataLimitsMb = mapOf(game to 1),
+            disabledFeatures = listOf("appCap"),
+        )
+        val blocks = com.tarek.tekanet.domain.AppLimits.blocked(capped, mapOf(game to 5_000_000L))
+        assertTrue("APP_CAP off must compute no blocks", blocks.isEmpty())
+    }
+
     // ---- the plan is the same answer the two halves gave -----------------------------
 
     @Test

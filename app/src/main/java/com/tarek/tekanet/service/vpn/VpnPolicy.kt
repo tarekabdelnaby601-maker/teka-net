@@ -63,7 +63,14 @@ class VpnPolicy(
      * is the state a lifted block has to reach, and the one the stop path is built on.
      */
     fun plan(environment: VpnEnvironment): VpnPlan {
-        val blocked = settings.blockedApps.toSet() + extraBlocked
+        // The feature switch covers the parent's list; child stops and data limits stay.
+        val parentBlocks = if (com.tarek.tekanet.domain.features.FeatureFlags
+            .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.BLOCKING)) {
+            settings.blockedApps.toSet()
+        } else {
+            emptySet()
+        }
+        val blocked = parentBlocks + extraBlocked
         val manualCut = settings.cutMode == CutMode.MANUAL && settings.cutInternet
         val allowed = allowedPackages(environment)
         val restricted = restrictionActive(environment)

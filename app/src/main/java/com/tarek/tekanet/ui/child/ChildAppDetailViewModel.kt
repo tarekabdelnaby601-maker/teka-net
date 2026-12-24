@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import com.tarek.tekanet.domain.enforcedBlocks
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -85,7 +86,7 @@ class ChildAppDetailViewModel @Inject constructor(
     private var chartDays: Map<String, Long> = emptyMap()
 
     private val blockState: AppBlockState
-        get() = AppBlockState(parentBlocked = settings.blockedApps.toSet(), childBlocked = childBlocked)
+        get() = AppBlockState(parentBlocked = settings.enforcedBlocks(), childBlocked = childBlocked)
 
     init {
         viewModelScope.launch {

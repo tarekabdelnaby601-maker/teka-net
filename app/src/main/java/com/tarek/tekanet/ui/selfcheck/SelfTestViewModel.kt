@@ -56,6 +56,7 @@ class SelfTestViewModel @Inject constructor(
     private val liveRunner: LiveRunRunner,
     private val usageRepository: com.tarek.tekanet.data.repository.UsageRepository,
     private val catalog: com.tarek.tekanet.data.usage.AppCatalog,
+    private val featureChecks: FeatureChecks,
 ) : ViewModel() {
 
     init {
@@ -313,6 +314,8 @@ class SelfTestViewModel @Inject constructor(
         _report.value = null
         _rows.value = CHECKS.mapIndexed { index, check ->
             SelfCheckRow(id = index, title = check.first, group = check.second)
+        } + featureChecks.checks.mapIndexed { index, check ->
+            SelfCheckRow(id = CHECKS.size + index, title = check.first, group = SelfCheckGroup.FEATURES)
         }
         viewModelScope.launch {
             // Inside the coroutine, for the same reason as the live run's facts.
@@ -332,6 +335,12 @@ class SelfTestViewModel @Inject constructor(
             step(10) { markers() }
             step(11) { pairingOrMint() }
             step(12) { widget() }
+            featureChecks.checks.forEachIndexed { index, check ->
+                step(CHECKS.size + index) {
+                    val result = check.second()
+                    Result(result.ok, result.detail, result.skipped)
+                }
+            }
             _settings.value = buildSettings()
             _report.value = SelfCheckReport(
                 rows = _rows.value,

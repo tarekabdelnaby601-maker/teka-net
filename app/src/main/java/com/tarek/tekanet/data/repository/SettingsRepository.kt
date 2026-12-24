@@ -49,6 +49,10 @@ class SettingsRepository @Inject constructor(
                     close(error)
                     return@addSnapshotListener
                 }
+                // A document missing from the offline cache says nothing about the rules.
+                if (snapshot != null && !snapshot.exists() && snapshot.metadata.isFromCache) {
+                    return@addSnapshotListener
+                }
                 @Suppress("UNCHECKED_CAST")
                 val map = snapshot?.get("settings") as? Map<String, Any?>
                 val settings = DeviceSettings.fromMap(map)
