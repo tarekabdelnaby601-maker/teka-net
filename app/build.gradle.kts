@@ -37,8 +37,8 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 965
-        versionName = "0.9.65"
+        versionCode = 967
+        versionName = "0.9.67"
 
         // The email-link mails come back into the app on the project's own hosting domain,
         // which is only known once the Firebase config exists. Read from
@@ -90,6 +90,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
     implementation(composeBom)
     debugImplementation(composeBom)

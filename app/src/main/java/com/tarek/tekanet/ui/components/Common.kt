@@ -130,6 +130,8 @@ fun ScreenScaffold(
      * measured with no height limit, which is why the choice lives here.
      */
     scrollable: Boolean = true,
+    /** Chrome pinned under the scrolling area: the app's one bottom bar lives here. */
+    bottomBar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val reduceMotion = rememberReduceMotion()
@@ -189,6 +191,10 @@ fun ScreenScaffold(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     content()
+                }
+
+                if (bottomBar != null) {
+                    bottomBar()
                 }
             }
         }

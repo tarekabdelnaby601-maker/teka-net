@@ -25,7 +25,9 @@ import com.tarek.tekanet.ui.onboarding.OnboardingScreen
 import com.tarek.tekanet.ui.pairing.PairingScreen
 import com.tarek.tekanet.ui.parent.AppDetailScreen
 import com.tarek.tekanet.ui.parent.DeviceAppsScreen
-import com.tarek.tekanet.ui.parent.DeviceHubScreen
+import com.tarek.tekanet.ui.parent.ChildDetailScreen
+import com.tarek.tekanet.ui.parent.ControlCodeScreen
+import com.tarek.tekanet.ui.parent.UpdateScreen
 import com.tarek.tekanet.ui.parent.DeviceSection
 import com.tarek.tekanet.ui.parent.DeviceSectionScreen
 import com.tarek.tekanet.ui.parent.DeviceStatsScreen
@@ -58,6 +60,8 @@ object Routes {
     const val SPEED_PANEL = "speed_panel"
     const val SUMMARY = "summary"
     const val SELF_TEST = "self_test"
+    const val CONTROL_CODE = "control_code"
+    const val UPDATE = "update"
     const val SETTINGS = "settings"
     const val FEATURES_SELF = "features_self"
 
@@ -96,6 +100,8 @@ private val PARENT_ROUTES = setOf(
     // pairing, and a phone left on it must not come back unlocked.
     Routes.SETTINGS,
     Routes.FEATURES_SELF,
+    Routes.CONTROL_CODE,
+    Routes.UPDATE,
 )
 
 private fun isParentRoute(route: String?): Boolean {
@@ -212,6 +218,14 @@ fun AppNavHost(
             )
         }
 
+        composable(Routes.CONTROL_CODE) {
+            ControlCodeScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.UPDATE) {
+            UpdateScreen(onBack = { navController.popBackStack() })
+        }
+
         composable(Routes.SELF_TEST) {
             SelfTestScreen(
                 onBack = { navController.popBackStack() },
@@ -299,6 +313,8 @@ fun AppNavHost(
                 onOpenSpeedPanel = { navController.navigate(Routes.SPEED_PANEL) },
                 onOpenSummary = { navController.navigate(Routes.SUMMARY) },
                 onOpenPackage = { navController.navigate(Routes.PACKAGE) },
+                onOpenControlCode = { navController.navigate(Routes.CONTROL_CODE) },
+                onOpenUpdate = { navController.navigate(Routes.UPDATE) },
                 // The only way to repair a mistyped address: change-email exists on the
                 // account screen, and the dashboard had no route to it.
                 // The email card lives in settings now, so a row about the account opens
@@ -311,7 +327,7 @@ fun AppNavHost(
             arguments = listOf(navArgument("deviceId") { type = NavType.StringType }),
         ) { entry ->
             val deviceId = entry.arguments?.getString("deviceId").orEmpty()
-            DeviceHubScreen(
+            ChildDetailScreen(
                 onBack = { navController.popBackStack() },
                 onOpenStats = { navController.navigate(Routes.deviceStats(deviceId)) },
                 onOpenSection = { section -> navController.navigate(Routes.deviceSection(deviceId, section)) },

@@ -99,6 +99,7 @@ fun TekaNetTheme(
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalDarkTheme provides darkTheme,
+        LocalPalette provides if (darkTheme) DarkPalette else LightPalette,
     ) {
         MaterialTheme(
             colorScheme = colors,
