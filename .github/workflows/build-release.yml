@@ -31,7 +31,28 @@ jobs:
           cache: gradle
 
       - name: Set up the Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          set -euo pipefail
+          # The runner image already carries the SDK; only the pieces the build needs
+          # are installed, and only when they are missing. The setup-android action is
+          # not used: its default install of the 'tools' package fails on current
+          # command-line tools, and this tree needs nothing beyond platform 34 and
+          # build-tools 34.
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          SM=$(command -v sdkmanager || true)
+          if [ -z "$SM" ]; then
+            SM=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true)
+          fi
+          if [ -n "$SM" ]; then
+            yes | "$SM" --licenses >/dev/null 2>&1 || true
+            [ -d "$SDK/platforms/android-34" ] || yes | "$SM" "platforms;android-34" >/dev/null
+            [ -d "$SDK/build-tools/34.0.0" ] || yes | "$SM" "build-tools;34.0.0" >/dev/null
+          fi
+          ls "$SDK/build-tools" | sort -V | tail -3
 
       - name: Read the version from the build file
         id: version
@@ -67,7 +88,7 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           set -euo pipefail
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
           UNSIGNED=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -1)
           test -n "$UNSIGNED"
           OUT="$RUNNER_TEMP/tekanet-${VERSION_NAME}.apk"
@@ -86,7 +107,7 @@ jobs:
           APK: ${{ steps.sign.outputs.apk }}
         run: |
           set -euo pipefail
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
           EXPECTED="bf9c182c9d07dca6966d428ee7e0f2eae08a9806cbef6afb1b2ec5265cfbd6bb"
           GOT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1 | tr 'A-F' 'a-f' | tr -d ':')
           echo "Signing certificate SHA-256: $GOT"
@@ -115,7 +136,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="build-${GITHUB_RUN_NUMBER}"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
           CERT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1)
           {
             echo "Teka Net $VERSION_NAME (versionCode $VERSION_CODE)."
