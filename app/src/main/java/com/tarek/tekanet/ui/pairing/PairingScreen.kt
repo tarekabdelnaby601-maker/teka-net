@@ -206,6 +206,14 @@ fun PairingScreen(
             )
         }
 
+        if (state.noBackend) {
+            // The honest sentence: this is the build, not the phone, and nothing on this
+            // screen can change it.
+            NoticeCard(
+                text = stringResource(R.string.pairing_no_backend),
+                tone = NoticeTone.Error,
+            )
+        }
         state.error?.let { error ->
             NoticeCard(text = error.asString(), tone = NoticeTone.Error)
         }

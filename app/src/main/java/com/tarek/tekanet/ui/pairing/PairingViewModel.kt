@@ -24,7 +24,10 @@ import kotlinx.coroutines.launch
 class PairingViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val sessionRepository: SessionRepository,
+    firebase: com.tarek.tekanet.core.FirebaseProvider,
 ) : ViewModel() {
+
+    private val backendConfigured: Boolean = firebase.isConfigured
 
     data class UiState(
         val loading: Boolean = true,
@@ -34,6 +37,15 @@ class PairingViewModel @Inject constructor(
         val error: UiText? = null,
         /** No parent session or no family: no code can be made from here. */
         val notParent: Boolean = false,
+        /**
+         * This build has no Firebase configuration at all.
+         *
+         * Not the same as a network failure and not something the phone can fix: the app
+         * was compiled without google-services.json, so every read and write has nowhere
+         * to go. Said as itself, because "not configured on the server, talk to whoever
+         * made the app" was a dead end for the person holding the phone.
+         */
+        val noBackend: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -47,11 +59,23 @@ class PairingViewModel @Inject constructor(
 
     fun generateCode() {
         viewModelScope.launch {
+            if (!backendConfigured) {
+                // Nothing to attempt: there is no server in this build. Saying it once is
+                // the whole fix; a write would only fail with a worse message.
+                _state.update { it.copy(loading = false, noBackend = true, error = null) }
+                return@launch
+            }
             val session = sessionRepository.current()
             val familyId = session.familyId
             if (!session.isParent || familyId.isNullOrBlank()) {
+                // Named as itself: this phone is not in a family, so there is nothing to
+                // pair it with until it joins one.
                 _state.update {
-                    it.copy(loading = false, notParent = true, error = UiText.Res(R.string.error_generic))
+                    it.copy(
+                        loading = false,
+                        notParent = true,
+                        error = UiText.Res(R.string.pairing_no_family),
+                    )
                 }
                 return@launch
             }

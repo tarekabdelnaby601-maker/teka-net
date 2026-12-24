@@ -826,4 +826,6 @@
     <string name="join_clear">امسح الكود</string>
     <string name="join_create_instead">مفيش كود؟ اعمل عيلة جديدة</string>
     <string name="child_join_again">ادخل كود الربط</string>
+    <string name="pairing_no_backend">النسخة اللي متثبتة دي متعملة من غير إعدادات السيرفر، فمفيش كود بيتولد ومفيش ربط بين تليفونين. الحل إن النسخة تتبني تاني بإعدادات Firebase بتاعتها، وبعدها كل حاجة هتشتغل.</string>
+    <string name="pairing_no_family">التليفون ده مش مربوط بعيلة، فمفيش كود يتولد. اربط التليفون بعيلة الأول، وبعدها الكود هيظهر هنا.</string>
 </resources>

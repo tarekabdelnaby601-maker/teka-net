@@ -29,6 +29,27 @@ fun firebaseProjectId(): String {
     }.getOrDefault("")
 }
 
+/**
+ * A release built without the Firebase config is an app that cannot pair, sign in or sync,
+ * and it looks installed and healthy until someone tries. That happened: a build reached a
+ * phone with no backend and every screen that needed one said "not configured on the
+ * server". The release build now refuses to run without the file.
+ */
+val verifyFirebaseConfig by tasks.registering {
+    doFirst {
+        if (!file("google-services.json").exists()) {
+            throw GradleException(
+                "app/google-services.json is missing. A release built without it cannot pair, " +
+                    "sign in or sync. Put the Firebase project's file in app/ and build again.",
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    dependsOn(verifyFirebaseConfig)
+}
+
 android {
     namespace = "com.tarek.tekanet"
     compileSdk = 34
@@ -37,8 +58,8 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 968
-        versionName = "0.9.68"
+        versionCode = 969
+        versionName = "0.9.69"
 
         // The email-link mails come back into the app on the project's own hosting domain,
         // which is only known once the Firebase config exists. Read from
