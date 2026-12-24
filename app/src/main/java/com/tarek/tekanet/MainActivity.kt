@@ -45,6 +45,12 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var pickerHold: com.tarek.tekanet.data.repository.PickerHold
 
+    @Inject
+    lateinit var appLockState: com.tarek.tekanet.data.repository.AppLockState
+
+    @Inject
+    lateinit var pinRepository: com.tarek.tekanet.data.repository.PinRepository
+
     /**
      * The screen a notification asked for, as state.
      *
@@ -77,6 +83,14 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
+                    // The app's own lock, decided before anything else is drawn. Null
+                    // while the stored answer is still being read, so the first frame is
+                    // neither the app nor a password prompt it may not need.
+                    var appLockOn by remember { mutableStateOf<Boolean?>(null) }
+                    val appUnlocked by appLockState.unlocked.collectAsState()
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        appLockOn = runCatching { pinRepository.hasAppLock() }.getOrDefault(false)
+                    }
                     val update by updater.state.collectAsStateWithLifecycle()
                     // Collected for the whole life of the composition, not only while the
                     // activity is started: the flag has to reach the graph the moment the
@@ -100,7 +114,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    if (update.required && !isParent) {
+                    if (appLockOn == null) {
+                        com.tarek.tekanet.ui.components.LoadingScreen()
+                    } else if (appLockOn == true && !appUnlocked) {
+                        // Before the update gate and before the graph: nothing behind this
+                        // can be seen, tapped or read off the recents thumbnail.
+                        com.tarek.tekanet.ui.lock.AppLockScreen(onUnlocked = {})
+                    } else if (update.required && !isParent) {
                         // Coming back from the installer has to re-read the installed
                         // version, or a download that succeeded and an install that did
                         // nothing left the phone on this screen with a dead button.

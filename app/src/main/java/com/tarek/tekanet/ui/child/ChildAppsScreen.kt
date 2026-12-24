@@ -185,6 +185,15 @@ private fun AppRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        } else if (tile.lockedByParent) {
+            // The same, for the other rule that holds an app shut from this screen: the
+            // button is drawn as unavailable and the row says who set the block, so a tap
+            // that does nothing is never the only answer the child gets.
+            Text(
+                text = stringResource(R.string.child_apps_parent_blocked),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         BlockButton(
             blocked = tile.blocked,
@@ -210,11 +219,25 @@ private fun BlockButton(blocked: Boolean, enabled: Boolean, onClick: () -> Unit)
         if (blocked) R.string.apps_unblock_button else R.string.apps_block_button,
     )
     if (blocked) {
+        // A block this screen cannot lift is drawn muted, not solid: it used to look exactly
+        // like a live button, so the tap that was refused read as a button that does not
+        // work - on the one screen where the app was also still blocked.
         Box(
             modifier = Modifier
-                .shadow(elevation = 10.dp, shape = shape, ambientColor = Azure, spotColor = Azure)
+                .then(
+                    if (enabled) {
+                        Modifier.shadow(
+                            elevation = 10.dp,
+                            shape = shape,
+                            ambientColor = Azure,
+                            spotColor = Azure,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .clip(shape)
-                .background(Azure)
+                .background(if (enabled) Azure else Azure.copy(alpha = 0.35f))
                 .clickable(enabled = enabled, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
@@ -222,7 +245,7 @@ private fun BlockButton(blocked: Boolean, enabled: Boolean, onClick: () -> Unit)
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                color = Color.White.copy(alpha = if (enabled) 1f else 0.65f),
             )
         }
     } else {

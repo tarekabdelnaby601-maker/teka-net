@@ -59,6 +59,16 @@ class AppPreferences @Inject constructor(
 
         val PIN_HASH = stringPreferencesKey("pin_hash")
         val PIN_SALT = stringPreferencesKey("pin_salt")
+
+        /**
+         * The app's own lock, which is a different thing from the parent's code above.
+         *
+         * Its own keys on purpose: the code locks the parent's screens inside the app, and
+         * this locks the app itself before anything is drawn. Neither replaces the other,
+         * and turning one off must never clear the other.
+         */
+        val APP_LOCK_HASH = stringPreferencesKey("app_lock_hash")
+        val APP_LOCK_SALT = stringPreferencesKey("app_lock_salt")
         val ACTIVE_PAIRING_CODE = stringPreferencesKey("active_pairing_code")
         val MARKERS = stringPreferencesKey("markers")
         val LAST_VALUES = stringPreferencesKey("last_values")
@@ -126,6 +136,28 @@ class AppPreferences @Inject constructor(
         val hash = prefs[Keys.PIN_HASH] ?: return null
         val salt = prefs[Keys.PIN_SALT] ?: return null
         return PinRecord(hash = hash, salt = salt)
+    }
+
+    /** The app lock's own hash, or null when the lock is off. */
+    suspend fun appLock(): PinRecord? {
+        val prefs = context.dataStore.data.first()
+        val hash = prefs[Keys.APP_LOCK_HASH] ?: return null
+        val salt = prefs[Keys.APP_LOCK_SALT] ?: return null
+        return PinRecord(hash = hash, salt = salt)
+    }
+
+    suspend fun saveAppLock(hash: String, salt: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.APP_LOCK_HASH] = hash
+            prefs[Keys.APP_LOCK_SALT] = salt
+        }
+    }
+
+    suspend fun removeAppLock() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.APP_LOCK_HASH)
+            prefs.remove(Keys.APP_LOCK_SALT)
+        }
     }
 
     suspend fun activePairingCode(): String? = context.dataStore.data.first()[Keys.ACTIVE_PAIRING_CODE]

@@ -468,6 +468,19 @@ class ChildHomeViewModel @Inject constructor(
         // The tunnel publishes its own state when it is really up. Reading isActive in the
         // same breath as the request said الحماية متوقفة right after the tap, because
         // establish() has not run yet.
+        // The line and the counts are re-read on the same beat: this runs every time the
+        // screen comes back to the front, which is exactly after a block was set or lifted
+        // on the apps page, and the status used to describe the list as it was when the
+        // screen was first built.
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    blockedByChild = runCatching { preferences.childBlockedApps() }
+                        .getOrDefault(emptySet()),
+                )
+            }
+            refreshPermissions()
+        }
         vpnController.rederiveSoon(VpnController.Reason.CHILD_BLOCKS)
     }
 

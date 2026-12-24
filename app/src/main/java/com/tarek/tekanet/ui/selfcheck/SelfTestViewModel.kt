@@ -16,14 +16,18 @@ import com.tarek.tekanet.data.repository.SettingsRepository
 import com.tarek.tekanet.data.repository.VpnState
 import com.tarek.tekanet.data.usage.DevicePermissions
 import com.tarek.tekanet.data.usage.UsageCollector
+import com.tarek.tekanet.domain.selfcheck.SelfCheckGroup
 import com.tarek.tekanet.domain.selfcheck.SelfCheckReport
 import com.tarek.tekanet.domain.selfcheck.SelfCheckRow
 import com.tarek.tekanet.domain.selfcheck.SelfCheckState
+import com.tarek.tekanet.domain.selfcheck.SettingRow
+import com.tarek.tekanet.domain.selfcheck.SettingTarget
 import com.tarek.tekanet.widget.UsageWidgetProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -46,15 +50,23 @@ class SelfTestViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val usageCollector: UsageCollector,
     private val preferences: AppPreferences,
+    private val pinRepository: com.tarek.tekanet.data.repository.PinRepository,
     private val permissions: DevicePermissions,
     private val vpnState: VpnState,
     private val liveRunner: LiveRunRunner,
+    private val usageRepository: com.tarek.tekanet.data.repository.UsageRepository,
+    private val catalog: com.tarek.tekanet.data.usage.AppCatalog,
 ) : ViewModel() {
 
     init {
         // A run killed by the system never reaches its finally: the baseline it wrote down
         // is applied here, before anything else, on the next launch.
-        viewModelScope.launch { runCatching { liveRunner.restoreIfPending() } }
+        viewModelScope.launch {
+            runCatching { liveRunner.restoreIfPending() }
+            // Filled on open, not only after a run: the card is the app's state, and it is
+            // worth reading before anything has been checked.
+            _settings.value = buildSettings()
+        }
     }
 
     private val _rows = MutableStateFlow<List<SelfCheckRow>>(emptyList())
@@ -66,6 +78,11 @@ class SelfTestViewModel @Inject constructor(
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
+    private val _settings = MutableStateFlow<List<SettingRow>>(emptyList())
+
+    /** The general settings card: every setting in the app and its value now. */
+    val settings: StateFlow<List<SettingRow>> = _settings.asStateFlow()
+
     private val _report = MutableStateFlow<String?>(null)
 
     /** The text the copy button puts on the clipboard, once a run has finished. */
@@ -73,6 +90,176 @@ class SelfTestViewModel @Inject constructor(
 
     /** Each check gets its own budget: one that hangs must not hold the screen. */
     private val budget = 8_000L
+
+    // ---- the guided run -------------------------------------------------------------
+
+    /** One step of the guided run: what to do, and what the phone can measure after it. */
+    data class GuidedStep(
+        val title: String,
+        val instruction: String,
+        /** The package whose bytes this step measures, when there is one. */
+        val measure: String? = null,
+        /** This step checks that a block was lifted, not that bytes moved. */
+        val expectUnblocked: Boolean = false,
+    )
+
+    data class GuidedState(
+        val steps: List<GuidedStep> = emptyList(),
+        val index: Int = 0,
+        /** Between "start" and the first answer the panel waits for him, and says so. */
+        val waiting: Boolean = false,
+        /** One line per answered step, in order. */
+        val answers: List<String> = emptyList(),
+        val finished: Boolean = false,
+    ) {
+        val current: GuidedStep? get() = steps.getOrNull(index)
+        val answered: Int get() = answers.size
+    }
+
+    private val _guided = MutableStateFlow(GuidedState())
+    val guided: StateFlow<GuidedState> = _guided.asStateFlow()
+
+    /** What the measured package had used when the step began. */
+    private var guidedBaseline: Long = 0L
+
+    /**
+     * Starts the guided run: the app names what to open and waits for his word.
+     *
+     * The automatic run changed settings and judged them by itself, which could never see
+     * the two things that matter most - a real app losing its internet, and a notification
+     * reaching a person. Here he does the thing, the phone measures what it can around it,
+     * and every step is either confirmed by him or skipped by him. Nothing changes this
+     * phone's settings, so there is nothing to put back.
+     */
+    fun startGuided() {
+        viewModelScope.launch {
+            val blocked = vpnState.applied.value.blocked.firstOrNull()
+            val label = blocked?.let { runCatching { catalog.label(it) }.getOrDefault(it) }
+            val steps = buildList {
+                if (blocked != null && label != null) {
+                    add(
+                        GuidedStep(
+                            title = "التطبيق المحجوب",
+                            instruction = "افتح «$label» دلوقتي وجرّب تستخدمه. المفروض ميفتحش خالص. ارجع هنا وقول عملت.",
+                            measure = blocked,
+                        ),
+                    )
+                }
+                add(
+                    GuidedStep(
+                        title = "تطبيق مش محجوب",
+                        instruction = "افتح أي تطبيق تاني مش في قايمة الحجب، واتأكد إنه شغال. ارجع هنا وقول عملت.",
+                    ),
+                )
+                if (blocked != null && label != null) {
+                    add(
+                        GuidedStep(
+                            title = "شيل الحجب",
+                            instruction = "من صفحة التطبيقات، دوس «سيب النت» على «$label»، وارجع هنا وقول عملت.",
+                            measure = blocked,
+                            expectUnblocked = true,
+                        ),
+                    )
+                    add(
+                        GuidedStep(
+                            title = "افتحه تاني",
+                            instruction = "افتح «$label» تاني. المفروض يشتغل دلوقتي من غير ما تقفل التطبيق.",
+                            measure = blocked,
+                        ),
+                    )
+                }
+            }
+            guidedBaseline = bytesNow(steps.firstOrNull()?.measure)
+            _guided.value = GuidedState(steps = steps, waiting = true)
+        }
+    }
+
+    /** He did the step: measure what the phone can see and move on. */
+    fun guidedConfirm() {
+        val state = _guided.value
+        val step = state.current ?: return
+        viewModelScope.launch {
+            val line = runCatching { judge(step) }.getOrDefault("${step.title}: مش قادر أقيس")
+            _guided.value = state.copy(
+                answers = state.answers + line,
+                index = state.index + 1,
+                waiting = false,
+            )
+            advanceGuided()
+        }
+    }
+
+    /** He skipped it: recorded as skipped, not as a pass. */
+    fun guidedSkip() {
+        val state = _guided.value
+        val step = state.current ?: return
+        _guided.value = state.copy(
+            answers = state.answers + "${step.title}: اتخطى",
+            index = state.index + 1,
+            waiting = false,
+        )
+        viewModelScope.launch { advanceGuided() }
+    }
+
+    fun guidedClose() {
+        _guided.value = GuidedState()
+    }
+
+    /** Moves to the next step, or closes the run when there is nothing after this one. */
+    private suspend fun advanceGuided() {
+        val state = _guided.value
+        val next = state.steps.getOrNull(state.index) ?: run {
+            _guided.value = state.copy(finished = true, waiting = false)
+            return
+        }
+        guidedBaseline = bytesNow(next.measure)
+        _guided.value = state.copy(waiting = true)
+    }
+
+    /** Today's bytes for one package, or null when the day has no row for it. */
+    private suspend fun bytesNow(packageName: String?): Long {
+        if (packageName == null) return 0L
+        return runCatching {
+            val session = sessionRepository.current()
+            usageRepository.observeCachedApps(session.deviceId, usageCollector.todayKey())
+                .first()
+                .firstOrNull { it.packageName == packageName }
+                ?.wifiBytes
+                ?: 0L
+        }.getOrDefault(0L)
+    }
+
+    /**
+     * What the step came out as.
+     *
+     * The two measurements that mean something: a blocked app that moved bytes was not
+     * blocked, and an app that was given back and moved nothing was still cut. Everything
+     * else is his word, recorded as his word rather than as a pass.
+     */
+    private suspend fun judge(step: GuidedStep): String {
+        if (step.expectUnblocked) {
+            val stillBlocked = runCatching { preferences.childBlockedApps() }
+                .getOrDefault(emptySet())
+                .contains(step.measure)
+            val parentBlocked = runCatching { vpnState.applied.value.blocked }
+                .getOrDefault(emptySet())
+                .contains(step.measure)
+            return if (stillBlocked || parentBlocked) {
+                "${step.title}: لسه متحجب — الحجب ما اتشالش"
+            } else {
+                "${step.title}: اتشال"
+            }
+        }
+        val measure = step.measure
+        if (measure == null) return "${step.title}: تمام (كلامك)"
+        val now = bytesNow(measure)
+        val moved = now - guidedBaseline
+        return if (moved > 0L) {
+            "${step.title}: اشتغل ونقل $moved بايت"
+        } else {
+            "${step.title}: مفيش ولا بايت — متوقف"
+        }
+    }
 
     private val _liveSteps = MutableStateFlow<List<com.tarek.tekanet.domain.selfcheck.LiveStep>>(emptyList())
     val liveSteps: StateFlow<List<com.tarek.tekanet.domain.selfcheck.LiveStep>> =
@@ -124,10 +311,13 @@ class SelfTestViewModel @Inject constructor(
         if (_running.value) return
         _running.value = true
         _report.value = null
-        _rows.value = TITLES.mapIndexed { index, title -> SelfCheckRow(id = index, title = title) }
+        _rows.value = CHECKS.mapIndexed { index, check ->
+            SelfCheckRow(id = index, title = check.first, group = check.second)
+        }
         viewModelScope.launch {
             // Inside the coroutine, for the same reason as the live run's facts.
             _facts.value = buildFacts()
+            _settings.value = buildSettings()
             // In order, one at a time, each depending only on what is above it.
             step(0) { Result(true, "") }
             step(1) { account() }
@@ -142,7 +332,12 @@ class SelfTestViewModel @Inject constructor(
             step(10) { markers() }
             step(11) { pairingOrMint() }
             step(12) { widget() }
-            _report.value = SelfCheckReport(_rows.value, _facts.value).toPlainText()
+            _settings.value = buildSettings()
+            _report.value = SelfCheckReport(
+                rows = _rows.value,
+                facts = _facts.value,
+                settings = _settings.value,
+            ).toPlainText()
             _running.value = false
         }
     }
@@ -184,6 +379,91 @@ class SelfTestViewModel @Inject constructor(
             "الجهاز: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
             "المساحة: ${spaceLabel()}",
             "معرّف التثبيت: ${installId()}",
+        )
+    } catch (error: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * The general settings card: every setting the app has, and what it is set to now.
+     *
+     * Read from where each one really lives rather than from this screen's own copies: the
+     * point of the card is to answer "what is this phone set to" in one look, and a value
+     * read from a screen's state would answer a different question.
+     */
+    private suspend fun buildSettings(): List<SettingRow> = try {
+        val session = sessionRepository.current()
+        val cached = runCatching { settingsRepository.cachedOrNull(session.deviceId) }.getOrNull()
+        val settings = cached ?: com.tarek.tekanet.data.model.DeviceSettings()
+        val childBlocks = runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet())
+        val limitBlocks = runCatching { preferences.perAppBlockedApps() }.getOrDefault(emptySet())
+        val notices = runCatching { preferences.dataNoticesEnabled() }.getOrDefault(true)
+        val appLock = runCatching { pinRepository.hasAppLock() }.getOrDefault(false)
+        val code = runCatching { pinRepository.hasPin() }.getOrDefault(false)
+        val offFeatures = com.tarek.tekanet.domain.features.FeatureId.entries.filter {
+            !com.tarek.tekanet.domain.features.FeatureFlags.isOn(settings, it)
+        }
+        fun onOff(value: Boolean): String = if (value) "شغال" else "مقفول"
+        listOf(
+            SettingRow(
+                label = "الإيميل",
+                value = auth.currentEmail ?: "مش مربوط",
+                target = SettingTarget.ACCOUNT,
+            ),
+            SettingRow(
+                label = "قفل التطبيق",
+                value = if (appLock) "شغال" else "مقفول",
+                target = SettingTarget.SETTINGS,
+            ),
+            SettingRow(
+                label = "الدور",
+                value = when {
+                    session.isParent -> "الجهاز الرئيسي"
+                    session.isChild -> "جهاز"
+                    else -> "مش متظبط"
+                },
+                target = SettingTarget.SETTINGS,
+            ),
+            SettingRow(label = "الفاميلي", value = session.familyName ?: "مش مربوط"),
+            SettingRow(label = "كود التحكم", value = if (code) "متظبط" else "مش متظبط"),
+            SettingRow(
+                label = "الميزات المقفولة",
+                value = if (offFeatures.isEmpty()) {
+                    "كل الميزات شغالة"
+                } else {
+                    "${offFeatures.size} من ${com.tarek.tekanet.domain.features.FeatureId.entries.size}"
+                },
+                target = SettingTarget.FEATURES,
+            ),
+            SettingRow(
+                label = "متابعة الاستخدام",
+                value = onOff(settings.monitoringEnabled),
+            ),
+            SettingRow(label = "مزامنة الاستخدام", value = onOff(settings.syncEnabled)),
+            SettingRow(
+                label = "وضع المقدمة بس",
+                value = onOff(settings.foregroundOnly),
+            ),
+            SettingRow(
+                label = "الحصة الشهرية",
+                value = if (settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0) {
+                    "${settings.wifiQuotaMb} ميجا"
+                } else {
+                    "مقفولة"
+                },
+            ),
+            SettingRow(
+                label = "حجم الباقة",
+                value = if (settings.packageMb > 0) "${settings.packageMb} ميجا" else "مش متحدد",
+            ),
+            SettingRow(
+                label = "تطبيقات متوقفة",
+                value = "${settings.blockedApps.size + childBlocks.size + limitBlocks.size}",
+            ),
+            SettingRow(
+                label = "تنبيهات البيانات على الجهاز ده",
+                value = onOff(notices),
+            ),
         )
     } catch (error: Throwable) {
         emptyList()
@@ -294,13 +574,34 @@ class SelfTestViewModel @Inject constructor(
         Result(false, "مقدرتش أتحقق")
     }
 
-    private fun tunnel(): Result = try {
+    /**
+     * The tunnel, in the state it is really in.
+     *
+     * The row used to say "no blocking right now" for a phone with rules and no tunnel,
+     * which read as a pass over the one failure that matters: an app the list says is cut
+     * off and the internet reaching it anyway. It names stopped as stopped, and a rule with
+     * no tunnel as the failure it is.
+     */
+    private suspend fun tunnel(): Result = try {
         val active = vpnState.isActive.value
         val applied = vpnState.applied.value
+        val session = sessionRepository.current()
+        val child = runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet())
+        val limits = runCatching { preferences.perAppBlockedApps() }.getOrDefault(emptySet())
+        val cached = runCatching { settingsRepository.cachedOrNull(session.deviceId) }.getOrNull()
+        val rules = child.size + limits.size + (cached?.blockedApps?.size ?: 0)
+        val allowed = cached?.whitelist?.size ?: 0
         when {
-            !active -> Result(true, "مفيش حجب شغال دلوقتي")
+            // The tunnel is down and nothing is set: stopped, and that is the whole truth.
+            !active && rules == 0 && allowed == 0 -> Result(true, "الحجب متوقف، ومفيش تطبيق متوقف")
+            // The tunnel is down while apps are still set: the block exists on paper and
+            // nothing is enforcing it.
+            !active -> Result(false, "الحجب متوقف وفيه $rules تطبيق المفروض متوقف")
             applied.cutAll -> Result(true, "الحجب شغال: كل النت مقطوع")
-            applied.blocked.isNotEmpty() -> Result(true, "الحجب شغال: ${applied.blocked.size} تطبيق")
+            applied.blocked.isNotEmpty() ->
+                Result(true, "الحجب شغال: ${applied.blocked.size} تطبيق")
+            applied.excluded.isNotEmpty() ->
+                Result(true, "الحجب شغال: ${applied.excluded.size} تطبيق مسموح والباقي متوقف")
             else -> Result(true, "الحجب شغال")
         }
     } catch (error: Throwable) {
@@ -359,21 +660,27 @@ class SelfTestViewModel @Inject constructor(
         Result(false, "مقدرتش أتحقق من الويدجت")
     }
 
+    /**
+     * The checks, in the order they run, each in the section it belongs to.
+     *
+     * The index is the row id and the run order at once: the steps below are called by
+     * number, so this list and that sequence have to stay the same length.
+     */
     private companion object {
-        val TITLES = listOf(
-            "النسخة والجهاز",
-            "الحساب",
-            "الاتصال بقاعدة البيانات",
-            "الفاميلي",
-            "إعدادات الجهاز",
-            "إذن الـ VPN",
-            "إذن الاستخدام",
-            "التنبيهات",
-            "حالة الحجب",
-            "قراءة الاستهلاك",
-            "مخزن العلامات",
-            "الكود",
-            "الويدجت",
+        val CHECKS = listOf(
+            "النسخة والجهاز" to SelfCheckGroup.VERSION,
+            "الحساب" to SelfCheckGroup.ACCOUNT,
+            "الاتصال بقاعدة البيانات" to SelfCheckGroup.DATA,
+            "الفاميلي" to SelfCheckGroup.ACCOUNT,
+            "إعدادات الجهاز" to SelfCheckGroup.DATA,
+            "إذن الـ VPN" to SelfCheckGroup.PERMISSIONS,
+            "إذن الاستخدام" to SelfCheckGroup.PERMISSIONS,
+            "التنبيهات" to SelfCheckGroup.PERMISSIONS,
+            "حالة الحجب" to SelfCheckGroup.BLOCKING,
+            "قراءة الاستهلاك" to SelfCheckGroup.BLOCKING,
+            "مخزن العلامات" to SelfCheckGroup.DATA,
+            "الكود" to SelfCheckGroup.DATA,
+            "الويدجت" to SelfCheckGroup.WIDGET,
         )
     }
 }

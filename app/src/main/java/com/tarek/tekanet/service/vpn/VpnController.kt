@@ -19,6 +19,7 @@ import com.tarek.tekanet.data.usage.UsageCollector
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -203,7 +204,7 @@ class VpnController @Inject constructor(
             if (sessionRead.isFailure) return@withContext Outcome.UNKNOWN
             val session = sessionRead.getOrNull()
             if (session == null || session.familyId.isNullOrBlank() || !session.isChild) {
-                stopLocked()
+                stopAndConfirm()
                 return@withContext Outcome.NOTHING
             }
             deriveAndApply(reason, settings, foreground, nothingInFront)
@@ -211,7 +212,7 @@ class VpnController @Inject constructor(
 
     /** Stops the tunnel, in order with any apply that is running or queued. */
     suspend fun stop() = mutex.withLock {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { stopLocked() }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { stopAndConfirm() }
     }
 
     /**
@@ -276,7 +277,7 @@ class VpnController @Inject constructor(
             ?: return Outcome.UNKNOWN
         val deviceId = session.deviceId
         if (deviceId.isBlank()) {
-            stopLocked()
+            stopAndConfirm()
             return Outcome.NOTHING
         }
         val settings = handed
@@ -294,7 +295,7 @@ class VpnController @Inject constructor(
         // returned early and left the tunnel running on mobile data, capturing and dropping
         // every app: WhatsApp, the bank, everything. Off Wi-Fi nothing may be enforced.
         if (!environment.onWifi) {
-            stopLocked()
+            stopAndConfirm()
             return Outcome.NOTHING
         }
 
@@ -338,39 +339,28 @@ class VpnController @Inject constructor(
         val childBlocks = childRead ?: lastLocalBlocks
         val limitBlocks = limitRead ?: lastLimitBlocks
         val localBlocks = childBlocks + limitBlocks
-        val blocked = settings.blockedApps.toSet() + localBlocks
+        // One decision, from one place. The blocked set, the excluded set, whether this is
+        // a device-wide cut and why: read together so the tunnel, the dedupe and the label
+        // below cannot disagree about the same state.
+        // The quota branch reads the counter itself: this used to read the cut reason the
+        // tunnel had published, which is this very decision's output.
+        val plan = VpnPolicy(settings, localBlocks).plan(environment)
+        val blocked = plan.blocked
+        val excluded = plan.excluded
+        val cutAll = plan.cutAll
+        val cutReason = plan.reason
 
-        val policy = VpnPolicy(settings, localBlocks)
-        val manualCut = settings.cutMode == CutMode.MANUAL && settings.cutInternet
-        // Read from the counter itself. This used to read the cut reason the tunnel had
-        // published, which is this very decision's output: the policy's quota branch could
-        // never run, and a tick could name the wrong reason for the cut on screen.
-        val quotaCut = environment.quotaExhausted
-        val restricted = policy.restrictionActive(environment)
-        val allowed = policy.allowedPackages(environment)
-        // A device-wide cut only when the policy leaves nothing allowed. A spent quota with
-        // always-allowed apps on the list cut everything except this app, so WhatsApp and
-        // the bank lost the internet for the rest of the month, which is the opposite of
-        // what the always-allowed switch promises.
-        val cutAll = manualCut || (restricted && allowed.isEmpty())
-        val rulesCut = restricted && allowed.isEmpty()
-        val cutReason = when {
-            manualCut -> CutReason.PARENT
-            quotaCut -> CutReason.QUOTA
-            rulesCut -> CutReason.RULES
-            else -> CutReason.NONE
-        }
-
-        val excluded = if (cutAll || allowed.isEmpty()) emptySet() else allowed
-
-        if (!cutAll && excluded.isEmpty() && blocked.isEmpty()) {
-            stopLocked()
+        // Nothing is blocked, nothing is excluded and nothing is cut: the tunnel has to be
+        // down. This is the state a block that was lifted ends in, and it is decided before
+        // anything else so no later branch can keep a tunnel alive for an empty rule set.
+        if (!plan.active) {
+            stopAndConfirm()
             return Outcome.NOTHING
         }
         if (!isPrepared()) {
             // Consent is gone: tear down anything still running rather than leaving a
             // tunnel in place that we no longer control.
-            stopLocked()
+            stopAndConfirm()
             return Outcome.NOTHING
         }
         // Compared against what the service reports it really installed, not against what
@@ -433,13 +423,12 @@ class VpnController @Inject constructor(
     }
 
     private fun stopLocked() {
-        if (lastExcluded.isEmpty() &&
-            lastBlocked.isEmpty() &&
-            !lastCutAll &&
-            !vpnState.isActive.value
-        ) {
-            return
-        }
+        // No memory check in front of the stop any more. It used to skip the stop when this
+        // class's own record was empty, and that record is cleared by every settings
+        // snapshot, every package change and every service restart: a tunnel that was
+        // really running then outlived the rule that built it, and every later derive
+        // skipped the stop the same way, so nothing ever tore it down. stopService on a
+        // service that is not running costs nothing.
         lastExcluded = emptySet()
         lastBlocked = emptySet()
         lastCutAll = false
@@ -456,6 +445,26 @@ class VpnController @Inject constructor(
         // throws when it comes from a worker or from onDestroy, and the tunnel then stayed
         // up with the app believing it was down.
         runCatching { context.stopService(Intent(context, SavingModeVpnService::class.java)) }
+    }
+
+    /**
+     * Stops, then asks the only thing that knows whether a tunnel exists.
+     *
+     * The service publishes the truth after it really closes, so its state is the answer and
+     * not this class's memory of what it asked for. A stop that did not take is sent once
+     * more, and a tunnel that still will not close is written to the log: a phone that keeps
+     * dropping an app's packets after the block was lifted is the one failure the person
+     * holding it cannot work around.
+     */
+    private suspend fun stopAndConfirm() {
+        stopLocked()
+        if (!vpnState.isActive.value) return
+        delay(600)
+        if (vpnState.isActive.value) {
+            stopLocked()
+            delay(900)
+            if (vpnState.isActive.value) Log.w(TAG, "stop did not close the tunnel")
+        }
     }
 
     /** True when the parent chose a cut and the month's data is spent. */

@@ -1,23 +1,15 @@
-# Gradle / Android build output
-build/
+*.iml
 .gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
 /captures
 .externalNativeBuild
 .cxx
-*.iml
-
-# Local machine config
 local.properties
-.idea/
-.DS_Store
 
-# Signing material - never commit
+# Firebase config carries project identifiers; keep it out of version control.
+app/google-services.json
 *.jks
 *.keystore
-*.p12
-*.pem
-*.key
-signing.properties
-
-# Firebase config carries project keys; use app/google-services.json.example as the template
-app/google-services.json

@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +22,7 @@ import com.tarek.tekanet.domain.ChartRange
 import com.tarek.tekanet.domain.AppLimits
 import com.tarek.tekanet.service.vpn.VpnController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +39,7 @@ import kotlinx.coroutines.withContext
  */
 @HiltViewModel
 class ChildAppDetailViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle,
     private val sessionRepository: SessionRepository,
     private val settingsRepository: SettingsRepository,
@@ -210,16 +213,30 @@ class ChildAppDetailViewModel @Inject constructor(
 
     /** Cuts this app off, or gives it back. A parent's block is not the child's to lift. */
     fun setBlocked(blocked: Boolean) {
+        // A block the main device set is not the child's to lift: the switch is drawn
+        // disabled with that reason under it, and this is the same answer for a tap that
+        // arrives anyway.
         if (blockState.lockedByParent(packageName)) return
+        // The phone's own cap for today is not the child's to lift either: it lifts itself
+        // at midnight, and writing a block over it here would make it permanent.
+        if (AppLimits.blocked(
+                settings,
+                mapOf(packageName to _state.value.todayBytes),
+            ).containsKey(packageName)
+        ) {
+            return
+        }
         childBlocked = if (blocked) childBlocked + packageName else childBlocked - packageName
         _state.update { it.copy(blocked = blocked) }
         viewModelScope.launch {
             // Persist first: the tunnel reads its inputs from here, so a kill between the
             // screen and the write cannot leave a block that only ever existed in memory.
             runCatching { preferences.setChildBlockedApps(childBlocked) }
-            // Out of this screen's scope: leaving the screen used to cancel the rederive,
-            // so the block was stored and shown but never reached the tunnel.
-            vpnController.rederiveSoon(VpnController.Reason.CHILD_BLOCKS)
+            // Out of this screen's scope, and awaited: leaving the screen used to cancel the
+            // rederive, so the block was stored and shown but never reached the tunnel. The
+            // controller confirms the tunnel is down before this returns.
+            runCatching { vpnController.rederive(VpnController.Reason.CHILD_BLOCKS) }
+            runCatching { com.tarek.tekanet.service.MonitoringService.refreshNotice(context) }
             runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
         }
     }

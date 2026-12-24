@@ -20,8 +20,8 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 956
-        versionName = "0.9.56"
+        versionCode = 957
+        versionName = "0.9.57"
     }
 
     buildTypes {

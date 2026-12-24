@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tarek.tekanet.data.local.AppPreferences
@@ -15,6 +16,7 @@ import com.tarek.tekanet.data.usage.UsageCollector
 import com.tarek.tekanet.domain.AppBlockState
 import com.tarek.tekanet.service.vpn.VpnController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.withContext
 /** Every app on this phone, with its face, its data today, and whether it is cut off. */
 @HiltViewModel
 class ChildAppsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val sessionRepository: SessionRepository,
     private val settingsRepository: SettingsRepository,
     private val usageRepository: UsageRepository,
@@ -130,9 +133,13 @@ class ChildAppsViewModel @Inject constructor(
      * lift, so it is ignored here rather than fought over.
      */
     fun setBlocked(packageName: String, blocked: Boolean) {
+        // A block the main device set is not the child's to lift, and a cap block is the
+        // phone's own. Both are refused here and both are said on the row: the refusal used
+        // to be silent, so the button looked live, the tap did nothing, and the app stayed
+        // cut with nothing on screen to explain it.
         if (blockState.lockedByParent(packageName)) return
-        // A cap block is the phone's, not the child's: lifting it here would rewrite a
-        // one-day stop into a permanent block on the same app.
+        // Lifting a cap here would rewrite a one-day stop into a permanent block on the
+        // same app.
         if (com.tarek.tekanet.domain.AppLimits.blocked(settings, bytesToday).containsKey(packageName)) {
             return
         }
@@ -145,9 +152,16 @@ class ChildAppsViewModel @Inject constructor(
         rebuild()
         viewModelScope.launch {
             runCatching { preferences.setChildBlockedApps(childBlocked) }
+            // Awaited, not fired and forgotten: this is the switch that has to take the
+            // tunnel down, and the controller confirms the teardown before it returns, so
+            // the screen that is read next describes the tunnel that really exists.
             runCatching {
-                vpnController.rederiveSoon(com.tarek.tekanet.service.vpn.VpnController.Reason.CHILD_BLOCKS)
+                vpnController.rederive(com.tarek.tekanet.service.vpn.VpnController.Reason.CHILD_BLOCKS)
             }
+            // The ongoing notice names what this phone is holding: it is re-posted here,
+            // not at the next fifteen-minute check, so it never says "blocking" over a list
+            // that was just emptied.
+            runCatching { com.tarek.tekanet.service.MonitoringService.refreshNotice(context) }
             if (familyId.isNotBlank() && deviceId.isNotBlank()) {
                 runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
             }

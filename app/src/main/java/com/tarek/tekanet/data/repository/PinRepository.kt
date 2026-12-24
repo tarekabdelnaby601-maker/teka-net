@@ -35,6 +35,34 @@ class PinRepository @Inject constructor(
 
     suspend fun hasPin(): Boolean = prefs.pin() != null
 
+    // ---- the app's own lock ---------------------------------------------------------
+    //
+    // A different lock from the parent's code, on different keys. The code guards the
+    // parent's screens inside the app; this guards the app itself, before anything is
+    // drawn. Turning this on or off never touches the code, and clearing the code never
+    // touches this.
+
+    suspend fun hasAppLock(): Boolean = prefs.appLock() != null
+
+    /** Saves the password he chose and opens the session he just unlocked. */
+    suspend fun setAppLock(password: String) {
+        val salt = PinHasher.newSalt()
+        val hash = withContext(Dispatchers.Default) { PinHasher.hash(password, salt) }
+        prefs.saveAppLock(hash = hash, salt = salt)
+    }
+
+    suspend fun verifyAppLock(password: String): Boolean {
+        val record = prefs.appLock() ?: return false
+        return withContext(Dispatchers.Default) {
+            PinHasher.verify(pin = password, saltBase64 = record.salt, expectedHash = record.hash)
+        }
+    }
+
+    /** Off means off: the password goes with the switch, so nothing is left to forget. */
+    suspend fun clearAppLock() {
+        prefs.removeAppLock()
+    }
+
     /** The forgotten-code path: the stored code is dropped and the dashboard opens. */
     suspend fun clearPin() {
         prefs.removePin()

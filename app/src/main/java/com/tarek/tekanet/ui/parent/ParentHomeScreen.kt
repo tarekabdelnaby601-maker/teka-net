@@ -81,6 +81,7 @@ private fun openUsageAccess(context: android.content.Context) {
 @Composable
 fun ParentHomeScreen(
     onAddDevice: () -> Unit,
+    onOpenSettings: () -> Unit,
     onLock: () -> Unit,
     onOpenDevice: (String) -> Unit,
     onOpenFeatures: (String) -> Unit,
@@ -457,6 +458,7 @@ fun ParentHomeScreen(
         SecondaryButton(text = stringResource(R.string.dash_speed_panel), onClick = onOpenSpeedPanel)
         SecondaryButton(text = stringResource(R.string.dash_report), onClick = onOpenReport)
         SecondaryButton(text = stringResource(R.string.dash_summary), onClick = onOpenSummary)
+        SecondaryButton(text = stringResource(R.string.settings_title), onClick = onOpenSettings)
         SecondaryButton(text = stringResource(R.string.account_title), onClick = onOpenAccount)
         SecondaryButton(text = stringResource(R.string.parent_lock), onClick = { viewModel.lock(); onLock() })
         Spacer(Modifier.height(8.dp))

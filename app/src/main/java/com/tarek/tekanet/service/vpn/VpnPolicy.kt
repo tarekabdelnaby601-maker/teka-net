@@ -3,6 +3,7 @@ package com.tarek.tekanet.service.vpn
 import com.tarek.tekanet.data.model.CutMode
 import com.tarek.tekanet.data.model.DeviceSettings
 import com.tarek.tekanet.data.model.QuotaAction
+import com.tarek.tekanet.data.repository.CutReason
 
 /** Everything the policy needs to know about the phone right now. */
 data class VpnEnvironment(
@@ -21,6 +22,24 @@ data class VpnEnvironment(
 )
 
 /**
+ * What the tunnel has to be, as one answer.
+ *
+ * The controller used to assemble this from four separate calls to the policy, and every
+ * reader that took only part of it - the dedupe, the label, the screen-off retry - could
+ * describe a different tunnel from the one that was built. [active] is the only thing that
+ * decides whether a tunnel exists at all: false means there is nothing to enforce and the
+ * service has to be down, which is what a block that was lifted has to end in.
+ */
+data class VpnPlan(
+    val blocked: Set<String>,
+    val excluded: Set<String>,
+    val cutAll: Boolean,
+    val reason: CutReason,
+) {
+    val active: Boolean get() = cutAll || excluded.isNotEmpty() || blocked.isNotEmpty()
+}
+
+/**
  * Pure decision logic for saving mode: may this package use the network right now?
  *
  * Kept free of Android types so it can be reasoned about (and later unit-tested) without
@@ -34,6 +53,32 @@ class VpnPolicy(
     /** Apps blocked from the device itself, on top of whatever the parent set. */
     private val extraBlocked: Set<String> = emptySet(),
 ) {
+
+    /**
+     * The whole decision, in one place.
+     *
+     * Same inputs as the two functions below, same answers, but returned together so the
+     * tunnel, the dedupe and the tests cannot read different halves of it. In particular
+     * [VpnPlan.active] is false only when nothing at all is blocked, excluded or cut: that
+     * is the state a lifted block has to reach, and the one the stop path is built on.
+     */
+    fun plan(environment: VpnEnvironment): VpnPlan {
+        val blocked = settings.blockedApps.toSet() + extraBlocked
+        val manualCut = settings.cutMode == CutMode.MANUAL && settings.cutInternet
+        val allowed = allowedPackages(environment)
+        val restricted = restrictionActive(environment)
+        // A device-wide cut only when the policy leaves nothing allowed: a spent quota with
+        // always-allowed apps on the list leaves those apps online.
+        val cutAll = manualCut || (restricted && allowed.isEmpty())
+        val excluded = if (cutAll || allowed.isEmpty()) emptySet() else allowed
+        val reason = when {
+            manualCut -> CutReason.PARENT
+            environment.quotaExhausted -> CutReason.QUOTA
+            restricted && allowed.isEmpty() -> CutReason.RULES
+            else -> CutReason.NONE
+        }
+        return VpnPlan(blocked = blocked, excluded = excluded, cutAll = cutAll, reason = reason)
+    }
 
     fun allowedPackages(environment: VpnEnvironment): Set<String> {
         // Manual mode: no rule here cuts anything. A device-wide cut is not "these apps

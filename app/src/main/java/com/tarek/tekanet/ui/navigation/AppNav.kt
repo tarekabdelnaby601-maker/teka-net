@@ -38,6 +38,8 @@ import com.tarek.tekanet.ui.parent.SpeedPanelScreen
 import com.tarek.tekanet.ui.parent.SummaryScreen
 import com.tarek.tekanet.ui.onboarding.AccountScreen
 import com.tarek.tekanet.ui.selfcheck.SelfTestScreen
+import com.tarek.tekanet.ui.features.PerFeatureScreen
+import com.tarek.tekanet.ui.settings.SettingsScreen
 
 object Routes {
     const val GATE = "gate"
@@ -58,6 +60,8 @@ object Routes {
     const val SUMMARY = "summary"
     const val ACCOUNT = "account"
     const val SELF_TEST = "self_test"
+    const val SETTINGS = "settings"
+    const val FEATURES_SELF = "features_self"
 
     /**
      * The account step, with or without the way past it.
@@ -104,6 +108,10 @@ private val PARENT_ROUTES = setOf(
     Routes.SPEED_PANEL,
     Routes.PACKAGE,
     Routes.SUMMARY,
+    // The settings panel is behind the code too: it holds the way to wipe this phone's
+    // pairing, and a phone left on it must not come back unlocked.
+    Routes.SETTINGS,
+    Routes.FEATURES_SELF,
 )
 
 private fun isParentRoute(route: String?): Boolean {
@@ -275,7 +283,28 @@ fun AppNavHost(
         }
 
         composable(Routes.SELF_TEST) {
-            SelfTestScreen(onBack = { navController.popBackStack() })
+            SelfTestScreen(
+                onBack = { navController.popBackStack() },
+                // The general settings card opens the place each value is set. A row whose
+                // screen does not exist yet is drawn as plain text, not as a dead tap.
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onOpenAccount = { navController.navigate(Routes.ACCOUNT) },
+                onOpenFeatures = { navController.navigate(Routes.FEATURES_SELF) },
+            )
+        }
+
+        composable(Routes.FEATURES_SELF) {
+            PerFeatureScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenDiagnostics = { navController.navigate(Routes.SELF_TEST) },
+                // The per-feature switches screen lands here in the next batch; until it
+                // exists the row is not offered, rather than opening nothing.
+                onOpenFeatures = { navController.navigate(Routes.FEATURES_SELF) },
+            )
         }
 
         composable(Routes.PAIRING) {
@@ -325,6 +354,7 @@ fun AppNavHost(
 
         composable(Routes.PARENT_HOME) {
             ParentHomeScreen(
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onAddDevice = { navController.navigate(Routes.PAIRING) },
                 onLock = {
                     navController.navigate(Routes.PARENT_LOCK) {

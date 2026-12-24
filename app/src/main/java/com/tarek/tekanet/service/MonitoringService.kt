@@ -118,6 +118,7 @@ class MonitoringService : Service() {
     override fun onCreate() {
         super.onCreate()
         notifications.ensureChannels()
+        running = true
     }
 
     /** The newest start id, so a stop only cancels work that nothing newer replaced. */
@@ -128,6 +129,20 @@ class MonitoringService : Service() {
         lastStartId = startId
         startAsForeground()
         startLoop()
+        // The child lifted or set one of his own blocks: the ongoing notice names what this
+        // phone is holding, and it used to keep the old wording until the next check - up
+        // to a quarter of an hour of a notice saying الحجب شغال over an empty list.
+        if (intent?.action == ACTION_REFRESH_NOTICE) {
+            scope.launch {
+                val holding = runCatching { preferences.childBlockedApps() }
+                    .getOrDefault(emptySet())
+                    .isNotEmpty()
+                if (holding != holdingChildBlocks) {
+                    holdingChildBlocks = holding
+                    runCatching { startAsForeground() }
+                }
+            }
+        }
         // The 15-minute worker asks for a check by starting us with this action. No timer
         // of our own runs the accounting, and nothing here blocks the main thread while
         // the session is read.
@@ -1054,6 +1069,7 @@ class MonitoringService : Service() {
         settingsJob?.cancel()
         commandsJob?.cancel()
         foregroundJob?.cancel()
+        running = false
         super.onDestroy()
     }
 
@@ -1067,6 +1083,19 @@ class MonitoringService : Service() {
         const val CHECK_STEP_MILLIS = 15_000L
 
         const val ACTION_CHECK = "com.tarek.tekanet.monitoring.CHECK"
+
+        /** Re-posts the ongoing notice after the child's own block list changed. */
+        const val ACTION_REFRESH_NOTICE = "com.tarek.tekanet.monitoring.NOTICE"
+
+        /**
+         * Whether this service is up, so a refresh never starts one.
+         *
+         * A child phone with monitoring switched off has no service to re-word, and starting
+         * one to say nothing is how a phone the parent had deliberately stopped grew a
+         * permanent notice again.
+         */
+        @Volatile
+        private var running = false
 
         /** Short enough to settle an average, long enough not to thrash the tunnel. */
         private const val FOREGROUND_TICK_MILLIS = 5_000L
@@ -1091,6 +1120,16 @@ class MonitoringService : Service() {
 
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, MonitoringService::class.java)) }
+        }
+
+        /** Asks a running service to re-post its notice. Does nothing when it is not up. */
+        fun refreshNotice(context: Context) {
+            if (!running) return
+            runCatching {
+                context.startService(
+                    Intent(context, MonitoringService::class.java).setAction(ACTION_REFRESH_NOTICE),
+                )
+            }
         }
     }
 }
