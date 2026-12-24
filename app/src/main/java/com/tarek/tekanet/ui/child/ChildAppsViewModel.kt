@@ -1,0 +1,232 @@
+package com.tarek.tekanet.ui.child
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tarek.tekanet.data.local.AppPreferences
+import com.tarek.tekanet.data.model.DeviceSettings
+import com.tarek.tekanet.data.repository.ChildBlockRepository
+import com.tarek.tekanet.data.repository.SessionRepository
+import com.tarek.tekanet.data.repository.SettingsRepository
+import com.tarek.tekanet.data.repository.UsageRepository
+import com.tarek.tekanet.data.usage.AppCatalog
+import com.tarek.tekanet.data.usage.AppIconRenderer
+import com.tarek.tekanet.data.usage.InstalledApp
+import com.tarek.tekanet.data.usage.UsageCollector
+import com.tarek.tekanet.domain.AppBlockState
+import com.tarek.tekanet.service.vpn.VpnController
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Every app on this phone, with its face, its data today, and whether it is cut off. */
+@HiltViewModel
+class ChildAppsViewModel @Inject constructor(
+    private val sessionRepository: SessionRepository,
+    private val settingsRepository: SettingsRepository,
+    private val usageRepository: UsageRepository,
+    private val preferences: AppPreferences,
+    private val catalog: AppCatalog,
+    private val iconRenderer: AppIconRenderer,
+    private val usageCollector: UsageCollector,
+    private val childBlockRepository: ChildBlockRepository,
+    private val vpnController: VpnController,
+) : ViewModel() {
+
+    data class Tile(
+        val packageName: String,
+        val label: String,
+        val icon: String?,
+        val bytes: Long,
+        /** The app is in today's list at all, whatever it used: a real 0-byte row is not
+         *  the same fact as an app that never appeared. */
+        val inToday: Boolean,
+        /** Over today's own cap for this app: the phone cut it, and the child cannot lift
+         *  that. Tapping block here used to turn a one-day cap into a permanent block. */
+        val capBlocked: Boolean,
+        val blocked: Boolean,
+        val lockedByParent: Boolean,
+    )
+
+    data class UiState(
+        val loading: Boolean = true,
+        val tiles: List<Tile> = emptyList(),
+        val query: String = "",
+        val blockedCount: Int = 0,
+        /** The package list could not be read: not the same as a phone with no apps. */
+        val appsReadFailed: Boolean = false,
+        /** Whether today's usage row exists: an absent app then means "not in the list". */
+        val todayMeasured: Boolean = false,
+    )
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private var familyId: String = ""
+    private var deviceId: String = ""
+    private var settings: DeviceSettings = DeviceSettings()
+    private var installed: List<InstalledApp> = emptyList()
+    private var bytesToday: Map<String, Long> = emptyMap()
+    private var blockState = AppBlockState()
+    private val icons = mutableMapOf<String, String?>()
+    private val requested = mutableSetOf<String>()
+    private var appsReadFailed = false
+    private var todayMeasured = false
+
+    init {
+        viewModelScope.launch {
+            val session = sessionRepository.current()
+            deviceId = session.deviceId
+            familyId = session.familyId.orEmpty()
+
+            val read = withContext(Dispatchers.IO) { runCatching { catalog.installedApps() } }
+            installed = read.getOrDefault(emptyList())
+            appsReadFailed = read.isFailure
+            blockState = blockState.copy(
+                childBlocked = runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet()),
+            )
+            rebuild()
+            if (familyId.isBlank()) {
+                _state.update { it.copy(loading = false) }
+                return@launch
+            }
+            viewModelScope.launch {
+                settingsRepository.observe(familyId, deviceId)
+                    .catch { }
+                    .collect { updated: DeviceSettings ->
+                        settings = updated
+                        blockState = blockState.copy(parentBlocked = updated.blockedApps.toSet())
+                        rebuild()
+                    }
+            }
+            viewModelScope.launch {
+                usageRepository.observeCachedApps(deviceId, usageCollector.todayKey())
+                    .catch { }
+                    .collect { apps ->
+                        bytesToday = apps.associate { it.packageName to (it.wifiBytes) }
+                        // The day row, not the app list, decides this: a measured day with
+                        // no app rows read as not measured on every row.
+                        todayMeasured = runCatching {
+                            usageRepository.storedDayBytes(deviceId, usageCollector.todayKey()) != null
+                        }.getOrDefault(false)
+                        rebuild()
+                    }
+            }
+            _state.update { it.copy(loading = false) }
+        }
+    }
+
+    /**
+     * Cuts this app off, or gives it back.
+     *
+     * The block is the child's own: it is written to this phone, handed to the tunnel, and
+     * published so the main device can see it. A block the main device set is not his to
+     * lift, so it is ignored here rather than fought over.
+     */
+    fun setBlocked(packageName: String, blocked: Boolean) {
+        if (blockState.lockedByParent(packageName)) return
+        // A cap block is the phone's, not the child's: lifting it here would rewrite a
+        // one-day stop into a permanent block on the same app.
+        if (com.tarek.tekanet.domain.AppLimits.blocked(settings, bytesToday).containsKey(packageName)) {
+            return
+        }
+        val childBlocked = if (blocked) {
+            blockState.childBlocked + packageName
+        } else {
+            blockState.childBlocked - packageName
+        }
+        blockState = blockState.copy(childBlocked = childBlocked)
+        rebuild()
+        viewModelScope.launch {
+            runCatching { preferences.setChildBlockedApps(childBlocked) }
+            runCatching {
+                vpnController.rederiveSoon(com.tarek.tekanet.service.vpn.VpnController.Reason.CHILD_BLOCKS)
+            }
+            if (familyId.isNotBlank() && deviceId.isNotBlank()) {
+                runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
+            }
+        }
+    }
+
+    /** Reads the installed list again after a failed read. */
+    fun retryApps() {
+        viewModelScope.launch {
+            val read = withContext(Dispatchers.IO) { runCatching { catalog.installedApps() } }
+            if (read.isSuccess) {
+                installed = read.getOrDefault(emptyList())
+                appsReadFailed = false
+                rebuild()
+            }
+        }
+    }
+
+    fun setQuery(value: String) {
+        _state.update { it.copy(query = value) }
+        rebuild()
+    }
+
+    private fun rebuild() {
+        val query = _state.value.query.trim()
+        // The phone's own per-app cap, from the same pure rule the service cuts on, so the
+        // list cannot disagree with the tunnel about which app is stopped today.
+        val capBlocked = com.tarek.tekanet.domain.AppLimits.blocked(settings, bytesToday).keys
+        val tiles = installed
+            .filter { app ->
+                query.isBlank() ||
+                    app.label.contains(query, ignoreCase = true) ||
+                    app.packageName.contains(query, ignoreCase = true)
+            }
+            .sortedWith(
+                compareByDescending<InstalledApp> { bytesToday[it.packageName] ?: 0L }
+                    .thenBy { it.label },
+            )
+            .map { app ->
+                Tile(
+                    packageName = app.packageName,
+                    label = app.label,
+                    icon = icons[app.packageName],
+                    bytes = bytesToday[app.packageName] ?: 0L,
+                    inToday = bytesToday.containsKey(app.packageName),
+                    capBlocked = capBlocked.contains(app.packageName),
+                    blocked = blockState.isBlocked(app.packageName),
+                    lockedByParent = blockState.lockedByParent(app.packageName),
+                )
+            }
+        // Counted over every installed app, not the filtered list: typing in search used
+        // to change the header count.
+        val blockedCount = installed.count { blockState.isBlocked(it.packageName) }
+        _state.update {
+            it.copy(
+                tiles = tiles,
+                blockedCount = blockedCount,
+                appsReadFailed = appsReadFailed,
+                todayMeasured = todayMeasured,
+            )
+        }
+        tiles.take(MAX_ICONS).forEach { requestIcon(it.packageName) }
+    }
+
+    private fun requestIcon(packageName: String) {
+        if (packageName in icons || !requested.add(packageName)) return
+        viewModelScope.launch {
+            val png = runCatching { iconRenderer.pngBase64(packageName, preferredSize = 64) }.getOrNull()
+            icons[packageName] = png
+            requested.remove(packageName)
+            if (png != null) {
+                _state.update { current ->
+                    current.copy(tiles = current.tiles.map { if (it.packageName == packageName) it.copy(icon = png) else it })
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_ICONS = 60
+    }
+}

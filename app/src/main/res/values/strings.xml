@@ -1,0 +1,669 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- App label. Latin on purpose and left unisolated: a standalone label is not reordered.
+         Anywhere the name sits inside an Arabic sentence, wrap it with Bidi.isolate(). -->
+    <string name="app_name">Teka net</string>
+
+    <!-- Gate / onboarding -->
+    <string name="gate_title">ابدأ من هنا</string>
+    <string name="gate_subtitle">لو التليفون ده بتاعك انت، اعمل عيلة. لو بتاع حد تاني في البيت، اربطه بكود من الجهاز الرئيسي.</string>
+    <string name="gate_create_title">إنشاء عيلة جديدة</string>
+    <string name="gate_create_hint">للتليفون اللي هيتابع الاستهلاك ويظبط الحجب والحصة</string>
+    <string name="gate_join_title">ربط التليفون بعيلة</string>
+    <string name="gate_join_hint">للتليفونات التانية في البيت</string>
+    <string name="gate_child_note">التليفون اللي بيتربط بيبقى الجهاز، ومش هينفع يتحول للجهاز الرئيسي.</string>
+
+    <!-- Create family -->
+    <string name="create_title">عيلة جديدة</string>
+    <string name="create_subtitle">اسم العيلة، واسم التليفون، وكود التحكم اللي بيفتح لوحة التحكم.</string>
+    <string name="create_family_name">اسم العيلة</string>
+    <string name="create_family_name_placeholder">مثلاً: عيلة حسني</string>
+    <string name="create_device_name">اسم التليفون ده</string>
+    <string name="create_pin">كود التحكم</string>
+    <string name="create_pin_hint">من 4 لـ 6 أرقام. هتحتاجه كل مرة تفتح لوحة التحكم.</string>
+    <string name="create_pin_confirm">تأكيد الكود</string>
+    <string name="create_submit">إنشاء العيلة</string>
+    <string name="create_pin_note">الكود بيتحفظ مشفّر على التليفون بس، ومحدش يقدر يقراه من بره. لو نسيته، افتح شاشة القفل واضغط «نسيت الكود»: هيسألك عن قفل الشاشة بتاع التليفون (بصمة أو رقم سري)، ولو عديته هيتشال الكود. لو التليفون نفسه من غير قفل شاشة، حط قفل الأول.</string>
+    <string name="create_error_family_name">اكتب اسم العيلة (حرفين على الأقل).</string>
+    <string name="create_error_device_name">اكتب اسم للتليفون.</string>
+    <string name="create_error_pin_length">الكود لازم يكون من 4 لـ 6 أرقام.</string>
+    <string name="create_error_pin_mismatch">الكودين مش زي بعض.</string>
+    <string name="create_blocked">التليفون ده مربوط بالفعل، ومش هينفع يبقى الجهاز الرئيسي.</string>
+
+    <!-- Parent lock -->
+    <string name="lock_title">لوحة التحكم مقفولة</string>
+    <string name="lock_subtitle">اكتب كود التحكم عشان تكمل.</string>
+    <string name="lock_unlock">فتح</string>
+    <string name="lock_error_wrong">الكود غلط. جرّب تاني.</string>
+    <string name="lock_locked_out">استنى %1$s ثانية وحاول تاني.</string>
+
+    <!-- Pairing -->
+    <string name="pairing_title">كود الربط</string>
+    <string name="pairing_subtitle">على التليفون التاني: نزّل التطبيق، اختار «ربط التليفون بعيلة»، واكتب الكود ده. الكود صالح 10 دقايق، وبيتستخدم مرة واحدة.</string>
+    <string name="pairing_generating">بنجهّز كود…</string>
+    <string name="pairing_remaining">فاضل %1$s</string>
+    <string name="pairing_expired">انتهت صلاحية الكود</string>
+    <string name="pairing_expired_hint">اعمل كود جديد واستخدمه بدل القديم.</string>
+    <string name="pairing_new_code">كود جديد</string>
+    <string name="pairing_copy">نسخ الكود</string>
+    <string name="pairing_copied">اتنسخ</string>
+    <string name="pairing_share">مشاركة</string>
+    <string name="pairing_share_text">كود ربط %1$s على %2$s: %3$s. صالح 10 دقايق.</string>
+    <string name="pairing_share_chooser">ابعت الكود عن طريق</string>
+    <string name="pairing_qr_hint">أو صوّر الكود بكاميرا التليفون التاني، وهيفتح التطبيق والكود جاهز فيه.</string>
+    <string name="pairing_done">تمام</string>
+    <string name="pairing_devices_title">الأجهزة المربوطة</string>
+    <string name="pairing_devices_empty">لسه مفيش أجهزة تانية مربوطة.</string>
+    <string name="pairing_single_use_note">الكود بيقف شغّال أول ما جهاز يستخدمه.</string>
+
+    <!-- Join -->
+    <string name="join_title">ربط التليفون</string>
+    <string name="join_subtitle">اكتب الكود اللي ظاهر على الجهاز الرئيسي.</string>
+    <string name="join_code_label">كود الربط</string>
+    <string name="join_code_placeholder">12345678</string>
+    <string name="join_submit">ربط</string>
+    <string name="join_note">بعد الربط، التليفون ده بيتبع الجهاز الرئيسي، ومش هينفع يبقى هو الرئيسي.</string>
+    <string name="join_error_length">الكود بيتكون من 8 أرقام.</string>
+    <string name="join_blocked">التليفون ده مربوط بالفعل.</string>
+
+    <!-- Parent home -->
+    <string name="parent_title">لوحة التحكم</string>
+    <string name="parent_family">%1$s</string>
+    <string name="parent_devices_title">الأجهزة</string>
+    <string name="parent_add_device">كود ربط جديد</string>
+    <string name="parent_lock">قفل</string>
+    <string name="parent_empty_body">اعمل كود واربط تليفونات العيلة واحد ورا التاني.</string>
+    <string name="parent_online">متصل</string>
+    <string name="parent_offline_since">آخر ظهور %1$s</string>
+    <string name="parent_role_parent">الجهاز الرئيسي</string>
+    <string name="parent_role_child">الجهاز</string>
+
+    <!-- Shared -->
+    <string name="common_back">رجوع</string>
+    <string name="common_offline_banner">التطبيق ده لسه مش متظبط على السيرفر، فمفيش ربط بين التليفونات. كلّم اللي عمل التطبيق.</string>
+
+    <!-- Errors -->
+    <string name="error_backend_missing">التطبيق ده لسه مش متظبط على السيرفر. كلّم اللي عمل التطبيق.</string>
+    <string name="error_network">مفيش نت، أو السيرفر مش راد. جرّب تاني.</string>
+    <string name="error_permission">التليفون ده مش مسموح على العيلة دي. اطلب من الجهاز الرئيسي يضيفه تاني.</string>
+    <string name="error_pair_invalid">الكود مش موجود. اتأكد من الأرقام.</string>
+    <string name="error_pair_expired">انتهت صلاحية الكود. اطلب كود جديد من الجهاز الرئيسي.</string>
+    <string name="error_pair_used">الكود ده اتستخدم قبل كده. اطلب كود جديد.</string>
+    <string name="error_generic">حصلت مشكلة. جرّب تاني.</string>
+
+    <!-- Relative time -->
+    <string name="just_now">دلوقتي</string>
+
+    <plurals name="minutes_ago">
+        <item quantity="zero">من %1$d دقيقة</item>
+        <item quantity="one">من دقيقة</item>
+        <item quantity="two">من دقيقتين</item>
+        <item quantity="few">من %1$d دقايق</item>
+        <item quantity="many">من %1$d دقيقة</item>
+        <item quantity="other">من %1$d دقيقة</item>
+    </plurals>
+
+    <plurals name="hours_ago">
+        <item quantity="zero">من %1$d ساعة</item>
+        <item quantity="one">من ساعة</item>
+        <item quantity="two">من ساعتين</item>
+        <item quantity="few">من %1$d ساعات</item>
+        <item quantity="many">من %1$d ساعة</item>
+        <item quantity="other">من %1$d ساعة</item>
+    </plurals>
+
+    <plurals name="days_ago">
+        <item quantity="zero">من %1$d يوم</item>
+        <item quantity="one">من يوم</item>
+        <item quantity="two">من يومين</item>
+        <item quantity="few">من %1$d أيام</item>
+        <item quantity="many">من %1$d يوم</item>
+        <item quantity="other">من %1$d يوم</item>
+    </plurals>
+
+    <!-- Dashboard -->
+    <string name="dash_today_note">استهلاك النهارده من التليفونات اللي بتتابعها، واي فاي بس.</string>
+    <string name="dash_package_title">الباقة</string>
+    <string name="dash_package_of">من %1$s · فاضل %2$s</string>
+    <string name="dash_package_hint">حدد حجم الباقة من هنا، والباقي بيتحسب لوحده.</string>
+    <string name="dash_package_percent">%</string>
+    <string name="dash_package_window">الشهر الميلادي، من أوله لآخره. شاشة استهلاك البيانات في إعدادات الموبايل بتحسب دورة الباقة، فلو دورتك مش بتبدأ أول الشهر الأرقام مش هتتطابق، وده فرق في الفترة مش في الحساب.</string>
+    <string name="dash_package_split">الاستهلاك ده اللي التليفونات قاسته على الواي فاي. حجم الباقة رقم إنت كتبته، والتطبيق مش بيقفل عليه حاجة.</string>
+    <string name="dash_package_excludes_you">الإجمالي ده مش فيه تليفونك: مفيش إذن استخدام بيانات عليه، فالرقم أقل من الحقيقة.</string>
+    <string name="dash_usage_access_needed">عشان استهلاك تليفونك يتحسب في الإجمالي، محتاج تدّي التطبيق إذن استخدام البيانات. الإذن ده بيقرا الاستهلاك بس.</string>
+    <string name="dash_usage_access_open">افتح إذن استخدام البيانات</string>
+    <string name="features_package">الباقة</string>
+    <string name="features_package_gb">حجم الباقة (جيجا)</string>
+    <string name="features_package_hint">حجم الباقة اللي عندك، للعرض بس. مفيش حاجة بتتقطع عليه: كل جهاز ليه حصته اللي بتتقطع عليها.</string>
+    <string name="package_title">الباقة</string>
+    <string name="package_subtitle">الاستهلاك مقابل حجم الباقة، وجهاز جهاز</string>
+    <string name="package_measured">اللي اتقاس الشهر ده</string>
+    <string name="package_of">من %1$s · فاضل %2$s</string>
+    <string name="package_not_set">حجم الباقة مش متحدد. حدده من هنا.</string>
+    <string name="package_devices_title">الأجهزة</string>
+    <string name="package_row_used">استهلك %1$s الشهر ده</string>
+    <string name="package_row_left">فاضل %1$s</string>
+    <string name="package_row_no_quota">مفيش حصة</string>
+    <string name="package_row_quota">حصته %1$s</string>
+    <string name="package_row_parent">تليفونك: استهلاكه بيتحسب في الإجمالي، ومش بيتقفل ومفيش عليه حصة.</string>
+    <string name="package_row_parent_no_access">مفيش إذن استخدام بيانات على تليفونك، فاستهلاكه مش محسوب.</string>
+    <string name="package_row_no_access">مفيش إذن استخدام بيانات على الجهاز ده، فأرقامه مش محسوبة.</string>
+    <string name="package_totals_title">الإجمالي</string>
+    <string name="package_total_measured">المستهلك</string>
+    <string name="package_total_package">حجم الباقة</string>
+    <string name="package_total_left">الفاضل</string>
+    <string name="dash_not_set">مش متحددة</string>
+    <string name="dash_forecast">على المعدل ده، الباقة تخلص حوالي %1$s. ده حساب على اللي التليفونات قاسته، والتطبيق مش بيقفل عليه حاجة.</string>
+    <string name="dash_chart_title">الاستهلاك</string>
+    <string name="range_7">7 أيام</string>
+    <string name="range_30">30 يوم</string>
+    <string name="dash_alerts">تنبيهات</string>
+    <string name="dash_top_apps">أكثر التطبيقات استخدامًا</string>
+    <string name="dash_report">التقرير الأسبوعي</string>
+    <string name="legend_wifi">واي فاي</string>
+
+    <!-- Alerts -->
+    <string name="alert_quota">%1$s: الحصة خلصت</string>
+    <string name="alert_vpn_stopped">الحجب مش شغال على %1$s دلوقتي</string>
+    <string name="alert_usage_access">مقدرتش أقرا استهلاك %1$s. اتأكد إن إذن الاستخدام لسه متفعّل.</string>
+    <string name="alert_blocks_lost">التطبيقات اللي كانت متوقفة على %1$s اتلغت بعد التحديث. راجعها من التطبيق على الجهاز.</string>
+    <string name="alert_block_dropped">فيه قواعد على %1$s بتشاور على تطبيقات مش متثبتة، فسيبتها زي ما هي: %2$s</string>
+    <string name="alert_monitoring_refused">%1$s مش قادر يشغّل المتابعة في الخلفية، فالحجب والحصة مش شغالين. افتح التطبيق على الجهاز واسمح له يشتغل في الخلفية من إعدادات البطارية.</string>
+    <string name="vpn_notification_all_cut">النت متقفل كله على الجهاز ده</string>
+    <string name="monitoring_holding_cut">الحجب شغال على التليفون ده</string>
+    <string name="alert_whitelist_lost">كل التطبيقات المسموحة على %1$s اتشالت، فالنت اتقفل كله على الجهاز.</string>
+    <string name="alert_other">تنبيه من %1$s</string>
+
+    <!-- Device detail -->
+    <string name="detail_back">رجوع</string>
+    <string name="detail_title">تفاصيل الجهاز</string>
+    <string name="detail_no_data">لسه مفيش بيانات. الجهاز بيبعت كل شوية لما يبقى متصل.</string>
+    <string name="detail_no_day">لسه ما بعتش بيانات النهارده</string>
+    <string name="dash_read_failed">مش قادر أقرا آخر بيانات من السيرفر. الأرقام اللي تحت هي آخر حاجة وصلت.</string>
+    <string name="child_apps_no_match">مفيش تطبيق بالاسم ده. جرّب كلمة تانية.</string>
+    <string name="detail_save">حفظ</string>
+    <string name="detail_saved">اتحفظ</string>
+
+    <!-- Feature control -->
+    <string name="features_title">التحكم في الميزات</string>
+    <string name="features_subtitle_device">إعدادات %1$s. المتابعة والمزامنة شغالين من الأول، وكل حاجة ليها مفتاح لوحدها.</string>
+    <string name="features_monitoring">المتابعة</string>
+    <string name="features_monitoring_enabled">متابعة الاستخدام</string>
+    <string name="features_monitoring_hint">قياس الاستهلاك وتسجيله على الجهاز</string>
+    <string name="features_sync">مزامنة مع السحابة</string>
+    <string name="features_sync_hint">بيبعت أرقام الاستهلاك للجهاز الرئيسي كل ربع ساعة.</string>
+    <string name="features_blocking">الحجب</string>
+    <string name="features_foreground_only">إنترنت للتطبيق اللي قدام بس</string>
+    <string name="features_quota">حصة الواي فاي</string>
+    <string name="features_quota_enabled">حصة شهرية</string>
+    <string name="quota_zero_hint">الحصة على صفر، يعني مفيش حصة شغالة. اكتب رقم بالميجا.</string>
+    <string name="features_quota_mb">الحصة بالميجا</string>
+    <string name="features_quota_action">لما الحصة تخلص</string>
+    <string name="features_apply">تطبيق الإعدادات على كل الأجهزة</string>
+    <string name="features_apply_all">تطبيق على كل الأجهزة</string>
+    <string name="features_apply_all_hint">نفس الإعدادات على كل الأجهزة</string>
+    <string name="features_apply_skipped">المفاتيح اتظبطت، لكن قوائم التطبيقات سيبتها زي ما هي على: %1$s. الجهاز ده لسه ما بعتش قايمته، ومش هنكتب عليه تطبيقات مش متأكدين إنها عليه.</string>
+    <string name="quota_alert">تنبيه بس</string>
+    <string name="quota_block_all">قفل الكل</string>
+
+    <!-- Report -->
+    <string name="speed_panel_title">متوسط السرعة</string>
+    <string name="speed_panel_note">الرقم ده متوسط: الداتا اللي اتحركت على الواي فاي في الفترة، مقسومة على الوقت اللي الجهاز كان فيه متصل. مش قياس سرعة، ومش أحسن لحظة عدّت عليه.</string>
+    <string name="speed_panel_device_avg">%1$s ميجا/ث</string>
+    <string name="speed_panel_connected">%1$s متصلة، و%2$s داتا.</string>
+    <string name="speed_panel_seconds">%1$s ثانية</string>
+    <string name="speed_panel_minutes">%1$s دقيقة</string>
+    <string name="speed_panel_idle">الجهاز كان على الواي فاي، بس ما استهلكش حاجة في الفترة دي.</string>
+    <string name="speed_panel_partial">جزء من الفترة دي قبل التحديث اللي بيقيس وقت الاتصال، فالأيام دي مش داخلة في الحساب.</string>
+    <string name="speed_panel_short_time">وقت الاتصال أقل بكتير من طول الفترة، يعني الجهاز كان مقفول أو مقطوع جزء كبير منها. المتوسط محسوب على وقت الاتصال بس.</string>
+    <string name="speed_panel_no_time">الجهاز ماكانش على الواي فاي في الفترة دي، فمفيش متوسط يتحسب.</string>
+    <string name="speed_panel_apps">التطبيقات</string>
+    <string name="speed_panel_app_avg">%1$s ميجا/ث · %2$s%%</string>
+    <string name="speed_panel_empty">مفيش أجهزة مربوطة لسه.</string>
+    <string name="period_today">النهارده</string>
+    <string name="period_week">الأسبوع</string>
+    <string name="period_month">الشهر</string>
+    <string name="dash_speed_panel">متوسط السرعة</string>
+    <string name="report_title">التقرير الأسبوعي</string>
+    <string name="report_subtitle">الأسبوع ده مقابل اللي فات، وأكثر 5 تطبيقات استخدامًا.</string>
+    <string name="report_this_week">الأسبوع ده</string>
+    <string name="report_last_week">الأسبوع اللي فات</string>
+    <string name="report_top_apps">أكثر التطبيقات استخدامًا</string>
+
+    <!-- Child -->
+    <string name="child_open_settings">افتح الإعدادات</string>
+    <string name="child_protection_enable">السماح بالقطع</string>
+
+    <!-- Channels -->
+    <string name="channel_monitoring">المتابعة</string>
+    <string name="channel_alerts">تنبيهات</string>
+    <string name="channel_summary">ملخصات</string>
+    <string name="monitoring_running">المتابعة شغالة</string>
+    <string name="vpn_notification_title">@string/app_name</string>
+    <string name="vpn_notification_text">النت محكوم بقواعد العيلة على الجهاز ده</string>
+
+    <!-- Redesign additions -->
+    <string name="dash_data_hero">النت المستهلك النهارده</string>
+    <string name="dash_devices_online">أجهزة متصلة</string>
+    <string name="dash_device_line">%1$s · أندرويد %2$s · %3$s</string>
+    <string name="parent_offline">مش متصل</string>
+    <string name="status_on">شغال</string>
+    <string name="detail_last_seen">آخر ظهور %1$s</string>
+    <string name="detail_last_seen_never">لسه ما ظهرش</string>
+    <string name="detail_monitoring">المتابعة</string>
+    <string name="detail_vpn">القطع (VPN)</string>
+    <string name="detail_usage_access">إذن الاستخدام</string>
+    <string name="detail_app_version">نسخة التطبيق %1$s</string>
+    <string name="detail_stats">إحصائيات الجهاز</string>
+    <string name="detail_quota_left">فاضل من حصة الجهاز: %1$s</string>
+    <string name="detail_offline">الجهاز مش متصل دلوقتي. اللي شايفه آخر حاجة معروفة عنه، والتعديلات هتوصل أول ما يرجع.</string>
+    <string name="detail_blocking">الحجب</string>
+    <string name="detail_blocking_hint">لما يتفعّل، الإنترنت بيبقى للتطبيق اللي قدام بس، والباقي بيتقفل.</string>
+
+    <!-- Limit notices and the weekly report -->
+    <string name="notif_limit_stage_title">الحصة</string>
+    <string name="notif_limit_stage_text">خلصت %1$d%% من حصة النت.</string>
+    <string name="report_notification_title">تقرير الأسبوع</string>
+    <string name="report_line">%1$s: %2$s (الأسبوع اللي فات %3$s)</string>
+    <string name="report_line_top">أكثر تطبيق استخدامًا: %1$s</string>
+
+    <!-- Widget -->
+    <string name="widget_title">Teka net · النهارده</string>
+    <string name="widget_loading">…</string>
+    <string name="widget_quota_label">الحصة</string>
+    <string name="widget_quota_value">فاضل %1$s من الحصة</string>
+    <string name="widget_usage_na">مش متسجل</string>
+    <string name="widget_parent_body">الويدجت ده بيقرا بيانات الجهاز، ومش بيعرض حاجة على الجهاز الرئيسي.</string>
+    <string name="widget_quota_unset">الحصة مش متحددة</string>
+    <string name="widget_today_title">النهارده</string>
+
+    <!-- Alert wording for the new stages -->
+    <string name="alert_limit_quarter">%1$s خلص ربع الحصة، استهلك %2$s</string>
+    <string name="alert_limit_half">%1$s خلص نص الحصة، استهلك %2$s</string>
+    <string name="alert_limit_three_quarters">%1$s خلص 3 أرباع الحصة، استهلك %2$s</string>
+
+    <!-- Per-app data cap -->
+    <string name="notif_app_blocked_title">تطبيق اتقفل</string>
+    <string name="notif_app_blocked_text">%1$s وصل لحد النهارده: %2$s</string>
+    <string name="alert_app_limit">%1$s: %2$s (حد النهارده)</string>
+
+    <!-- Weekly report image -->
+    <string name="report_export">صوّر التقرير</string>
+    <string name="report_share_title">ابعت التقرير</string>
+    <string name="report_export_failed">مش قادر أطلع الصورة، جرّب تاني.</string>
+    <string name="report_empty">مفيش بيانات الأسبوع ده</string>
+    <string name="report_empty_sub">لما الأجهزة تبعت استخدامها هيظهر هنا.</string>
+
+    <!-- App updates: publish on the parent phone, install with one tap on each device -->
+    <string name="update_publish_title">تحديث التطبيق</string>
+    <string name="update_self_title">التحديث على التليفون ده</string>
+    <string name="update_publish_body">اختار ملف APK الجديد مرة واحدة، وهو ينزل على كل الأجهزة.</string>
+    <string name="update_publish_pick">اختار ملف APK</string>
+    <string name="update_publish_done">الملف اترفع، والأجهزة هتشوفه لوحدها.</string>
+    <string name="update_title">فيه تحديث جديد</string>
+    <string name="update_available">نسخة %1$s جاهزة للتنزيل.</string>
+    <string name="update_download">نزّل التحديث</string>
+    <string name="update_install">ثبّت التحديث</string>
+    <string name="update_permission">لازم تسمح للتطبيق إنه يثبّت تحديثات: افتح الإعدادات وخلّي «تثبيت تطبيقات غير معروفة» مسموح.</string>
+    <string name="update_open_settings">افتح الإعدادات</string>
+    <string name="update_failed">التنزيل ما كملش. جرّب تاني.</string>
+    <string name="update_read_failed">مش قادر أقرا آخر تحديث للعيلة. جرّب تاني.</string>
+
+    <!-- Forced update gate -->
+    <string name="update_optional">اختياري</string>
+    <string name="update_forced">إجباري</string>
+    <string name="gate_update_title">التطبيق محتاج تحديث</string>
+    <string name="gate_update_body">النسخة اللي على الجهاز قديمة، ولازم تتحدّث قبل ما التطبيق يفتح.</string>
+    <string name="gate_update_version">الإصدار %1$s</string>
+    <string name="gate_update_codes">الحالي %1$d · المطلوب %2$d</string>
+    <string name="gate_update_keeps_running">القطع والحصة شغالين عادي في الوقت ده.</string>
+
+    <!-- Accuracy: this app's number against Android's own -->
+    <string name="accuracy_title">تغطية التطبيقات</string>
+    <string name="accuracy_hint">لسه مفيش استهلاك على الواي فاي النهارده، فمفيش حاجة نقارنها.</string>
+    <string name="accuracy_hint_unknown">فيه استهلاك، بس مقدرتش أقرا إجمالي الجهاز من أندرويد، فمفيش مقارنة.</string>
+    <string name="accuracy_measure">احسب</string>
+    <string name="accuracy_app">اللي التطبيقات حسبته</string>
+    <string name="accuracy_android">إجمالي الجهاز</string>
+    <string name="accuracy_diff">الفرق %1$s (%2$s%%)</string>
+    <string name="accuracy_ok">الفرق %1$s%%، ده طبيعي.</string>
+    <string name="accuracy_check">الفرق %1$s%%، فيه حاجة محتاجة مراجعة.</string>
+    <string name="accuracy_note">إجمالي الجهاز هو نفس رقم الواي فاي اللي فوق. المقارنة هنا بتقول قد إيه من الإجمالي ده التطبيقات قدرت تحسبه. فرق صغير طبيعي، وفرق كبير معناه إن فيه استهلاك مش منسوب لتطبيق.</string>
+
+    <string name="stale_device_title">جهاز واقف</string>
+    <string name="stale_device_text">%1$s مش بيبعت بيانات من أكتر من يوم.</string>
+
+    <!-- Screens that must never hang without a way out -->
+    <string name="stuck_body">القراءة واخدة وقت أطول من المعتاد. جرّب تاني.</string>
+    <string name="stuck_retry">حاول تاني</string>
+
+    <!-- Device page -->
+    <string name="detail_settings_loading">بجيب إعدادات الجهاز…</string>
+    <string name="tile_open">افتح</string>
+    <string name="tile_settings">الإعدادات</string>
+
+    <!-- Permissions -->
+    <string name="permissions_title">الأذونات</string>
+    <string name="permissions_usage_hint">بتتفعّل من إعدادات أندرويد على الجهاز نفسه، من «إذن الاستخدام».</string>
+    <string name="permissions_vpn_hint">بيظهر طلبها من التطبيق على الجهاز نفسه أول مرة يشتغل القطع.</string>
+    <string name="permissions_monitoring_hint">بتشتغل لوحدها طول ما التطبيق شغال على الجهاز.</string>
+    <string name="permissions_autostart_action">إعدادات التشغيل التلقائي</string>
+    <string name="hub_check_stale">الجهاز مش بيعمل فحص من %1$s. على أجهزة كتير النظام بيوقف التطبيق في الخلفية؛ افتح التطبيق على الجهاز ده واسمح له يشتغل في الخلفية.</string>
+    <string name="detail_notifications">الإشعارات</string>
+    <string name="permissions_notifications">الإشعارات</string>
+    <string name="permissions_notifications_hint">الإذن ده للتنبيهات اللي بتظهر على الجهاز ده نفسه. التنبيهات بتتسجل في العيلة وبتوصلك على تليفونك حتى لو الإذن ده مقفول على الجهاز ده.</string>
+    <string name="lock_forgot_no_device_lock">جهازك مش عليه قفل شاشة، فمفيش طريقة نتأكد إنك صاحب التليفون. حط قفل على التليفون الأول (بصمة أو رقم سري) وبعدين ارجع هنا.</string>
+    <string name="permissions_recheck">تحقق تاني</string>
+    <string name="child_permissions_title">محتاجين إذن قبل ما نبدأ</string>
+    <string name="intro_usage_title">إذن الاستخدام</string>
+    <string name="intro_usage_reason">من غير الإذن ده التطبيق مش هيعرف كل تطبيق استهلك قد إيه.</string>
+    <string name="intro_vpn_title">القطع</string>
+    <string name="intro_vpn_reason">الحجب بيشتغل جوه التليفون نفسه، والترافيك مش بيعدي على سيرفر بره. اللي بيطلع من التليفون للجهاز الرئيسي هو أرقام الاستهلاك، وقايمة التطبيقات المتثبتة بأسمائها وصورها، وقايمة التطبيقات الموقوفة، والتنبيهات، واسم الجهاز. ولو حد دوس على قياس السرعة، الطلب بيتبعت لسيرفر Cloudflare للقياس بس.</string>
+    <string name="intro_notifications_title">الإشعارات</string>
+    <string name="intro_notifications_reason">علشان يوصلك تنبيه قبل ما الحصة تخلص.</string>
+    <string name="intro_battery_title">البطارية</string>
+    <string name="intro_battery_reason">علشان النظام ما يقفلش التطبيق وهو بيعدّ.</string>
+
+    <!-- Gate escapes -->
+    <string name="notif_update_title">فيه نسخة جديدة من التطبيق</string>
+    <string name="notif_update_text">النسخة %1$s نزلت للعيلة. افتح التطبيق ونزّلها.</string>
+    <string name="update_publish_no_family">مش قادر أنشر التحديث دلوقتي: العيلة لسه ما اتحمّلتش. جرّب تاني بعد لحظة.</string>
+    <string name="update_waiting_wifi">التحميل مستني الواي فاي: التطبيق ده مش بينزل داتا على الباقة.</string>
+    <string name="update_install_failed">التحميل خلص، لكن التثبيت ما كملش. جرّب تاني، ولو فضل واقف افتح الملف بنفسك من الزرار اللي تحت.</string>
+    <string name="gate_update_escape">ادخل التطبيق دلوقتي</string>
+    <string name="gate_stuck_title">مش قادر أقرا بيانات الجهاز</string>
+    <string name="gate_stuck_body">التطبيق مش عارف يقرا حالة الجهاز. جرّب تاني، ولو فضلت المشكلة اقفل التطبيق وافتحه.</string>
+    <string name="gate_stuck_retry">حاول تاني</string>
+
+    <!-- Forgot the protection code -->
+    <string name="lock_forgot">نسيت الكود؟</string>
+    <string name="lock_set_title">حط كود التحكم</string>
+    <string name="lock_set_body">التليفون ده مش عليه كود. حط كود التحكم قبل ما تفتح لوحة الجهاز الرئيسي.</string>
+    <string name="lock_set_save">احفظ الكود وافتح</string>
+    <string name="lock_forgot_title">نسيت كود التحكم</string>
+    <string name="lock_forgot_body">مفيش طريقة نرجّع بيها الكود. لو مسحت الكود، لوحة التحكم هتفتح لأي حد شايل الموبايل لحد ما تحط كود جديد من داخل التطبيق.</string>
+    <string name="lock_forgot_confirm">امسح الكود وافتح</string>
+    <string name="lock_forgot_close">تمام</string>
+    <string name="pairing_start_family">ابدأ عيلة جديدة</string>
+
+    <!-- Protection code, set again from the dashboard -->
+    <string name="pin_card_title">كود التحكم</string>
+    <string name="pin_card_body">الكود بيقفل لوحة التحكم على تليفونك. حطّه من جديد لو مسحته.</string>
+    <string name="pin_card_save">احفظ الكود</string>
+    <string name="pin_card_saved">الكود اتحفظ.</string>
+    <string name="hub_stats_button">لوحة الإحصاءات</string>
+    <string name="hub_off">متقفل</string>
+    <string name="hub_quota_on">%1$s</string>
+    <string name="hub_permissions_all">كل الأذونات متاحة</string>
+    <string name="hub_permissions_some">%1$s من 4 أذونات متاحة</string>
+    <string name="hub_last_check">آخر فحص %1$s</string>
+    <string name="hub_last_check_off_wifi">آخر فحص %1$s · الجهاز مش على الواي فاي</string>
+    <string name="hub_last_check_never">لسه ما اتعملش فحص على الجهاز ده.</string>
+    <string name="hub_apps_title">التطبيقات</string>
+    <string name="hub_apps_sub">كل تطبيقات الجهاز واستهلاكها</string>
+    <string name="stats_title">لوحة الإحصاءات</string>
+    <string name="stats_today">النهاردة</string>
+    <string name="stats_quota_progress">%1$s من %2$s</string>
+    <string name="stats_no_quota">مفيش حصة متحددة للجهاز ده.</string>
+    <string name="stats_chart">الاستهلاك</string>
+    <string name="apps_title">تطبيقات الجهاز</string>
+    <string name="apps_empty">قايمة التطبيقات لسه ما وصلتش.</string>
+    <string name="apps_empty_hint">الجهاز بيبعت قايمته مع المزامنة، استنى شوية وجرب تاني.</string>
+    <string name="apps_inventory_stale">القايمة دي من آخر مرة الجهاز بعت فيها، %1$s. أي تطبيق اتشال من ساعتها لسه مكتوب هنا.</string>
+    <string name="apps_none_match">مفيش تطبيق بالاسم ده.</string>
+    <string name="apps_search">دوّر على تطبيق</string>
+    <string name="apps_coverage_note">الأرقام دي لأكتر 40 تطبيق استهلاكًا في اليوم. أي تطبيق برّه القايمة بيتحسب في إجمالي الجهاز بس، ومكتوب جنبه إنه مش في القايمة.</string>
+    <string name="apps_no_report">الجهاز لسه ما بعتش بيانات لكل تطبيق النهاردة، فالأرقام تحت مش معناها صفر.</string>
+    <string name="app_usage_title">الاستهلاك</string>
+    <string name="app_today">النهاردة</string>
+    <string name="app_7">آخر 7 أيام</string>
+    <string name="app_30">آخر 30 يوم</string>
+    <string name="app_rules">القواعد</string>
+    <string name="app_block">منع الإنترنت</string>
+    <string name="app_block_on">متقفّل دلوقتي. اضغط عشان يرجع يشتغل.</string>
+    <string name="app_block_off">شغال دلوقتي. اضغط عشان يتقفل.</string>
+    <string name="app_always">مسموح دايماً</string>
+    <string name="app_always_hint">بيستثنى من الحجب، زي واتساب والبنك. لوحده مش بيقفل حاجة: لازم يكون فيه حصة شغالة أو وضع «التطبيق اللي في المقدمة بس»، وإلا مفيش حجب أصلاً يستثنى منه.</string>
+    <string name="app_limits">حدود التطبيق</string>
+    <string name="app_data_limit">حد النهارده (ميجا)</string>
+    <string name="app_data_limit_hint">صفر يعني مفيش حد. حد النهارده بيتقارن بنفس الرقم اللي في صفحة التطبيق: عدّاد أندرويد لليوم ده، بيتصفّر مع بداية اليوم.</string>
+    <string name="app_last_used">آخر استخدام: %1$s</string>
+    <string name="app_last_used_never">لسه ما استخدمش</string>
+    <string name="child_hero_remaining">فاضل من حصتك</string>
+    <string name="child_hero_of_quota">من أصل %1$s جيجا في الشهر</string>
+    <string name="child_no_quota">مفيش حصة متحددة لسه</string>
+    <string name="child_top_app_blocked">متوقف لحد بكرة: خلص حد النهارده (%1$s)</string>
+    <string name="child_alerts_title">إشعارات الحصة</string>
+    <string name="child_alerts_hint">تنبيهات الحصة على الجهاز ده عند الربع والنص وتلات الأرباع. لو قفلتها، الجهاز ده بس اللي يسكت - تنبيهات الحصة وتنبيه إن تطبيق خلص حده - والتنبيهات بتتسجل وبتوصل على تليفون الجهاز الرئيسي زي ما هي.</string>
+    <string name="child_status_protection_off">النت شغال</string>
+    <string name="child_status_vpn_down">الحماية متوقفة</string>
+    <string name="child_status_vpn_down_hint">الحجب مش شغال دلوقتي. افتح التطبيق واتأكد إن إذن الـ VPN لسه مفتوح.</string>
+    <string name="child_status_permissions_ok">الأذونات الأساسية تمام</string>
+    <string name="child_status_permissions_missing">فيه أذونات ناقصة</string>
+    <string name="child_status_sync">آخر مزامنة %1$s</string>
+    <string name="child_status_sync_never">لسه ما اتعملتش مزامنة</string>
+    <string name="permissions_required">مطلوب</string>
+    <string name="permissions_optional">اختياري</string>
+    <string name="child_apps_panel_title">التطبيقات والاستهلاك</string>
+    <string name="child_apps_hint">دوس على أي تطبيق تشوف استهلاكه، وتقفل النت عنه من جواه.</string>
+    <string name="child_apps_search">دوّر على تطبيق</string>
+    <string name="child_no_apps">لسه مفيش تطبيقات على الجهاز</string>
+    <string name="child_apps_read_failed">مش قادر أقرا التطبيقات من الجهاز. جرّب تاني.</string>
+    <string name="hub_internet_title">الإنترنت</string>
+    <string name="hub_cut_auto">تلقائي</string>
+    <string name="hub_name_title">اسم الجهاز</string>
+    <string name="hub_name_label">الاسم</string>
+    <string name="hub_name_save">احفظ الاسم</string>
+    <string name="hub_remove_title">إزالة الجهاز</string>
+    <string name="hub_remove_body">بيسيب الجهاز من غير ربط بالعيلة. التطبيق على الجهاز بيفضل زي ما هو لحد ما يتفتح من جديد.</string>
+    <string name="hub_remove_action">إزالة الجهاز</string>
+    <string name="hub_remove_confirm">الجهاز هيتشال من العيلة، وأرقامه وتنبيهاته هتختفي من لوحة التحكم. مش هيقدر يبعت حاجة تاني.</string>
+    <string name="hub_device_removed">الجهاز اتشال من العيلة.</string>
+    <string name="child_members_failed">التليفون ده مش متسجل في قايمة أجهزة العيلة، فمش هيوصله تحديث إجباري. جرّب تسجله تاني.</string>
+    <string name="child_members_retry">سجّل التليفون تاني</string>
+    <string name="child_orphan_title">الجهاز مش مربوط بأي عيلة</string>
+    <string name="child_orphan_body">الجهاز الرئيسي شاله من العيلة، أو اتمسح من لوحة التحكم. اربطه من جديد بكود جديد.</string>
+    <string name="child_orphan_action">اربط من جديد</string>
+    <string name="hub_cut_manual">يدوي</string>
+    <string name="hub_cut_auto_hint">الجهاز بيتقفل لوحده لما الحصة تخلص، لو اخترت «قفل الكل».</string>
+    <string name="hub_cut_manual_hint">مفيش حاجة بتقطع لوحدها. المفتاح اللي تحت هو اللي بيقطع الواي فاي.</string>
+    <string name="hub_cut_switch">اقطع الواي فاي عن الجهاز ده</string>
+    <string name="hub_cut_auto_disabled">القطع اليدوي بيشتغل في الوضع اليدوي بس.</string>
+    <string name="hub_cut_on">الواي فاي مقطوع عن الجهاز ده لحد ما ترجّعه. الداتا مش بتتأثر.</string>
+    <string name="tile_cut">الواي فاي مقطوع</string>
+    <string name="child_app_cut_title">الإنترنت</string>
+    <string name="child_app_cut_switch">اقطع النت عن التطبيق ده</string>
+    <string name="child_app_cut_hint">دوس تاني يفتحه.</string>
+    <string name="child_app_cut_parent">مقفول من الجهاز الرئيسي، ومش بيتفتح من هنا.</string>
+    <string name="child_bytes_unknown">مش متسجل</string>
+    <string name="child_bytes_unknown_hint">لسه مفيش استهلاك على الواي فاي النهارده.</string>
+    <string name="accuracy_unavailable_android">مش قادرين نقرا عدّاد أندرويد على الجهاز ده.</string>
+    <string name="accuracy_no_split">مفيش تفصيل لكل تطبيق على الشبكة دي، فمقدرناش نقارن.</string>
+    <string name="child_status_cut_reason">النت مقطوع: %1$s</string>
+    <string name="cut_reason_parent">من الجهاز الرئيسي</string>
+    <string name="cut_reason_quota">الحصة خلصت</string>
+    <string name="permissions_all_granted">كل الأذونات مفتوحة، ومفيش حاجة ناقصة.</string>
+    <string name="permissions_missing_section">ناقص</string>
+    <string name="permissions_granted_section">مفتوح</string>
+    <string name="permissions_state_granted">مفتوح</string>
+    <string name="permissions_state_missing">ناقص</string>
+    <string name="app_chart_title">الاستهلاك</string>
+    <string name="app_chart_week">أسبوع</string>
+    <string name="app_chart_month">شهر</string>
+    <string name="app_chart_year">سنة</string>
+    <string name="app_chart_total_hint">إجمالي الفترة اللي فوق</string>
+    <string name="app_chart_note">الرسم من الأرقام المحفوظة على الجهاز، على الواي فاي.</string>
+    <string name="child_status_off_wifi">النت شغال، ومفيش قطع لأنك مش على الواي فاي.</string>
+    <string name="speed_test_title">قياس سرعة النت</string>
+    <string name="speed_test_run">قياس سرعة النت</string>
+    <string name="speed_test_running">بجرب السرعة دلوقتي…</string>
+    <string name="speed_test_down">التحميل: %1$s ميجا في الثانية</string>
+    <string name="speed_test_up">الرفع: %1$s ميجا في الثانية</string>
+    <string name="speed_test_stopped_off_wifi">القياس وقف: الجهاز مش على الواي فاي.</string>
+    <string name="speed_test_failed">القياس فشل. جرب تاني.</string>
+    <string name="speed_test_off_wifi">القياس بينزّل ويرفع داتا، والجهاز مش على الواي فاي دلوقتي، فمش هنقيس على حساب الباقة.</string>
+    <string name="speed_test_note">القياس بينزّل ويرفع داتا على الواي فاي، فهو المكان الوحيد في التطبيق اللي بيستهلك نت على قصد.</string>
+    <string name="apps_unblock_button">سيب النت</string>
+    <string name="child_apps_not_listed">مش في قايمة النهارده</string>
+    <string name="apps_block_button">حجب</string>
+    <string name="cut_reason_rules">الحجب</string>
+    <string name="vpn_always_on_state_on">«الاتصال دائمًا» متشغّل: أندرويد بيرجّع القطع لوحده بعد ما التليفون يتقفل ويتفتح. القفل القسري من إعدادات التليفون بيمنعه لحد ما حد يفتح التطبيق تاني، فمش حماية من اللي ماسك التليفون.</string>
+    <string name="vpn_always_on_state_off">«الاتصال دائمًا» مش متشغّل دلوقتي، فالقطع مش هيرجع لوحده بعد ما التليفون يتقفل ويتفتح.</string>
+    <string name="vpn_always_on_state_unknown">مش قادر أتأكد من الإعداد ده على التليفون ده. بص عليه بنفسك في الشاشة اللي هتفتح.</string>
+    <string name="vpn_always_on_title">الاتصال دائمًا</string>
+    <string name="vpn_always_on_body">علشان القطع يرجع لوحده بعد ما التليفون يتقفل ويتفتح، من غير ما حد يفتح التطبيق: افتح إعدادات الـ VPN في الأندرويد، اختار تيكا نت، وشغّل «الاتصال دائمًا».</string>
+    <string name="vpn_always_on_warning">متشغّلش «حجب الاتصالات من غير VPN»: ده هيقطع الداتا كمان، وإحنا شغالين على الواي فاي بس.</string>
+    <string name="vpn_always_on_action">افتح إعدادات الـ VPN</string>
+    <string name="vpn_always_on_trade">ولو شغّلته، أندرويد هيقولك «الـ VPN مش متصل» كل مرة تسيب الواي فاي، لأن القطع على الواي فاي بس.</string>
+    <string name="hub_device_on_wifi">الجهاز على الواي فاي دلوقتي.</string>
+    <string name="hub_device_off_wifi">الجهاز مش على الواي فاي دلوقتي، فالقطع مش شغال عليه.</string>
+    <string name="apps_no_usage_today">مفيش استهلاك النهارده</string>
+    <string name="child_ring_caption">النهارده %1$s</string>
+    <string name="hub_no_version_yet">لسه ما بعتش من التحديث</string>
+    <string name="widget_quota_unknown">الشهر: مش متسجل</string>
+    <string name="hub_device_missing">الجهاز ده مش موجود في العيلة. اتشال من جهاز تاني.</string>
+    <plurals name="apps_count_plural">
+        <item quantity="zero">مفيش تطبيقات</item>
+        <item quantity="one">تطبيق واحد على التليفون ده</item>
+        <item quantity="two">تطبيقين على التليفون ده</item>
+        <item quantity="few">%1$d تطبيقات على التليفون ده</item>
+        <item quantity="many">%1$d تطبيق على التليفون ده</item>
+        <item quantity="other">%1$d تطبيق على التليفون ده</item>
+    </plurals>
+    <plurals name="devices_total_plural">
+        <item quantity="zero">مفيش تليفونات مربوطة</item>
+        <item quantity="one">تليفون واحد تابع</item>
+        <item quantity="two">تليفونين تابعين</item>
+        <item quantity="few">%1$d تليفونات تابعة</item>
+        <item quantity="many">%1$d تليفون تابع</item>
+        <item quantity="other">%1$d تليفون تابع</item>
+    </plurals>
+    <string name="package_save">احفظ حجم الباقة</string>
+    <string name="alert_time_rules_removed">%1$s: قواعد الوقت اللي كانت متظبطة (حد يومي أو مواعيد نوم) اتشالت من النسخة دي، ومش شغالة خلاص. اللي فاضل هو حصة البيانات.</string>
+    <string name="join_preview">هتربط بـ%1$s</string>
+    <string name="join_preview_unknown">هتربط بعيلة، بس اسم العيلة مش متسجل.</string>
+    <string name="join_preview_expired">الكود ده انتهت صلاحيته. اطلب كود جديد.</string>
+    <string name="join_preview_used">الكود ده اتستخدم قبل كده.</string>
+    <string name="vpn_label_one_app">موقوف: %1$s</string>
+    <string name="vpn_label_quota">الحصة خلصت</string>
+    <string name="vpn_label_cut">النت مقطوع</string>
+    <string name="vpn_label_allowlist">النت على التطبيقات المسموحة بس</string>
+    <string name="package_save_failed">مش قادر أحفظ حجم الباقة. جرّب تاني.</string>
+    <string name="settings_save_failed">مش قادر أحفظ الإعدادات على كل الأجهزة. جرّب تاني.</string>
+    <string name="hub_child_blocks_title">تطبيقات وقفها الجهاز بنفسه</string>
+    <string name="hub_child_blocks_unread">مش قادر أقرا التطبيقات اللي وقفها الجهاز بنفسه دلوقتي.</string>
+    <string name="month_partial_coverage">%1$d من %2$d يوم متسجلين الشهر ده</string>
+    <string name="stats_month_missing">مفيش رقم للشهر ده من الجهاز لسه.</string>
+    <string name="stats_read_failed">مش قادر أقرا بيانات الجهاز. جرّب تاني.</string>
+    <string name="speed_panel_read_failed">مش قادر أقرا بيانات الجهاز. جرّب تاني.</string>
+    <string name="summary_title">الملخص</string>
+    <string name="summary_subtitle">أرقام من نفس اليوميات اللي لوحة التحكم بتقراها. عرض بس، ومش بينفذ أي حاجة.</string>
+    <string name="dash_summary">الملخص</string>
+    <string name="summary_period_today">النهارده</string>
+    <string name="summary_period_week">الأسبوع</string>
+    <string name="summary_period_month">الشهر</string>
+    <string name="summary_period_day">يوم معين</string>
+    <string name="summary_period_month_pick">شهر معين</string>
+    <string name="summary_total">إجمالي الفترة</string>
+    <string name="summary_devices">الأجهزة</string>
+    <string name="summary_apps">أكتر التطبيقات</string>
+    <string name="summary_device_row">%1$s · %2$s%%</string>
+    <string name="summary_device_missing">مش متسجل</string>
+    <string name="summary_device_none">مفيش ولا يوم متسجل للجهاز ده في الفترة.</string>
+    <string name="summary_missing_note">الأيام الناقصة مش محسوبة صفر: مش متسجلة، فمش داخلة في الإجمالي.</string>
+    <string name="summary_nothing">مفيش ولا يوم متسجل في الفترة دي، فمفيش رقم أعرضه.</string>
+    <string name="summary_no_devices">مفيش أجهزة مربوطة لسه.</string>
+    <string name="summary_pick_day">اختار اليوم</string>
+    <string name="summary_pick_month">اختار الشهر</string>
+    <plurals name="summary_missing_days">
+        <item quantity="zero">مفيش أيام ناقصة</item>
+        <item quantity="one">ناقص يوم واحد</item>
+        <item quantity="two">ناقص يومين</item>
+        <item quantity="few">ناقص %1$d أيام</item>
+        <item quantity="many">ناقص %1$d يوم</item>
+        <item quantity="other">ناقص %1$d يوم</item>
+    </plurals>
+    <string name="error_update_not_ours">الملف ده مش تيكا نت، فمش هينفع يتنشر.</string>
+    <string name="error_update_foreign_signature">الملف ده متوقّع بمفتاح مختلف عن التطبيق اللي على التليفون. أندرويد بيرفض التحديث في الحالة دي، فمش هينفع يتنشر.</string>
+    <string name="hub_remove_cancel">إلغاء</string>
+    <string name="account_title">حساب الجهاز الرئيسي</string>
+    <string name="account_email_unverified">البريد ده لسه ما اتأكدش. لو فيه غلطة في العنوان، مش هتقدر ترجع للعيلة من تليفون تاني.</string>
+    <string name="account_send_verification">ابعت رسالة تأكيد</string>
+    <string name="account_verification_sent">الرسالة اتبعتت. افتح اللينك اللي فيها عشان تتأكد.</string>
+    <string name="account_subtitle">ده اللي بيرجّعك للعيلة لو غيّرت التليفون أو مسحت التطبيق. الأجهزة مش محتاجة حساب.</string>
+    <string name="account_email">البريد الإلكتروني</string>
+    <string name="account_password">كلمة السر</string>
+    <string name="account_password_hint">%1$d حروف على الأقل.</string>
+    <string name="account_link">اربط الحساب بالعيلة دي</string>
+    <string name="account_create">اعمل حساب</string>
+    <string name="account_sign_in">ادخل بحساب موجود</string>
+    <string name="account_reset">ابعتلي رابط تغيير كلمة السر</string>
+    <string name="account_reset_sent">بعتنالك رابط على البريد. افتحه وغيّر كلمة السر، وبعدها ادخل من هنا.</string>
+    <string name="account_email_taken">البريد ده مستخدم بالفعل في حساب تاني.</string>
+    <string name="account_use_sign_in">لو البريد ده بتاعك، ادخل بيه من «ادخل بحساب موجود» بدل ما تعمل حساب جديد.</string>
+    <string name="account_weak_password">كلمة السر قصيرة. خليها %1$d حروف أو أكتر.</string>
+    <string name="account_wrong_password">البريد أو كلمة السر مش صح.</string>
+    <string name="account_no_account">مفيش حساب بالبريد ده.</string>
+    <string name="account_need_email">اكتب البريد الإلكتروني الأول.</string>
+    <string name="report_not_measured">مش متسجل</string>
+    <string name="report_read_failed">مقدرتش أقرا أيام الأسبوع من السيرفر دلوقتي. جرّب تاني بعد شوية.</string>
+    <string name="summary_read_failed">مقدرتش أقرا الأرقام من السيرفر دلوقتي. اللي تحت ده آخر حاجة معروفة، مش حساب جديد.</string>
+    <string name="stats_today_missing">الجهاز ده مبعتش أرقام النهاردة لسه.</string>
+    <string name="device_unnamed">جهاز</string>
+    <string name="account_family_here">التليفون ده فيه عيلة بالفعل، والحساب اللي بيملكها مش عليه بريد. لو كمّلت الدخول، الحساب المجهول اللي بيملك العيلة هيتشال من التليفون ده، والعيلة مش هترجع له تاني. دوس دخول تاني لو ده اللي عايزه.</string>
+    <string name="error_update_stale_build">الملف اللي اخترته مش أحدث من النسخة اللي على التليفون ده، فمش هينزّل تحديث لأي جهاز. اختار نسخة أحدث.</string>
+    <string name="child_apps_loading">بجيب قايمة التطبيقات…</string>
+    <string name="app_always_blocked_note">التطبيق ده متوقف دلوقتي، فالمنع هو اللي شغال. اقفل «منع الإنترنت» الأول لو عايزه مسموح.</string>
+    <string name="gate_signin_title">دخلت قبل كده؟ ادخل بحسابك</string>
+    <string name="gate_signin_hint">لو عندك عيلة بالفعل وجهاز جديد، ادخل بالبريد وكلمة السر بتوعك من غير ما تعمل عيلة جديدة.</string>
+    <string name="account_change_email">غيّر البريد لحسابي</string>
+    <string name="account_linked_note">البريد ده هو اللي بيرجّعك لعيلتك على أي تليفون جديد، فخليه بريد بتقراه.</string>
+    <string name="account_email_changed">اتغيّر البريد. بعتنالك رسالة تأكيد على العنوان الجديد.</string>
+    <plurals name="child_apps_blocked_count">
+        <item quantity="zero">مفيش تطبيقات مقفولة</item>
+        <item quantity="one">تطبيق واحد مقفول</item>
+        <item quantity="two">تطبيقين مقفولين</item>
+        <item quantity="few">%1$s تطبيقات مقفولة</item>
+        <item quantity="many">%1$s تطبيق مقفول</item>
+        <item quantity="other">%1$s تطبيق مقفول</item>
+    </plurals>
+    <string name="package_total_note">الإجمالي فوق هو نفسه اللي في الكارت</string>
+    <string name="package_total_note_value">مش رقم تاني</string>
+    <plurals name="vpn_label_apps">
+        <item quantity="zero">موقوف: مفيش تطبيقات</item>
+        <item quantity="one">موقوف: تطبيق واحد</item>
+        <item quantity="two">موقوف: تطبيقين</item>
+        <item quantity="few">موقوف: %1$s تطبيقات</item>
+        <item quantity="many">موقوف: %1$s تطبيق</item>
+        <item quantity="other">موقوف: %1$s تطبيق</item>
+    </plurals>
+    <string name="account_defer">لاحقاً، هربط الإيميل بعدين</string>
+    <string name="features_apply_all_empty">مفيش أجهزة في الفاميلي لسه، فمفيش جهاز يتحفظ عليه.</string>
+    <string name="child_quota_off">الكوتة مقفولة على الجهاز ده، فالواي فاي مفتوح من غير حد.</string>
+    <string name="alert_quota_plain">الحصة خلصت</string>
+    <string name="alert_app_limit_plain">%1$s (حد النهارده)</string>
+    <string name="lock_error_save">مقدرتش أحفظ الكود. جرّب تاني.</string>
+    <string name="child_apps_cap_blocked">واقف لحد بكره: خلص حده النهارده.</string>
+    <string name="widget_day_unknown">لسه ما اتقاستش</string>
+    <string name="widget_quota_off">الكوتة مقفولة</string>
+    <string name="app_cap_blocked_note">التطبيق ده واقف لحد بكره: خلص حده النهارده، والحد بيتفك لوحده.</string>
+    <string name="account_lookup_failed">دخلت الحساب، بس مقدرتش أتأكد من الفاميلي بتاعته. جرّب تاني.</string>
+    <string name="self_test_title">الفحص الذاتي</string>
+    <string name="self_test_subtitle">بيفحص التطبيق جزء جزء ويقول لك إيه اللي مش شغال</string>
+    <string name="self_test_run">ابدأ الفحص</string>
+    <string name="self_test_running">بيتفحص...</string>
+    <string name="self_test_facts">بيانات الجهاز</string>
+    <string name="self_test_copy">انسخ النتيجة</string>
+    <string name="self_test_summary">نجح %1$d، فشل %2$d. أول مشكلة: %3$s</string>
+    <string name="self_test_all_passed">نجح %1$d، ومفيش أي مشكلة.</string>
+    <string name="self_test_entry">الفحص الذاتي</string>
+    <string name="self_test_live_run">تجربة ٥ دقايق</string>
+    <string name="self_test_live_stop">اقفل التجربة</string>
+    <string name="self_test_live_copy">انسخ التجربة</string>
+    <string name="self_test_live_notice">التجربة دي بتغيّر إعدادات الجهاز ده لشوية دقايق وبترجعها زي ما كانت. لو التطبيق اتقفل في النص، هيرجعها أول ما تفتحه تاني.</string>
+    <string name="common_cancel">إلغاء</string>
+    <string name="gate_create_confirm_title">ده أول جهاز في العيلة؟</string>
+    <string name="gate_create_confirm_body">لو فيه جهاز تاني في العيلة، خد منه كود الربط بدل ما تعمل عيلة جديدة. كل جهاز بيعمل عيلة لوحده بيبقى رئيسي لوحده، ومش هتشوف بيانات العيلة الأصلية.</string>
+    <string name="gate_create_confirm_yes">أيوه، أول جهاز</string>
+</resources>

@@ -1,0 +1,91 @@
+package com.tarek.tekanet.data.usage
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import com.tarek.tekanet.data.model.AppCategory
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * App names and categories.
+ *
+ * Categories come from a curated prefix list rather than a downloaded database, so the
+ * app works offline and does not ship a tracking list. Unknown apps land in "other".
+ */
+@Singleton
+class AppCatalog @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    // Touched from the UI and from the monitoring service at the same time: a plain
+    // mutable map is not safe for that, and a corrupted one would throw inside a lookup.
+    private val labels = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val categories = java.util.concurrent.ConcurrentHashMap<String, AppCategory>()
+
+    fun label(packageName: String): String = labels.getOrPut(packageName) {
+        runCatching {
+            val info = context.packageManager.getApplicationInfo(packageName, 0)
+            context.packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault(packageName)
+    }
+
+    fun category(packageName: String): AppCategory = categories.getOrPut(packageName) {
+        val pkg = packageName.lowercase()
+        when {
+            GAMES.any { pkg.contains(it) } -> AppCategory.GAMES
+            SOCIAL.any { pkg.contains(it) } -> AppCategory.SOCIAL
+            VIDEO.any { pkg.contains(it) } -> AppCategory.VIDEO
+            STUDY.any { pkg.contains(it) } -> AppCategory.STUDY
+            else -> AppCategory.OTHER
+        }
+    }
+
+    /** Installed apps the parent may whitelist, most useful first. */
+    fun installedApps(): List<InstalledApp> {
+        val pm = context.packageManager
+        val packages = runCatching {
+            pm.getInstalledPackages(PackageManager.GET_META_DATA)
+        }.getOrDefault(emptyList())
+
+        return packages.mapNotNull { info ->
+            val appInfo = info.applicationInfo ?: return@mapNotNull null
+            val launchable = pm.getLaunchIntentForPackage(info.packageName) != null
+            if (!launchable) return@mapNotNull null
+            val system = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            InstalledApp(
+                packageName = info.packageName,
+                label = runCatching { pm.getApplicationLabel(appInfo).toString() }
+                    .getOrDefault(info.packageName),
+                category = category(info.packageName),
+                system = system,
+            )
+        }.sortedWith(compareBy({ it.system }, { it.label }))
+    }
+
+    private companion object {
+        val GAMES = listOf(
+            "game", "supercell", "tencent.ig", "pubg", "minecraft", "roblox", "epicgames",
+            "gameloft", "ea.games", "king.candy", "zynga", "unity.",
+        )
+        val SOCIAL = listOf(
+            "facebook", "instagram", "whatsapp", "snapchat", "twitter", "x.android",
+            "tiktok", "telegram", "discord", "messenger", "linkedin", "reddit",
+        )
+        val VIDEO = listOf(
+            "youtube", "netflix", "shahid", "spotify", "anghami", "tiktok", "vimeo",
+            "twitch", "primevideo", "disney", "osn", "watchit",
+        )
+        val STUDY = listOf(
+            "duolingo", "khan", "coursera", "udemy", "quizlet", "google.classroom",
+            "edmodo", "schoology", "notion", "evernote", "todoist",
+        )
+    }
+}
+
+data class InstalledApp(
+    val packageName: String,
+    val label: String,
+    val category: AppCategory,
+    val system: Boolean,
+)

@@ -1,0 +1,393 @@
+package com.tarek.tekanet.ui.parent
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tarek.tekanet.R
+import com.tarek.tekanet.core.AppConstants
+import com.tarek.tekanet.core.UiText
+import com.tarek.tekanet.core.toUiText
+import com.tarek.tekanet.data.model.AppUsage
+import com.tarek.tekanet.data.model.CutMode
+import com.tarek.tekanet.data.model.isCurrentToday
+import com.tarek.tekanet.data.model.DeviceAlert
+import com.tarek.tekanet.data.model.DeviceDoc
+import com.tarek.tekanet.data.model.DeviceSettings
+import com.tarek.tekanet.data.model.UsageDay
+import com.tarek.tekanet.data.remote.FamilyRepository
+import com.tarek.tekanet.data.repository.CommandRepository
+import com.tarek.tekanet.data.repository.ParentUnlockState
+import com.tarek.tekanet.data.repository.AlertRepository
+import com.tarek.tekanet.data.repository.ApkPublisher
+import com.tarek.tekanet.data.repository.BlockReconciler
+import com.tarek.tekanet.data.repository.PinRepository
+import com.tarek.tekanet.data.repository.SessionRepository
+import com.tarek.tekanet.data.repository.UsageRepository
+import com.tarek.tekanet.domain.AppRollup
+import com.tarek.tekanet.domain.Dates
+import com.tarek.tekanet.domain.Limits
+import com.tarek.tekanet.ui.components.Bar
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class ParentHomeViewModel @Inject constructor(
+    private val familyRepository: FamilyRepository,
+    private val sessionRepository: SessionRepository,
+    private val usageRepository: UsageRepository,
+    private val alertRepository: AlertRepository,
+    private val commandRepository: CommandRepository,
+    private val unlockState: ParentUnlockState,
+    private val pickerHold: com.tarek.tekanet.data.repository.PickerHold,
+    private val apkPublisher: ApkPublisher,
+    private val blockReconciler: BlockReconciler,
+    private val pinRepository: PinRepository,
+    private val appUpdater: com.tarek.tekanet.domain.AppUpdater,
+) : ViewModel() {
+
+    data class DeviceCard(
+        val device: DeviceDoc,
+        val todayBytes: Long,
+        /** False when today's row is missing or old: the tile says so, not "0". */
+        val todayMeasured: Boolean = true,
+        /** Cut off on purpose, which must never look like merely being offline. */
+        val cut: Boolean = false,
+    )
+
+    data class UiState(
+        val loading: Boolean = true,
+        val familyName: String = "",
+        val rangeDays: Int = 7,
+        val devices: List<DeviceCard> = emptyList(),
+        val todayWifi: Long = 0L,
+        val todayMeasured: Boolean = false,
+        val bars: List<Bar> = emptyList(),
+        /** The package the family pays for, in MB. The parent's number, never enforced. */
+        val packageMb: Int = 0,
+        /** What the phones measured this month, in MB, including the parent's own. */
+        val measuredMb: Double = 0.0,
+        /**
+         * The same figure in bytes.
+         *
+         * The card formatted whole megabytes derived from the Double, so 1.9 MB printed as
+         * 1 MB and the dashboard and the package screen disagreed on one number.
+         */
+        val measuredBytes: Long = 0L,
+        /** Any phone has a row for this month at all: without it the total is not zero,
+         *  it is unread. */
+        val monthMeasured: Boolean = false,
+        /** False when the parent's own phone cannot be measured, so the total is short. */
+        val parentMeasured: Boolean = false,
+        val parentUsageGranted: Boolean = true,
+        /** A usage read failed: the numbers shown are the last ones that arrived. */
+        val readFailed: Boolean = false,
+        val forecastDate: String? = null,
+        val topApps: List<AppUsage> = emptyList(),
+        val alerts: List<DeviceAlert> = emptyList(),
+        val error: UiText? = null,
+        val publishingUpdate: Boolean = false,
+        val forceUpdate: Boolean = false,
+        val pinDraft: String = "",
+        val pinSaved: Boolean = false,
+        val pinError: UiText? = null,
+        val updatePublished: Boolean = false,
+        val updateError: UiText? = null,
+    )
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private var familyId: String? = null
+    private var parentDeviceId: String = ""
+    private var devices: List<DeviceDoc> = emptyList()
+    private var usageByDevice: Map<String, List<UsageDay>> = emptyMap()
+    private var lastFetch = 0L
+    private var lastReconcile = 0L
+    private var parentSettings: DeviceSettings = DeviceSettings()
+    private var usageJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val session = sessionRepository.current()
+            familyId = session.familyId
+            parentDeviceId = session.deviceId
+            _state.update { it.copy(familyName = session.familyName.orEmpty()) }
+            val id = session.familyId
+            if (id.isNullOrBlank()) {
+                _state.update { it.copy(loading = false) }
+                return@launch
+            }
+            collectDevices(id)
+            collectAlerts(id)
+            // A recovered parent's own device document can fail to be written, and nothing
+            // said so: the phone then has no own usage, no month total and no row in the
+            // package breakdown. Retried every time the dashboard opens.
+            runCatching {
+                familyRepository.retryParentDevice(
+                    id,
+                    session.familyName.orEmpty(),
+                    session.deviceLabel,
+                )
+            }
+        }
+    }
+
+    private fun collectDevices(familyId: String) {
+        viewModelScope.launch {
+            familyRepository.observeDevices(familyId)
+                .catch { error -> _state.update { it.copy(error = error.toUiText()) } }
+                .collect { list ->
+                    devices = list
+                    recompute()
+                    if (System.currentTimeMillis() - lastFetch > REFRESH_TTL_MILLIS) refresh()
+                }
+        }
+    }
+
+    private fun collectAlerts(familyId: String) {
+        viewModelScope.launch {
+            alertRepository.observeRecent(familyId)
+                .catch { }
+                .collect { alerts -> _state.update { it.copy(alerts = alerts) } }
+        }
+    }
+
+    fun refresh(force: Boolean = true) {
+        val familyId = familyId ?: return
+        if (!force && System.currentTimeMillis() - lastFetch < REFRESH_TTL_MILLIS) return
+        if (usageJob?.isActive == true) return
+        usageJob = viewModelScope.launch {
+            val today = com.tarek.tekanet.core.TrustedClock.dayKey()
+            val from = Dates.daysAgoKey(HISTORY_DAYS - 1)
+            val collected = mutableMapOf<String, List<UsageDay>>()
+            var failed = false
+            devices.forEach { device ->
+                // A failed read keeps what was already on screen. Replacing it with an
+                // empty list rendered "the family used nothing today", which is a lie a
+                // bad connection tells very easily.
+                val days = runCatching {
+                    usageRepository.fetchRecent(familyId, device.deviceId, HISTORY_DAYS, from)
+                }.getOrNull()
+                if (days == null) {
+                    failed = true
+                    usageByDevice[device.deviceId]?.let { collected[device.deviceId] = it }
+                } else {
+                    collected[device.deviceId] = days
+                }
+            }
+            usageByDevice = collected
+            _state.update { it.copy(readFailed = failed) }
+            lastFetch = System.currentTimeMillis()
+            recompute()
+            // A rule for an app the phone no longer has is dropped here, not left to the
+            // tunnel to ignore. Twice a day is enough: the list changes when a person
+            // installs something, and every check costs one read per phone.
+            if (System.currentTimeMillis() - lastReconcile > RECONCILE_TTL_MILLIS) {
+                lastReconcile = System.currentTimeMillis()
+                runCatching { blockReconciler.reconcile(familyId, devices) }
+            }
+        }
+    }
+
+    fun setRange(days: Int) {
+        _state.update { it.copy(rangeDays = days) }
+        recompute()
+    }
+
+    private fun recompute() {
+        val rangeDays = _state.value.rangeDays
+        val today = com.tarek.tekanet.core.TrustedClock.dayKey()
+        val todayDays = devices
+            .filter { it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD }
+            .mapNotNull { device ->
+                usageByDevice[device.deviceId]?.firstOrNull { it.date == today }
+            }
+
+        // The dashboard's device tiles are the phones being watched. The parent's own
+        // phone is measured too now, but it is the controller: it has no tile, no cut and
+        // no quota, and it appears only in the package breakdown.
+        val monitored = devices.filter { it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD }
+        val now = System.currentTimeMillis()
+        val cards = monitored.map { device ->
+            val day = usageByDevice[device.deviceId]?.firstOrNull { it.date == today }
+            DeviceCard(
+                // Presence is judged now, not when the document was read: a phone that
+                // stops reporting kept a green "متصل" for as long as this screen stayed
+                // open, because nothing re-read the snapshot.
+                device = device.copy(
+                    online = device.lastSeenAt > 0L && now - device.lastSeenAt < ONLINE_WINDOW_MILLIS,
+                ),
+                todayBytes = day?.totalBytes ?: 0L,
+                todayMeasured = day.isCurrentToday(),
+                cut = device.settings.cutMode == CutMode.MANUAL && device.settings.cutInternet,
+            )
+        }
+
+        // The chart used every device while the tiles above it showed only the watched
+        // phones, so the parent's own phone was in the bars and nowhere else on the page.
+        val bars = (rangeDays - 1 downTo 0).map { offset ->
+            val key = Dates.daysAgoKey(offset)
+            val days = monitored.mapNotNull { device ->
+                usageByDevice[device.deviceId]?.firstOrNull { it.date == key }
+            }
+            Bar(
+                // A weekday plus a day does not fit a 30-day bar; the day number does.
+                label = if (rangeDays > 7) Dates.dayOfMonth(key) else Dates.shortLabel(key),
+                wifi = days.sumOf { it.wifiBytes },
+                // No row at all is not a measured zero.
+                measured = days.isNotEmpty(),
+            )
+        }
+
+        val parentDevice = devices.firstOrNull { it.deviceId == parentDeviceId }
+        if (parentDevice != null) parentSettings = parentDevice.settings
+
+        val monthDays = devices.flatMap { usageByDevice[it.deviceId].orEmpty() }
+        // Two different numbers, kept apart on purpose: the package is what the parent
+        // says the line is, and the measured total is what the phones counted. Nothing
+        // adds them, nothing treats one as the other, and the card says which is which.
+        val packageMb = parentSettings.packageMb
+        // Only the phones whose number belongs to this month. On the 1st the rest still
+        // carry last month's figure, and the dashboard counted it as this month's use.
+        val thisMonth = com.tarek.tekanet.core.TrustedClock.monthKey()
+        // The same test the package card, the hub and the stats card use: a phone with no
+        // row at all this month is not a zero in the family total, and the dashboard used
+        // to sum it while the other three screens left it out.
+        val showable = devices.filter {
+            com.tarek.tekanet.domain.MonthCoverage.isShowable(it.monthKey, thisMonth, it.monthDays)
+        }
+        val measuredBytes = showable.sumOf { it.monthBytes }
+        val measuredMb = measuredBytes / 1_000_000.0
+        // The permission is the honest test: without it this phone measures nothing, so
+        // the total is short and the card says so instead of quietly understating.
+        val parentMeasured = parentDevice?.usageAccessGranted ?: false
+        // The month's bytes come from each phone's own counter, the one it cuts on. Summing
+        // the stored days instead made the dashboard and the phone disagree on the 3rd.
+        val lastWeek = monthDays.filter { it.date >= Dates.daysAgoKey(6) }
+        // Divided by the days actually present, not by seven: two days of history divided
+        // by seven made every forecast months away.
+        val daysPresent = lastWeek.map { it.date }.distinct().size.coerceAtLeast(1)
+        val dailyAverage = lastWeek.sumOf { it.totalBytes } / (1_000_000.0) / daysPresent
+        // Only the watched phones: the card could list an app used solely on the parent's
+        // own phone, which has no tile and no bar on this page.
+        val rangeDaysList = monitored.flatMap { device -> usageByDevice[device.deviceId].orEmpty() }
+            .filter { it.date >= Dates.daysAgoKey(rangeDays - 1) }
+
+        _state.update {
+            it.copy(
+                loading = false,
+                devices = cards,
+                // The tiles say "not measured" for a phone that has not sent today; the
+                // biggest number on the page must not say 0 for the same phone.
+                todayWifi = todayDays.sumOf { day -> day.wifiBytes },
+                // Measured only when every watched phone has a current row for today: the
+                // hero sums whatever arrived, and calling that measured while a phone was
+                // missing understated the family's day.
+                todayMeasured = monitored.isNotEmpty() && monitored.all { device ->
+                    todayDays.any { day -> day.deviceId == device.deviceId && day.isCurrentToday() }
+                },
+                bars = bars,
+                packageMb = packageMb,
+                measuredMb = measuredMb,
+                measuredBytes = measuredBytes,
+                monthMeasured = showable.isNotEmpty(),
+                parentMeasured = parentMeasured,
+                parentUsageGranted = parentDevice?.usageAccessGranted ?: false,
+                forecastDate = Limits.forecastDate(packageMb, measuredMb, dailyAverage),
+                topApps = AppRollup.topApps(rangeDaysList, 5),
+            )
+        }
+    }
+
+    /** Parent phone: publish a picked APK for every device in the family. */
+    fun publishUpdate(uri: Uri) {
+        val familyId = familyId
+        if (familyId.isNullOrBlank()) {
+            // The picker result can arrive after a process kill, when the family id has not
+            // been read yet. It used to return silently: the picked file vanished with no
+            // word on screen.
+            _state.update { it.copy(updateError = UiText.Res(R.string.update_publish_no_family)) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(publishingUpdate = true, updatePublished = false, updateError = null) }
+            runCatching { apkPublisher.publish(familyId, uri, forced = _state.value.forceUpdate) }
+                .onSuccess {
+                    // Reset with the notice: left on, a parent who forced once gated every
+                    // phone behind his next build without being told.
+                    _state.update {
+                        it.copy(publishingUpdate = false, updatePublished = true, forceUpdate = false)
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(publishingUpdate = false, updateError = error.toUiText())
+                    }
+                }
+        }
+    }
+
+    fun setForceUpdate(force: Boolean) = _state.update { it.copy(forceUpdate = force) }
+
+    fun setPinDraft(value: String) {
+        val digits = value.filter(Char::isDigit).take(AppConstants.PIN_MAX_LENGTH)
+        _state.update { it.copy(pinDraft = digits, pinSaved = false, pinError = null) }
+    }
+
+    /** Sets the parent code again, for a parent who cleared a forgotten one. */
+    fun savePin() {
+        val pin = _state.value.pinDraft
+        if (pin.length !in AppConstants.PIN_MIN_LENGTH..AppConstants.PIN_MAX_LENGTH) {
+            _state.update { it.copy(pinError = UiText.Res(R.string.create_error_pin_length)) }
+            return
+        }
+        viewModelScope.launch {
+            runCatching { pinRepository.setPin(pin) }
+                .onSuccess { _state.update { it.copy(pinDraft = "", pinSaved = true, pinError = null) } }
+                .onFailure { error -> _state.update { it.copy(pinError = error.toUiText()) } }
+        }
+    }
+
+
+
+    fun lock() = unlockState.lock()
+
+    /**
+     * The parent's own phone is never gated, so it never got the update screen either: a
+     * newer build sat on the family's document with nowhere on this phone to install it.
+     */
+    val updateState: StateFlow<com.tarek.tekanet.domain.AppUpdater.State> = appUpdater.state
+
+    fun downloadOwnUpdate() = appUpdater.download()
+
+    fun installOwnUpdate() {
+        appUpdater.install()
+    }
+
+    fun openOwnUpdateSettings() = appUpdater.openInstallSettings()
+
+    fun refreshOwnUpdatePermission() = appUpdater.refreshPermission()
+
+    /** A system picker is open: the parent's re-lock waits until it closes. */
+    fun beginPick() {
+        pickerHold.open = true
+    }
+
+    fun endPick() {
+        pickerHold.open = false
+    }
+
+    private companion object {
+        const val HISTORY_DAYS = 30
+        const val REFRESH_TTL_MILLIS = 5 * 60 * 1000L
+        const val RECONCILE_TTL_MILLIS = 2 * 60 * 60 * 1000L
+        const val ONLINE_WINDOW_MILLIS = 20L * 60L * 1000L
+    }
+}

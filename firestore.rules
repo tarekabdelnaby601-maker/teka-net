@@ -1,0 +1,449 @@
+rules_version = '2';
+
+// Teka net - Firestore security rules
+//
+//   families/{familyId}                                  family, owned by one parent uid
+//   families/{familyId}/devices/{deviceId}               one document per phone (settings live here)
+//   families/{familyId}/devices/{deviceId}/usage/{day}   daily usage per device
+//   families/{familyId}/devices/{deviceId}/commands/{id} parent -> device commands
+//   families/{familyId}/alerts/{id}                      device-reported alerts
+//   pairingCodes/{code}                                  8-digit code, 10 minutes (15 allowed)
+//
+// In one line: a phone reads and writes only its own data, a child can never change
+// its role or its own settings, and only the parent writes settings, commands and
+// and the device documents.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function familyPath(familyId) {
+      return /databases/$(database)/documents/families/$(familyId);
+    }
+
+    function devicePath(familyId, deviceId) {
+      return /databases/$(database)/documents/families/$(familyId)/devices/$(deviceId);
+    }
+
+    /**
+     * A pairing code is live for ten minutes from the server's own createdAt, the same ten
+     * the app counts down. Fifteen let the screen hide a code that still paired.
+     *
+     * The client used to stamp an expiry from the phone's clock and the rule compared it to
+     * request.time: a parent six minutes fast had every code creation refused, and a phone
+     * five minutes slow created codes the server treated as dead almost at once.
+     */
+    function codeLiveAt(createdAt) {
+      return createdAt is timestamp
+        && request.time < createdAt + duration.value(10, 'm');
+    }
+
+    function codePath(code) {
+      return /databases/$(database)/documents/pairingCodes/$(code);
+    }
+
+    function isParentOf(familyId) {
+      return signedIn() && get(familyPath(familyId)).data.parentUid == uid();
+    }
+
+    function ownsDevice(familyId, deviceId) {
+      return signedIn() && get(devicePath(familyId, deviceId)).data.ownerUid == uid();
+    }
+
+    // The parent, and the phones that joined this family. The list is written by the parent
+    // phone when it publishes a build; a family that has none yet falls back to the parent.
+    function isMemberOf(familyId) {
+      return signedIn() && (
+        get(familyPath(familyId)).data.parentUid == uid()
+        || uid() in get(familyPath(familyId)).data.get('members', [])
+      );
+    }
+
+    // ---------------------------------------------------------------- families
+    match /families/{familyId} {
+
+      allow get: if isParentOf(familyId);
+      // A parent signing in on a new phone has to find the family he already owns, and the
+      // only query he can run is "where parentUid == my uid". Without this, signing in
+      // restored the account and found nothing, which is the opposite of a recovery path.
+      allow list: if signedIn() && resource.data.parentUid == uid();
+
+      allow create: if signedIn()
+        // The document id is the account's own uid: one family per account, and no account
+        // can fill the database with families it will never read.
+        && familyId == uid()
+        // The shape the app writes, and nothing else: an unlisted key is a field the
+        // dashboard would have to interpret for ever.
+        && request.resource.data.keys().hasOnly([
+             'name', 'parentUid', 'parentDeviceId', 'createdAt', 'schemaVersion'
+           ])
+        && request.resource.data.parentUid == uid()
+        && request.resource.data.parentDeviceId is string
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 40;
+
+      allow update: if (
+        // The parent owns the document, the name and the member list.
+        isParentOf(familyId)
+        && request.resource.data.parentUid == resource.data.parentUid
+      ) || (
+        // A phone that has just paired adds itself to the member list and nothing else, so
+        // it can read the family's update document from that moment instead of waiting for
+        // the next publish. The device it names must already exist and be its own.
+        signedIn()
+        && request.resource.data.parentUid == resource.data.parentUid
+        && request.resource.data.diff(resource.data)
+             .affectedKeys().hasOnly(['members', 'lastJoinedDeviceId'])
+        && request.resource.data.get('members', []).toSet()
+             .hasAll(resource.data.get('members', []).toSet())
+        && request.resource.data.get('members', []).toSet()
+             .difference(resource.data.get('members', []).toSet())
+             .hasOnly([uid()])
+        && request.resource.data.lastJoinedDeviceId is string
+        && get(devicePath(familyId, request.resource.data.lastJoinedDeviceId))
+             .data.ownerUid == uid()
+      );
+
+      allow delete: if false;
+    }
+
+    // ----------------------------------------------------------------- devices
+    match /families/{familyId}/devices/{deviceId} {
+
+      allow get: if signedIn()
+        && (isParentOf(familyId) || resource.data.ownerUid == uid());
+
+      // Only the parent may enumerate the family's devices.
+      allow list: if isParentOf(familyId);
+
+      allow create: if signedIn() && (
+        // 1. The parent's own phone, created together with the family.
+        (
+          request.resource.data.role == 'parent'
+          && request.resource.data.ownerUid == uid()
+          // Settings are the parent's to write. A child that created its own document
+          // with settings in it enforced nothing, and the dashboard read them as the
+          // parent's.
+          && !request.resource.data.keys().hasAny(['settings'])
+          && request.resource.data.deviceId == deviceId
+          && request.resource.data.familyId == familyId
+          && (
+               getAfter(familyPath(familyId)).data.parentUid == uid()
+               // Or the family already exists and it is his: a parent phone that was
+               // reinstalled, replaced, or signed in again.
+               || get(familyPath(familyId)).data.parentUid == uid()
+             )
+        )
+        ||
+        // 2. A child phone that presents a live, unused code and spends it in the
+        //    same commit (getAfter is what welds the two writes together).
+        (
+          request.resource.data.role == 'child'
+          && request.resource.data.ownerUid == uid()
+          && !request.resource.data.keys().hasAny(['settings'])
+          && request.resource.data.deviceId == deviceId
+          && request.resource.data.familyId == familyId
+          && request.resource.data.pairedWithCode is string
+          && get(codePath(request.resource.data.pairedWithCode)).data.familyId == familyId
+          && get(codePath(request.resource.data.pairedWithCode)).data.used == false
+          && codeLiveAt(get(codePath(request.resource.data.pairedWithCode)).data.createdAt)
+          && getAfter(codePath(request.resource.data.pairedWithCode)).data.usedByDeviceId == deviceId
+        )
+      );
+
+      allow update: if signedIn() && (
+        // The parent owns settings, limits, schedules, quotas and commands, but not what
+        // the document is: role, owner, family and id are pinned here too, so a parent
+        // write cannot move a phone between families or hand it to another account.
+        (
+          isParentOf(familyId)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.familyId == resource.data.familyId
+          && request.resource.data.deviceId == resource.data.deviceId
+        )
+        ||
+        // A phone refreshes only its own status fields. Role, owner, family and
+        // settings are absent from this list, so a child can neither promote itself
+        // nor lift its own limits.
+        (
+          resource.data.ownerUid == uid()
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.familyId == resource.data.familyId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'fcmToken', 'lastSeenAt', 'lastSyncAt', 'online', 'appVersion',
+               'deviceModel', 'androidVersion', 'monitoringActive', 'vpnActive',
+               'usageAccessGranted', 'batteryOptimized', 'onWifi',
+               'monthBytes', 'monthKey', 'vpnConsent', 'lastCheckAt',
+               'manufacturer', 'androidRelease', 'notificationsGranted', 'monthDays'
+             ])
+        )
+      );
+
+      allow delete: if isParentOf(familyId);
+    }
+
+    // ------------------------------------------------------------------- usage
+    match /families/{familyId}/devices/{deviceId}/usage/{day} {
+      allow read: if isParentOf(familyId) || ownsDevice(familyId, deviceId);
+      // Only the phone that owns the day writes it, and only in the shape the app writes:
+      // a whole number of bytes, and a bounded app list. The parent used to be able to
+      // write any child's usage; no code path does that, and a measurement the parent can
+      // overwrite is not a measurement.
+      allow create, update: if ownsDevice(familyId, deviceId)
+        && request.resource.data.keys().hasOnly([
+             'date', 'deviceId', 'wifiBytes', 'mobileBytes', 'deviceBytes',
+             'connectedSeconds', 'updatedAt', 'apps'
+           ])
+        // Optional while a phone is still on the build before it: a row without the field
+        // is an older phone, not a bad write, and denying it would stop its sync.
+        && (!('updatedAt' in request.resource.data)
+             || (request.resource.data.updatedAt is int && request.resource.data.updatedAt >= 0))
+        && request.resource.data.wifiBytes is int
+        && request.resource.data.wifiBytes >= 0
+        // A whole number of bytes, bounded: an unbounded int is a row nobody can render.
+        && request.resource.data.wifiBytes <= 1000000000000000
+        // Tied to its own id and its own writer, so a row cannot be filed under a day or a
+        // device it does not belong to.
+        && day == request.resource.data.date
+        && deviceId == request.resource.data.deviceId
+        && day.matches('\\d{4}-\\d{2}-\\d{2}')
+        // Optional on the same terms as updatedAt: a phone still on the build before
+        // these fields existed has every day refused otherwise, and the app already reads
+        // a missing value as zero. Denying it stopped its sync while its lastSeenAt still
+        // landed, so the parent saw a live child that never measured anything.
+        && (!('deviceBytes' in request.resource.data)
+             || (request.resource.data.deviceBytes is int && request.resource.data.deviceBytes >= 0))
+        && request.resource.data.mobileBytes is int
+        && request.resource.data.mobileBytes >= 0
+        && (!('connectedSeconds' in request.resource.data)
+             || (request.resource.data.connectedSeconds is int
+                 && request.resource.data.connectedSeconds >= 0))
+        && request.resource.data.apps is list
+        // 250 while the collector caps its own list at 200: phones already in the family
+        // may still send up to 240 (the rule-carrying set and the consumers are bounded
+        // separately), and at 200 their whole day was refused and swallowed.
+        && request.resource.data.apps.size() <= 250;
+      allow delete: if isParentOf(familyId);
+    }
+
+    // ------------------------------------------------------ app list and icons
+    // The device publishes what is installed on it, and one small icon per app it
+    // actually uses. The parent reads both; only the phone that owns them writes them.
+    // One document with one id: the app only ever writes 'current', and a free id let a
+    // modified client create a 250-row document per arbitrary id for ever.
+    match /families/{familyId}/devices/{deviceId}/inventory/current {
+      allow read: if isParentOf(familyId) || ownsDevice(familyId, deviceId);
+      // A modified client could otherwise write whatever it liked under its own device
+      // for ever, on the family's bill. The shape is fixed: one document, a bounded list,
+      // short labels.
+      allow write: if ownsDevice(familyId, deviceId)
+        && request.resource.data.keys().hasOnly(['apps', 'count', 'updatedAt', 'packages'])
+        && request.resource.data.apps is list
+        && request.resource.data.apps.size() <= 250
+        && request.resource.data.count is int
+        && request.resource.data.count <= 250
+        // The same packages as plain strings, so an icon can be checked against the list
+        // this phone says it has. Optional while a phone is still on the build before it:
+        // required, every inventory write from an older phone would be refused and the
+        // parent would see no app list at all. Tighten to required once every phone is on
+        // this build.
+        && (!('packages' in request.resource.data)
+             || (request.resource.data.packages is list
+                 && request.resource.data.packages.size() <= 250));
+      // The parent removes a device, which removes everything under it. Without this the
+      // inventory and the icons of a removed phone stayed behind for ever, and the delete
+      // was denied in silence.
+      allow delete: if isParentOf(familyId);
+    }
+
+    match /families/{familyId}/devices/{deviceId}/icons/{packageName} {
+      allow read: if isParentOf(familyId) || ownsDevice(familyId, deviceId);
+      // One small PNG per app: about 16 KB of base64, no more, and only for a package the
+      // phone itself listed in its inventory. Each document was bounded but their number
+      // was not, so a modified client could create unlimited documents on the family's
+      // bill.
+      allow create, update: if ownsDevice(familyId, deviceId)
+        // Checked against the package list the phone published. An older phone publishes
+        // no list, and its icons are accepted rather than silently refused: the bound bites
+        // for every phone on this build, which is where a modified client would be.
+        && (
+             !('packages' in get(
+                  /databases/$(database)/documents/families/$(familyId)/devices/$(deviceId)/inventory/current
+                ).data)
+             || packageName in get(
+                  /databases/$(database)/documents/families/$(familyId)/devices/$(deviceId)/inventory/current
+                ).data.packages
+           )
+        && request.resource.data.keys().hasOnly(['png', 'updatedAt'])
+        && request.resource.data.png is string
+        && request.resource.data.png.size() <= 22000;
+      allow delete: if isParentOf(familyId);
+    }
+
+    // -------------------------------------------------- the child's own blocks
+    // The apps a child cut off for himself. He writes them, the parent may read them,
+    // and they are separate from the parent's settings so neither can overwrite the other.
+    // One document with one id: the app writes 'blocked', and a free id let a modified
+    // client fill the collection.
+    match /families/{familyId}/devices/{deviceId}/self/blocked {
+      allow read: if isParentOf(familyId) || ownsDevice(familyId, deviceId);
+      // The shape the app writes: a bounded list of package names and a timestamp. Both
+      // key names are accepted, because a build in the field writes `apps`.
+      allow write: if ownsDevice(familyId, deviceId)
+        && request.resource.data.keys().hasOnly(['apps', 'blockedApps', 'updatedAt'])
+        && (
+          request.resource.data.updatedAt is int
+          || request.resource.data.updatedAt is timestamp
+        )
+        && (
+          (!('apps' in request.resource.data)
+             || (request.resource.data.apps is list && request.resource.data.apps.size() <= 200))
+          && (!('blockedApps' in request.resource.data)
+             || (request.resource.data.blockedApps is list
+                 && request.resource.data.blockedApps.size() <= 200))
+        );
+      // Removed with the device, like everything else that hangs off it.
+      allow delete: if isParentOf(familyId);
+    }
+
+    // ---------------------------------------------------------------- commands
+    match /families/{familyId}/devices/{deviceId}/commands/{commandId} {
+      allow read: if isParentOf(familyId) || ownsDevice(familyId, deviceId);
+      allow create, delete: if isParentOf(familyId);
+      // The device may only tick a command off.
+      allow update: if ownsDevice(familyId, deviceId)
+        && request.resource.data.consumed == true
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['consumed', 'consumedAt']);
+      // And it may delete what it has consumed, which is how a command stops being billed
+      // for ever: the app ticks it off and then removes it.
+      allow delete: if ownsDevice(familyId, deviceId) && resource.data.consumed == true;
+    }
+
+    // ------------------------------------------------------------------ alerts
+    match /families/{familyId}/alerts/{alertId} {
+      allow get: if signedIn()
+        && (isParentOf(familyId) || resource.data.ownerUid == uid());
+      allow list: if isParentOf(familyId);
+      // A phone reports its own alerts. The parent also writes here, for one thing only:
+      // when a rule names an app a phone no longer has, the parent drops the rule and
+      // says so, and that note belongs on the dashboard like any other alert.
+      // Bounded: a child could otherwise write documents of any size and shape under the
+      // family, for ever, on the family's bill.
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == uid()
+        && request.resource.data.deviceId is string
+        && request.resource.data.keys().hasOnly([
+             'ownerUid', 'deviceId', 'deviceName', 'kind', 'detail', 'createdAt'
+           ])
+        // Server time, so a modified client cannot pin its own alert to the top of the
+        // parent's newest-first list.
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.kind in [
+             'limitQuarter', 'limitHalf', 'limitThreeQuarters', 'appLimitReached',
+             'quotaExhausted', 'vpnStopped', 'usageAccessRevoked', 'childBlocksLost',
+             'blockDropped', 'timeRulesRemoved', 'monitoringRefused', 'whitelistLost',
+             'other'
+           ]
+        && request.resource.data.detail is string
+        && request.resource.data.detail.size() <= 600
+        && request.resource.data.deviceName is string
+        && request.resource.data.deviceName.size() <= 60
+        && (
+          ownsDevice(familyId, request.resource.data.deviceId)
+          || isParentOf(familyId)
+        );
+      // No update: nothing in the app ever edits an alert.
+      // Only the parent deletes. The device's own delete looked harmless, but no code path
+      // uses it: the one thing it allows is a modified child erasing its own
+      // quotaExhausted, vpnStopped or usageAccessRevoked record before the parent reads it.
+      allow delete: if isParentOf(familyId);
+    }
+
+    // ------------------------------------------------------------------ updates
+    // One document: what the latest build is. The parent writes it; every device reads
+    // it to see whether it is behind. The APK itself lives in Storage, same family path.
+    match /families/{familyId}/updates/{docId} {
+      // A device needs to read the one document; it does not need to enumerate the
+      // collection, and listing every family's updates to any signed-in account leaked
+      // family ids.
+      // Any signed-in account could read another family's update document if it knew the
+      // family id: the version, the storage path and the checksum. Membership, not a login.
+      allow get: if isMemberOf(familyId);
+      allow write: if isParentOf(familyId);
+    }
+
+    // ----------------------------------------------------------- pairing codes
+    match /pairingCodes/{code} {
+
+      // A phone checks only the exact code it was given. No list, so codes cannot be
+      // enumerated with a query.
+      allow get: if signedIn();
+      allow list: if false;
+
+      // A code is minted for one family, by that family's parent. Without the isParentOf
+      // check any signed-in account could mint a code pointing at a family it has
+      // nothing to do with, and the pairing write only checks that the code exists.
+      allow create: if signedIn()
+        && isParentOf(request.resource.data.familyId)
+        && request.resource.data.parentUid == uid()
+        && request.resource.data.code == code
+        && request.resource.data.used == false
+        && request.resource.data.familyId is string
+        // Server time, and no client-stamped expiry: the deadline is ten minutes from this,
+        // computed by the rules (codeLiveAt). Exactly ten, with no slack, which is why the
+        // app counts its display down from this same createdAt rather than the phone clock.
+        && request.resource.data.createdAt == request.time;
+
+      // Only the phone that spends the code may mark it: it does so in the same commit
+      // that creates its own device document, and that create already requires this code
+      // to be unused and to belong to the family. Any other caller marking it used was
+      // burning someone else's code.
+      allow update: if signedIn()
+        && resource.data.used == false
+        && codeLiveAt(resource.data.createdAt)
+        && request.resource.data.used == true
+        && request.resource.data.usedByDeviceId is string
+        && existsAfter(
+             /databases/$(database)/documents/families/$(resource.data.familyId)/devices/$(request.resource.data.usedByDeviceId)
+           )
+        && getAfter(
+             /databases/$(database)/documents/families/$(resource.data.familyId)/devices/$(request.resource.data.usedByDeviceId)
+           ).data.ownerUid == uid()
+        // The named device must be the one the code paired: without this an already-paired
+        // child could burn the parent's next code by marking it used against itself.
+        && getAfter(
+             /databases/$(database)/documents/families/$(resource.data.familyId)/devices/$(request.resource.data.usedByDeviceId)
+           ).data.pairedWithCode == code
+        && request.resource.data.diff(resource.data)
+             .affectedKeys().hasOnly(['used', 'usedByDeviceId', 'usedAt']);
+
+      // A spent code is a permanent pointer to a family: the phone that spent it deletes it
+      // as soon as the join lands, and the parent may delete one it minted. Any other
+      // signed-in account could delete any used code it knew the number of.
+      allow delete: if signedIn() && (
+        (
+          resource.data.used == true
+          && resource.data.usedByDeviceId is string
+          && ownsDevice(resource.data.familyId, resource.data.usedByDeviceId)
+        )
+        || resource.data.parentUid == uid()
+        || isParentOf(resource.data.familyId)
+      );
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
