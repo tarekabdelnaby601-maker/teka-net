@@ -37,20 +37,14 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 964
-        versionName = "0.9.64"
+        versionCode = 965
+        versionName = "0.9.65"
 
         // The email-link mails come back into the app on the project's own hosting domain,
         // which is only known once the Firebase config exists. Read from
         // google-services.json when it is there, so nothing has to be typed twice, and a
         // harmless placeholder keeps the manifest valid in a build without it.
         manifestPlaceholders["emailLinkHost"] = firebaseProjectId().ifBlank { "email-link.invalid" }
-
-        // One ABI, not four: each extra ABI is another copy of the native libraries inside
-        // the same file, and nothing on his phones loads anything but 64-bit ARM.
-        ndk {
-            abiFilters += "arm64-v8a"
-        }
 
     }
 
@@ -59,11 +53,10 @@ android {
             isMinifyEnabled = false
         }
         release {
-            // The shrink is this cut's only change, so anything wrong on his phone is
-            // the shrinker's and nothing else. Both settings only remove what nothing
-            // reaches; proguard-rules.pro keeps the parts that are built by name.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // No shrink in this build, on purpose: the account removal and the new email
+            // card go to his phone on their own, so anything wrong is theirs and not the
+            // shrinker's. The smaller build is the next cut, one change at a time.
+            isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
