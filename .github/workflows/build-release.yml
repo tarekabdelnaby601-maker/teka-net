@@ -120,7 +120,11 @@ jobs:
           ls -l "$APK" | awk '{print "APK bytes: " $5}' >> "$GITHUB_STEP_SUMMARY"
           md5sum "$APK" >> "$GITHUB_STEP_SUMMARY"
 
+      # The release below is the delivery that matters; the artifact is a convenience.
+      # Artifact storage can be full on the account (it happened on the first run), and
+      # that must not stop the APK from reaching the release.
       - name: Upload the APK as an artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: tekanet-${{ steps.version.outputs.name }}
