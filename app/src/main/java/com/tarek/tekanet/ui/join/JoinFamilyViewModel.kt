@@ -47,7 +47,10 @@ class JoinFamilyViewModel @Inject constructor(
         // A phone that already belongs to a family cannot be paired again.
         viewModelScope.launch {
             val session = sessionRepository.current()
-            if (session.role != null) _state.update { it.copy(blocked = true) }
+            // Blocked only when this phone really belongs to a family. A leftover role with
+            // no family is exactly the phone that needs this screen, and it was being
+            // refused with a disabled field and no way forward.
+            if (session.isPaired) _state.update { it.copy(blocked = true) }
         }
         // A QR scanned with any camera app arrives here with the code already filled in.
         viewModelScope.launch {
@@ -70,6 +73,11 @@ class JoinFamilyViewModel @Inject constructor(
         if (digits.length == AppConstants.PAIRING_CODE_LENGTH) preview(digits) else {
             _state.update { it.copy(preview = null) }
         }
+    }
+
+    /** Empties the field: a wrong or expired code has to be easy to replace. */
+    fun clearCode() {
+        _state.update { it.copy(code = "", error = null, preview = null) }
     }
 
     /** Whose family this code is, before he commits to it. */

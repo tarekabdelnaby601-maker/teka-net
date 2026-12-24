@@ -823,4 +823,7 @@
     <string name="index_self_test_meta">اختبار التطبيق</string>
     <string name="index_footer">كل حاجة كانت في الصفحة الرئيسية موجودة هنا.</string>
     <string name="index_diagnostics_row">تقرير الحالة</string>
+    <string name="join_clear">امسح الكود</string>
+    <string name="join_create_instead">مفيش كود؟ اعمل عيلة جديدة</string>
+    <string name="child_join_again">ادخل كود الربط</string>
 </resources>

@@ -65,6 +65,8 @@ import com.tarek.tekanet.data.repository.CutReason
  */
 @Composable
 fun ChildHomeScreen(
+    /** The way back to the code entry when this phone has no family. */
+    onJoinFamily: () -> Unit = {},
     onOpenApps: () -> Unit,
     onOpenPermissions: () -> Unit,
     /** The self test. Low on the page, and reachable without a code: a child phone has none. */
@@ -102,6 +104,11 @@ fun ChildHomeScreen(
         if (state.orphaned) {
             ScreenScaffold(title = stringResource(R.string.app_name)) {
                 NoticeCard(stringResource(R.string.child_orphan_title), NoticeTone.Warning)
+                // Two ways out, both named: pair again with a code, or wipe and start over.
+                PrimaryButton(
+                    text = stringResource(R.string.child_join_again),
+                    onClick = onJoinFamily,
+                )
                 SecondaryButton(
                     text = stringResource(R.string.child_orphan_action),
                     onClick = { viewModel.resetPairing() },
@@ -137,6 +144,10 @@ fun ChildHomeScreen(
                 text = stringResource(R.string.child_orphan_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PrimaryButton(
+                text = stringResource(R.string.child_join_again),
+                onClick = onJoinFamily,
             )
             SecondaryButton(
                 text = stringResource(R.string.child_orphan_action),

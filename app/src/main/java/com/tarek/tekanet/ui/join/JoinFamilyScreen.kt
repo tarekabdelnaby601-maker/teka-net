@@ -5,8 +5,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,8 +34,10 @@ import com.tarek.tekanet.ui.components.SectionCard
 
 @Composable
 fun JoinFamilyScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onJoined: () -> Unit,
+    /** Present when this screen is also the first-run screen: the parent's way in. */
+    onCreateFamily: (() -> Unit)? = null,
     viewModel: JoinFamilyViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -40,12 +47,34 @@ fun JoinFamilyScreen(
         if (joinedFamilyName != null) onJoined()
     }
 
+    JoinFamilyBody(
+        state = state,
+        backendConfigured = viewModel.backendConfigured,
+        onCodeChange = viewModel::onCodeChange,
+        onClear = viewModel::clearCode,
+        onSubmit = viewModel::submit,
+        onCreateFamily = onCreateFamily,
+        onBack = onBack,
+    )
+}
+
+/** The screen without its view model: what a render or a test draws. */
+@Composable
+fun JoinFamilyBody(
+    state: JoinFamilyViewModel.UiState,
+    backendConfigured: Boolean,
+    onCodeChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSubmit: () -> Unit,
+    onCreateFamily: (() -> Unit)?,
+    onBack: (() -> Unit)?,
+) {
     ScreenScaffold(
         title = stringResource(R.string.join_title),
         subtitle = stringResource(R.string.join_subtitle),
         onBack = onBack,
     ) {
-        if (!viewModel.backendConfigured) {
+        if (!backendConfigured) {
             NoticeCard(stringResource(R.string.common_offline_banner), NoticeTone.Warning)
         }
         if (state.blocked) {
@@ -54,7 +83,18 @@ fun JoinFamilyScreen(
 
         OutlinedTextField(
             value = state.code,
-            onValueChange = viewModel::onCodeChange,
+            onValueChange = onCodeChange,
+            trailingIcon = {
+                if (state.code.isNotEmpty()) {
+                    IconButton(onClick = onClear) {
+                        Icon(
+                            imageVector = Icons.Filled.Clear,
+                            contentDescription = stringResource(R.string.join_clear),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.join_code_label)) },
             placeholder = { Text(stringResource(R.string.join_code_placeholder)) },
@@ -100,10 +140,18 @@ fun JoinFamilyScreen(
 
         PrimaryButton(
             text = stringResource(R.string.join_submit),
-            onClick = viewModel::submit,
-            enabled = viewModel.backendConfigured && !state.blocked,
+            onClick = onSubmit,
+            enabled = backendConfigured && !state.blocked,
             loading = state.loading,
         )
+
+        onCreateFamily?.let { create ->
+            // The parent's phone lands here first too: one tap from the code field to
+            // making a family, behind the confirmation that names the risk.
+            TextButton(onClick = create, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.join_create_instead))
+            }
+        }
 
         SectionCard {
             Text(

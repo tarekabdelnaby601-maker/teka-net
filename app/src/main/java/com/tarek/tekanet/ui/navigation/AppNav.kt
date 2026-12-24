@@ -21,7 +21,6 @@ import com.tarek.tekanet.ui.join.JoinFamilyScreen
 import com.tarek.tekanet.ui.onboarding.CreateFamilyScreen
 import com.tarek.tekanet.ui.onboarding.GateDestination
 import com.tarek.tekanet.ui.onboarding.GateScreen
-import com.tarek.tekanet.ui.onboarding.OnboardingScreen
 import com.tarek.tekanet.ui.pairing.PairingScreen
 import com.tarek.tekanet.ui.parent.AppDetailScreen
 import com.tarek.tekanet.ui.parent.DeviceAppsScreen
@@ -175,7 +174,9 @@ fun AppNavHost(
         composable(Routes.GATE) {
             GateScreen(onResolved = { destination ->
                 val route = when (destination) {
-                    GateDestination.Onboarding -> Routes.ONBOARDING
+                    // First run lands on the code entry, not on a menu: a child's phone
+                    // has one job on its first open, and it is typing the code.
+                    GateDestination.Onboarding -> Routes.JOIN
                     GateDestination.ParentLock -> Routes.PARENT_LOCK
                     GateDestination.ParentHome -> Routes.PARENT_HOME
                     GateDestination.ChildHome -> Routes.CHILD_HOME
@@ -194,13 +195,6 @@ fun AppNavHost(
                     }
                 }
             })
-        }
-
-        composable(Routes.ONBOARDING) {
-            OnboardingScreen(
-                onCreateFamily = { navController.navigate(Routes.CREATE_FAMILY) },
-                onJoinFamily = { navController.navigate(Routes.JOIN) },
-            )
         }
 
         composable(Routes.CREATE_FAMILY) {
@@ -272,7 +266,8 @@ fun AppNavHost(
 
         composable(Routes.JOIN) {
             JoinFamilyScreen(
-                onBack = { navController.popBackStack() },
+                onBack = null,
+                onCreateFamily = { navController.navigate(Routes.CREATE_FAMILY) },
                 onJoined = {
                     navController.navigate(Routes.CHILD_HOME) {
                         popUpTo(Routes.GATE) { inclusive = true }
@@ -398,6 +393,11 @@ fun AppNavHost(
 
         composable(Routes.CHILD_HOME) {
             ChildHomeScreen(
+                onJoinFamily = {
+                    navController.navigate(Routes.JOIN) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                    }
+                },
                 onOpenApps = { navController.navigate(Routes.CHILD_APPS) },
                 onOpenPermissions = { navController.navigate(Routes.CHILD_PERMISSIONS) },
                 onOpenSelfTest = { navController.navigate(Routes.SELF_TEST) },
