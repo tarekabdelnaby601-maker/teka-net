@@ -30,6 +30,14 @@ data class LiveRunReport(
     /** Whether the settings this run changed were put back, and confirmed by a read-back. */
     val restored: Boolean?,
     val restoreDetail: String,
+    /**
+     * Every error the run actually hit, with its time, the step it was in, and what the
+     * exception said.
+     *
+     * A green and red line per step is a summary, not evidence: when he sends this report
+     * to someone, the exception is the only part that says what went wrong.
+     */
+    val errors: List<String> = emptyList(),
 ) {
     val passed: Int get() = steps.count { it.verdict == LiveVerdict.PASSED }
     val failed: Int get() = steps.count { it.verdict == LiveVerdict.FAILED }
@@ -64,6 +72,12 @@ data class LiveRunReport(
                 null -> "الإعدادات رجعت زي ما كانت: مش معروف. $restoreDetail"
             },
         )
+        if (errors.isNotEmpty()) {
+            appendLine()
+            appendLine("الأخطاء زي ما حصلت:")
+            errors.forEach { appendLine("✘ $it") }
+        }
+        appendLine()
         appendLine("نجح $passed، فشل $failed، محتاج تأكيد $needsConfirmation")
         val first = firstFailure
         if (first != null) appendLine("أول خطوة فشلت: ${first.title} - ${first.reported}")

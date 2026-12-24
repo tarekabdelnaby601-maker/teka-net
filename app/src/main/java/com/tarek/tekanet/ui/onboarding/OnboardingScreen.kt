@@ -37,7 +37,6 @@ import com.tarek.tekanet.ui.components.ScreenScaffold
 fun OnboardingScreen(
     onCreateFamily: () -> Unit,
     onJoinFamily: () -> Unit,
-    onSignIn: () -> Unit,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     // Creating a family from a phone that already belongs to one makes a second main
@@ -85,15 +84,6 @@ fun OnboardingScreen(
             hint = stringResource(R.string.gate_create_hint),
             onClick = { confirmingCreate = true },
         )
-        // The recovery path, on the first screen. It used to be reachable only through
-        // "create a family", so a parent returning on a new phone had to invent a family
-        // name and a code before they could sign in, and usually made a second family.
-        ChoiceCard(
-            title = stringResource(R.string.gate_signin_title),
-            hint = stringResource(R.string.gate_signin_hint),
-            onClick = onSignIn,
-        )
-
         NoticeCard(stringResource(R.string.gate_child_note), NoticeTone.Info)
     }
 }

@@ -45,11 +45,33 @@ class LiveRunRunner @Inject constructor(
 
     private val stamp = SimpleDateFormat("HH:mm:ss", Locale.US)
 
+    /** The step being run, so an error is filed under what was being tried. */
+    private var currentStep: String = "البداية"
+
+    /** Everything that threw during this run, in order, with its time and its detail. */
+    private val failures = mutableListOf<String>()
+
+    /**
+     * runCatching, with the failure kept.
+     *
+     * The run has to keep going after a failure and put the settings back, so each call is
+     * still allowed to fail. What changed is that the failure is written down: the report
+     * he copies carries the exception itself, not a line saying something did not work.
+     */
+    private inline fun <T> attempt(block: () -> T): Result<T> {
+        val result = runCatching(block)
+        result.exceptionOrNull()?.let { error ->
+            val detail = "${error.javaClass.simpleName}: ${error.message ?: "بدون تفاصيل"}"
+            failures += "${stamp.format(Date())} - $currentStep - $detail"
+        }
+        return result
+    }
+
     /** Everything the run needs to start, or the reason it will not. */
     private data class Target(val familyId: String, val deviceId: String)
 
     private suspend fun target(): Target? {
-        val session = runCatching { sessionRepository.current() }.getOrNull() ?: return null
+        val session = attempt { sessionRepository.current() }.getOrNull() ?: return null
         val familyId = session.familyId
         if (familyId.isNullOrBlank() || session.deviceId.isBlank()) return null
         return Target(familyId, session.deviceId)
@@ -66,6 +88,7 @@ class LiveRunRunner @Inject constructor(
             reported: String,
             verdict: LiveVerdict,
         ) {
+            currentStep = title
             val step = LiveStep(stamp.format(Date()), title, requested, reported, verdict)
             steps += step
             onStep(step)
@@ -79,7 +102,7 @@ class LiveRunRunner @Inject constructor(
                 reported = "الجهاز مش مربوط بفاميلي، فالتجربة مش هتبدأ",
                 verdict = LiveVerdict.FAILED,
             )
-            return LiveRunReport(facts, steps, null, "مافيش تغييرات اتعملت")
+            return LiveRunReport(facts, steps, null, "مافيش تغييرات اتعملت", failures.toList())
         }
 
         var baseline: DeviceSettings? = null
@@ -87,7 +110,7 @@ class LiveRunRunner @Inject constructor(
         var restoreDetail = ""
         try {
             // 1. The baseline, read once: everything below is put back to this.
-            baseline = runCatching { settingsRepository.read(where.familyId, where.deviceId) }
+            baseline = attempt { settingsRepository.read(where.familyId, where.deviceId) }
                 .getOrNull()
             record(
                 title = "قراءة الإعدادات",
@@ -97,12 +120,12 @@ class LiveRunRunner @Inject constructor(
             )
             val start = baseline
             if (start == null) {
-                return LiveRunReport(facts, steps, null, "مفيش إعدادات تتعدل")
+                return LiveRunReport(facts, steps, null, "مفيش إعدادات تتعدل", failures.toList())
             }
 
             // The baseline is written down before the first change, so a process death
             // mid-run is recoverable: a finally never runs when Android kills the app.
-            runCatching { preferences.setMarker(KEY_BASELINE, encode(start)) }
+            attempt { preferences.setMarker(KEY_BASELINE, encode(start)) }
 
             // 2. Block one real package, then look at the tunnel. A made-up name would
             // prove only that a document was written, and the report tells him to open the
@@ -133,7 +156,7 @@ class LiveRunRunner @Inject constructor(
                 reported = speedBefore.second,
                 verdict = speedBefore.first,
             )
-            val blocked = blockTarget != null && runCatching {
+            val blocked = blockTarget != null && attempt {
                 settingsRepository.write(
                     where.familyId,
                     where.deviceId,
@@ -156,7 +179,7 @@ class LiveRunRunner @Inject constructor(
             )
 
             // 3. Remove it again.
-            val unblocked = runCatching {
+            val unblocked = attempt {
                 settingsRepository.write(where.familyId, where.deviceId, start)
                 vpnController.rederive(VpnController.Reason.SETTINGS)
             }.isSuccess
@@ -180,7 +203,7 @@ class LiveRunRunner @Inject constructor(
             // 4. The same real app carries the cap: one pick, recorded once, so the two
             // steps cannot disagree about which app the run touched.
             pick.first?.let { packageName ->
-                val capped = runCatching {
+                val capped = attempt {
                     settingsRepository.write(
                         where.familyId,
                         where.deviceId,
@@ -201,7 +224,7 @@ class LiveRunRunner @Inject constructor(
             }
 
             // 5. Monitoring off and back on.
-            val off = runCatching {
+            val off = attempt {
                 settingsRepository.write(
                     where.familyId,
                     where.deviceId,
@@ -216,7 +239,7 @@ class LiveRunRunner @Inject constructor(
                 reported = tunnelLine(),
                 verdict = if (off) LiveVerdict.PASSED else LiveVerdict.FAILED,
             )
-            runCatching {
+            attempt {
                 settingsRepository.write(where.familyId, where.deviceId, start)
                 vpnController.rederive(VpnController.Reason.SETTINGS)
             }
@@ -228,7 +251,7 @@ class LiveRunRunner @Inject constructor(
             )
 
             // 6. Sync off and back on.
-            val syncOff = runCatching {
+            val syncOff = attempt {
                 settingsRepository.write(
                     where.familyId,
                     where.deviceId,
@@ -241,7 +264,7 @@ class LiveRunRunner @Inject constructor(
                 reported = if (syncOff) "اتقفلت" else "مقدرتش",
                 verdict = if (syncOff) LiveVerdict.PASSED else LiveVerdict.FAILED,
             )
-            runCatching { settingsRepository.write(where.familyId, where.deviceId, start) }
+            attempt { settingsRepository.write(where.familyId, where.deviceId, start) }
             record(
                 title = "المزامنة رجعت",
                 requested = "أرجّع المزامنة",
@@ -250,7 +273,7 @@ class LiveRunRunner @Inject constructor(
             )
 
             // 7. A forced rederive.
-            val rederived = runCatching { vpnController.rederive(VpnController.Reason.TICK) }
+            val rederived = attempt { vpnController.rederive(VpnController.Reason.TICK) }
                 .getOrDefault(false)
             record(
                 title = "إعادة بناء الحجب",
@@ -260,7 +283,7 @@ class LiveRunRunner @Inject constructor(
             )
 
             // 8. One collection.
-            val collected = runCatching {
+            val collected = attempt {
                 usageCollector.collectToday(where.deviceId, emptySet())
             }.getOrNull()
             record(
@@ -275,7 +298,7 @@ class LiveRunRunner @Inject constructor(
             )
 
             // 9. One notification.
-            val posted = runCatching {
+            val posted = attempt {
                 notifications.showAlert(
                     title = "تجربة",
                     text = "دي تنبيه تجربة من الفحص الذاتي",
@@ -296,7 +319,7 @@ class LiveRunRunner @Inject constructor(
             )
 
             // 10. Read back against the baseline, before the restore.
-            val now = runCatching { settingsRepository.read(where.familyId, where.deviceId) }
+            val now = attempt { settingsRepository.read(where.familyId, where.deviceId) }
                 .getOrNull()
             record(
                 title = "قراءة أخيرة",
@@ -309,12 +332,12 @@ class LiveRunRunner @Inject constructor(
             // between a diagnostic and a real family's settings left changed.
             val start = baseline
             if (start != null) {
-                val wrote = runCatching {
+                val wrote = attempt {
                     settingsRepository.write(where.familyId, where.deviceId, start)
                     vpnController.rederive(VpnController.Reason.SETTINGS)
                 }.isSuccess
                 // A restore that reports success without a read-back is not a restore.
-                val readBack = runCatching {
+                val readBack = attempt {
                     settingsRepository.read(where.familyId, where.deviceId)
                 }.getOrNull()
                 val same = readBack != null &&
@@ -323,7 +346,7 @@ class LiveRunRunner @Inject constructor(
                     readBack.monitoringEnabled == start.monitoringEnabled &&
                     readBack.syncEnabled == start.syncEnabled
                 restored = wrote && same
-                if (restored == true) runCatching { preferences.setMarker(KEY_BASELINE, "") }
+                if (restored == true) attempt { preferences.setMarker(KEY_BASELINE, "") }
                 restoreDetail = if (same) {
                     "اتأكدت بالقراءة: الحجب والحد والمفاتيح زي ما كانت"
                 } else {
@@ -337,7 +360,7 @@ class LiveRunRunner @Inject constructor(
                 )
             }
         }
-        return LiveRunReport(facts, steps, restored, restoreDetail)
+        return LiveRunReport(facts, steps, restored, restoreDetail, failures.toList())
     }
 
     /**
@@ -346,7 +369,7 @@ class LiveRunRunner @Inject constructor(
      * Off Wi-Fi it is skipped with the reason: the run must never spend his mobile data.
      */
     private suspend fun measureSpeed(): Pair<LiveVerdict, String> {
-        val outcome = runCatching { speedTest.run() }.getOrNull()
+        val outcome = attempt { speedTest.run() }.getOrNull()
         return when (outcome) {
             is com.tarek.tekanet.data.usage.SpeedTest.Outcome.Measured -> {
                 val r = outcome.result
@@ -378,7 +401,7 @@ class LiveRunRunner @Inject constructor(
      * else, which is not what this run is for.
      */
     private suspend fun pickCapTarget(where: Target): Pair<String?, String> {
-        val day = runCatching { usageCollector.collectToday(where.deviceId, emptySet()) }.getOrNull()
+        val day = attempt { usageCollector.collectToday(where.deviceId, emptySet()) }.getOrNull()
         val apps = day?.apps.orEmpty()
         if (apps.isEmpty()) return null to "مفيش قايمة تطبيقات أقراها"
         val zero = apps.filter { it.wifiBytes <= 0L }.maxByOrNull { it.packageName }
@@ -397,10 +420,10 @@ class LiveRunRunner @Inject constructor(
      * restore, so the baseline it wrote down is applied before anything else happens.
      */
     suspend fun restoreIfPending(): Boolean {
-        val raw = runCatching { preferences.marker(KEY_BASELINE) }.getOrNull()
+        val raw = attempt { preferences.marker(KEY_BASELINE) }.getOrNull()
         if (raw.isNullOrBlank()) return false
         val where = target() ?: return false
-        val settings = runCatching { settingsRepository.read(where.familyId, where.deviceId) }
+        val settings = attempt { settingsRepository.read(where.familyId, where.deviceId) }
             .getOrNull() ?: return false
         val parts = raw.split(';').mapNotNull { part ->
             val at = part.indexOf('=')
@@ -418,11 +441,11 @@ class LiveRunRunner @Inject constructor(
             monitoringEnabled = parts["mon"] != "0",
             syncEnabled = parts["sync"] != "0",
         )
-        val ok = runCatching {
+        val ok = attempt {
             settingsRepository.write(where.familyId, where.deviceId, restored)
             vpnController.rederive(VpnController.Reason.SETTINGS)
         }.isSuccess
-        if (ok) runCatching { preferences.setMarker(KEY_BASELINE, "") }
+        if (ok) attempt { preferences.setMarker(KEY_BASELINE, "") }
         return ok
     }
 

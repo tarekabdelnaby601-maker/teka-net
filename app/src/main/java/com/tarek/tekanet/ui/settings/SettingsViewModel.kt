@@ -6,6 +6,7 @@ import com.tarek.tekanet.R
 import com.tarek.tekanet.core.UiText
 import com.tarek.tekanet.core.toUiText
 import com.tarek.tekanet.data.remote.AuthRepository
+import com.tarek.tekanet.data.repository.EmailLinkPurpose
 import com.tarek.tekanet.data.repository.SessionRepository
 import com.tarek.tekanet.service.MonitoringScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,6 +30,7 @@ class SettingsViewModel @Inject constructor(
     private val scheduler: MonitoringScheduler,
     private val pinRepository: com.tarek.tekanet.data.repository.PinRepository,
     private val preferences: com.tarek.tekanet.data.local.AppPreferences,
+    private val emailLinks: com.tarek.tekanet.data.repository.EmailLinkReceiver,
 ) : ViewModel() {
 
     data class UiState(
@@ -45,6 +47,14 @@ class SettingsViewModel @Inject constructor(
         val appLockOn: Boolean = false,
         /** A pairing reset was confirmed and done: the screen restarts. */
         val resetDone: Boolean = false,
+        /** The address being typed in the email card. */
+        val emailDraft: String = "",
+        /** An address a link mail was sent to and is still waiting on. */
+        val pendingAddress: String? = null,
+        /** False on a build with no Firebase config: the card says why, it does not fail. */
+        val canSendLinks: Boolean = false,
+        /** The one line under the email card after a send. */
+        val emailNotice: UiText? = null,
     ) {
         val linked: Boolean get() = !email.isNullOrBlank()
     }
@@ -61,10 +71,78 @@ class SettingsViewModel @Inject constructor(
                     isParent = session?.isParent == true,
                     email = auth.currentEmail,
                     appLockOn = runCatching { pinRepository.hasAppLock() }.getOrDefault(false),
+                    canSendLinks = auth.canSendLinks(),
+                )
+            }
+            // The address arrives minutes later, from a mail opened in another app, so the
+            // card follows the account rather than reading it once.
+            auth.email.collect { address ->
+                _state.update { it.copy(email = address) }
+            }
+        }
+        viewModelScope.launch {
+            emailLinks.pending()?.let { (purpose, address) ->
+                if (purpose == com.tarek.tekanet.data.repository.EmailLinkReceiver.Purpose.LINK) {
+                    _state.update { it.copy(pendingAddress = address) }
+                }
+            }
+        }
+    }
+
+    fun setEmailDraft(value: String) = _state.update {
+        it.copy(emailDraft = value, emailNotice = null, error = null)
+    }
+
+    /**
+     * Sends the link mail, to link an address or to replace the one there.
+     *
+     * No password field anywhere: the mail is the proof, and opening it on this phone is
+     * what puts the address on this account. Linking keeps the uid the family belongs to;
+     * a change goes through the new address first, so a typo cannot strand the family on
+     * an address nobody can read.
+     */
+    fun sendEmailLink() {
+        val current = _state.value
+        val address = current.emailDraft.trim()
+        if (!looksLikeAddress(address) || current.busy) return
+        if (!current.canSendLinks) {
+            _state.update { it.copy(emailNotice = UiText.Res(R.string.settings_email_no_firebase)) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, emailNotice = null) }
+            val sending = runCatching {
+                if (current.linked) auth.verifyBeforeChangeEmail(address) else auth.sendLinkMail(address)
+            }
+            if (sending.isSuccess) {
+                runCatching { emailLinks.remember(EmailLinkPurpose.LINK, address) }
+            }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    emailDraft = if (sending.isSuccess) "" else it.emailDraft,
+                    pendingAddress = if (sending.isSuccess) address else it.pendingAddress,
+                    emailNotice = sending.fold(
+                        onSuccess = { UiText.Res(R.string.settings_email_link_sent) },
+                        // The real reason, not "try again": the usual one is a console
+                        // switch, and he cannot guess that from a generic line.
+                        onFailure = { UiText.Raw(emailLinks.describe(it)) },
+                    ),
                 )
             }
         }
     }
+
+    /** Drops a waiting line he no longer wants to see. */
+    fun forgetPendingEmail() {
+        viewModelScope.launch {
+            runCatching { emailLinks.forget() }
+            _state.update { it.copy(pendingAddress = null) }
+        }
+    }
+
+    private fun looksLikeAddress(value: String): Boolean =
+        value.contains('@') && value.substringAfter('@').contains('.') && !value.contains(' ')
 
     /**
      * Forgets this phone's role and pairing and returns it to the first-run state.

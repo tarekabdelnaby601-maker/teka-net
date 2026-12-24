@@ -31,6 +31,7 @@ class AppLockViewModel @Inject constructor(
     private val pinRepository: PinRepository,
     private val auth: AuthRepository,
     private val lockState: AppLockState,
+    private val emailLinks: com.tarek.tekanet.data.repository.EmailLinkReceiver,
 ) : ViewModel() {
 
     data class UiState(
@@ -40,17 +41,18 @@ class AppLockViewModel @Inject constructor(
         val error: UiText? = null,
         /** The address that can open this lock again, when there is one. */
         val email: String? = null,
-        /** The recovery form: the account's own password, not the app's. */
+        /** The recovery form: a link mail to the linked address, not a password. */
         val recovering: Boolean = false,
-        val accountPassword: String = "",
         val recoverySent: Boolean = false,
+        /** False when the build has no Firebase config, so the mail cannot go out. */
+        val canSendLinks: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        _state.update { it.copy(email = auth.currentEmail) }
+        _state.update { it.copy(email = auth.currentEmail, canSendLinks = auth.canSendLinks()) }
     }
 
     fun onPasswordChange(value: String) = _state.update {
@@ -81,33 +83,37 @@ class AppLockViewModel @Inject constructor(
 
     fun startRecovery() = _state.update { it.copy(recovering = true, error = null) }
 
-    fun onAccountPasswordChange(value: String) =
-        _state.update { it.copy(accountPassword = value, error = null) }
-
     /**
-     * The way back through the linked address.
+     * The way back through the linked address: a mail, not a password.
      *
-     * The account's own password is what proves who is holding the phone; the app's
-     * password is then dropped and the session opens. Nothing here touches the parent's
-     * code, which is a different lock on different screens.
+     * Nothing is typed here but the tap. The mail goes to the address on the account, the
+     * link comes back into this app, and the receiver drops this lock when it does. Holding
+     * the phone is not enough, and no third password exists to remember or forget.
      */
-    fun recover() {
+    fun sendRecoveryLink() {
         val current = _state.value
         val email = current.email
-        if (email.isNullOrBlank() || current.accountPassword.length < MIN_PASSWORD) return
+        if (email.isNullOrBlank() || current.checking || current.recoverySent) return
+        if (!current.canSendLinks) {
+            _state.update { it.copy(error = UiText.Res(R.string.settings_email_no_firebase)) }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(checking = true, error = null) }
-            runCatching { auth.signInWithEmail(email, current.accountPassword) }
-                .onSuccess {
-                    runCatching { pinRepository.clearAppLock() }
-                    lockState.unlock()
-                    _state.update {
-                        it.copy(checking = false, unlocked = true, accountPassword = "")
-                    }
-                }
-                .onFailure { error ->
-                    _state.update { it.copy(checking = false, error = error.toUiText()) }
-                }
+            val sent = runCatching {
+                emailLinks.remember(
+                    com.tarek.tekanet.data.repository.EmailLinkReceiver.Purpose.UNLOCK,
+                    email,
+                )
+                auth.sendLinkMail(email)
+            }
+            _state.update {
+                it.copy(
+                    checking = false,
+                    recoverySent = sent.isSuccess,
+                    error = sent.exceptionOrNull()?.let { UiText.Raw(emailLinks.describe(it)) },
+                )
+            }
         }
     }
 

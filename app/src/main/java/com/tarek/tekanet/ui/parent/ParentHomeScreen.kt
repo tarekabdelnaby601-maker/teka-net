@@ -89,7 +89,6 @@ fun ParentHomeScreen(
     onOpenSpeedPanel: () -> Unit,
     onOpenSummary: () -> Unit,
     onOpenPackage: () -> Unit,
-    onOpenAccount: () -> Unit,
     viewModel: ParentHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -459,7 +458,6 @@ fun ParentHomeScreen(
         SecondaryButton(text = stringResource(R.string.dash_report), onClick = onOpenReport)
         SecondaryButton(text = stringResource(R.string.dash_summary), onClick = onOpenSummary)
         SecondaryButton(text = stringResource(R.string.settings_title), onClick = onOpenSettings)
-        SecondaryButton(text = stringResource(R.string.account_title), onClick = onOpenAccount)
         SecondaryButton(text = stringResource(R.string.parent_lock), onClick = { viewModel.lock(); onLock() })
         Spacer(Modifier.height(8.dp))
     }

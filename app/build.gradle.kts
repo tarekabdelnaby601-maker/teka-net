@@ -12,6 +12,23 @@ if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
 
+/**
+ * The Firebase project id, from the config file the build already needs.
+ *
+ * Empty when the file is absent: the project still builds and installs, the email card says
+ * Firebase is not set up, and no manifest placeholder is left unresolved.
+ */
+fun firebaseProjectId(): String {
+    val config = file("google-services.json")
+    if (!config.exists()) return ""
+    return runCatching {
+        @Suppress("UNCHECKED_CAST")
+        val json = groovy.json.JsonSlurper().parse(config) as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        ((json["project_info"] as? Map<String, Any?>)?.get("project_id") as? String).orEmpty()
+    }.getOrDefault("")
+}
+
 android {
     namespace = "com.tarek.tekanet"
     compileSdk = 34
@@ -20,8 +37,15 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 962
-        versionName = "0.9.62"
+        versionCode = 963
+        versionName = "0.9.63"
+
+        // The email-link mails come back into the app on the project's own hosting domain,
+        // which is only known once the Firebase config exists. Read from
+        // google-services.json when it is there, so nothing has to be typed twice, and a
+        // harmless placeholder keeps the manifest valid in a build without it.
+        manifestPlaceholders["emailLinkHost"] = firebaseProjectId().ifBlank { "email-link.invalid" }
+
     }
 
     buildTypes {
@@ -29,6 +53,9 @@ android {
             isMinifyEnabled = false
         }
         release {
+            // No shrink in this build, on purpose: the account removal and the new email
+            // card go to his phone on their own, so anything wrong is theirs and not the
+            // shrinker's. The smaller build is the next cut, one change at a time.
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

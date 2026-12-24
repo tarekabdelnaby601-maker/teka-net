@@ -1,6 +1,9 @@
 package com.tarek.tekanet.data.remote
 
+import android.content.Context
+import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.EmailAuthProvider
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tarek.tekanet.core.FirebaseProvider
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,8 +24,75 @@ import kotlinx.coroutines.tasks.await
  */
 @Singleton
 class AuthRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val firebase: FirebaseProvider,
 ) {
+
+    /**
+     * How a link mail comes back: into this app, on this build, on the project's own domain.
+     *
+     * handleCodeInApp, because a browser page cannot sign this phone in; the Android
+     * package name, so Firebase knows which app to hand the link to; and the project's
+     * hosting domain as the continue URL, which is authorised by default and needs nothing
+     * bought or whitelisted.
+     */
+    private fun linkSettings(): ActionCodeSettings {
+        val projectId = runCatching {
+            com.google.firebase.FirebaseApp.getInstance().options.projectId
+        }.getOrNull().orEmpty()
+        val continueUrl = if (projectId.isBlank()) {
+            "https://email-link.invalid"
+        } else {
+            "https://$projectId.firebaseapp.com"
+        }
+        return ActionCodeSettings.newBuilder()
+            .setUrl(continueUrl)
+            .setHandleCodeInApp(true)
+            .setAndroidPackageName(context.packageName, false, null)
+            .build()
+    }
+
+    /** Whether this build can send a link at all. */
+    fun canSendLinks(): Boolean = firebase.isConfigured
+
+    /** Whether this intent is one of Firebase's link mails. */
+    fun isEmailLink(link: String): Boolean = firebase.isConfigured &&
+        runCatching { firebase.auth().isSignInWithEmailLink(link) }.getOrDefault(false)
+
+    /**
+     * Sends the address a link that links it to this phone's account when opened.
+     *
+     * No password anywhere: he types the address, the mail arrives, he opens it, and the
+     * address is on the account. Linking, never a new account - the family belongs to the
+     * uid this phone already is.
+     */
+    suspend fun sendLinkMail(address: String) = signInMutex.withLock {
+        firebase.auth().sendSignInLinkToEmail(address.trim(), linkSettings())
+    }
+
+    /**
+     * Completes the link: the credential proves he owns the address, and it is attached to
+     * the account that already owns the family.
+     */
+    suspend fun completeLink(address: String, link: String) = signInMutex.withLock {
+        val user = firebase.auth().currentUser ?: throw IllegalStateException("no account to link")
+        user.linkWithCredential(EmailAuthProvider.getCredentialWithLink(address.trim(), link))
+            .await()
+        refreshEmail()
+        runCatching { firebase.auth().currentUser?.reload()?.await() }
+    }
+
+    /**
+     * The address, replaced by a new one.
+     *
+     * Verify-before-update, not update: with no password there is nothing to re-authenticate
+     * with, and signing in with the new address would be a different account that owns no
+     * family. The address changes when he opens the mail that goes to it.
+     */
+    suspend fun verifyBeforeChangeEmail(newEmail: String) = signInMutex.withLock {
+        val user = firebase.auth().currentUser ?: throw IllegalStateException("no account")
+        user.verifyBeforeUpdateEmail(newEmail.trim()).await()
+    }
     /**
      * The signed-in uid, signing in anonymously if this phone never has.
      *

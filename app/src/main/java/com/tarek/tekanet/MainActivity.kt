@@ -51,6 +51,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var pinRepository: com.tarek.tekanet.data.repository.PinRepository
 
+    @Inject
+    lateinit var emailLinks: com.tarek.tekanet.data.repository.EmailLinkReceiver
+
     /**
      * The screen a notification asked for, as state.
      *
@@ -76,6 +79,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         deepLinkRelay.consume(intent)
         pendingRoute.value = routeFrom(intent)
+        lifecycleScope.launch { emailLinks.handle(intent) }
 
         setContent {
             TekaNetTheme {
@@ -87,9 +91,37 @@ class MainActivity : ComponentActivity() {
                     // while the stored answer is still being read, so the first frame is
                     // neither the app nor a password prompt it may not need.
                     var appLockOn by remember { mutableStateOf<Boolean?>(null) }
+                    // A link mail that came back while the app was open says so here, over
+                    // whatever is on screen: the mail is opened from a mail app, so this
+                    // is the only place he would see whether it worked.
+                    val linkOutcome by emailLinks.outcome.collectAsState()
+                    linkOutcome?.let { outcome ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = emailLinks::dismiss,
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = emailLinks::dismiss) {
+                                    androidx.compose.material3.Text("تمام")
+                                }
+                            },
+                            title = {
+                                androidx.compose.material3.Text(
+                                    if (outcome.ok) "الإيميل" else "الرابط",
+                                )
+                            },
+                            text = { androidx.compose.material3.Text(outcome.message) },
+                        )
+                    }
                     val appUnlocked by appLockState.unlocked.collectAsState()
                     androidx.compose.runtime.LaunchedEffect(Unit) {
                         appLockOn = runCatching { pinRepository.hasAppLock() }.getOrDefault(false)
+                    }
+                    // A link mail that cleared the lock has to take effect on this screen
+                    // too: the read above happens once, so a lock cleared while the
+                    // password prompt is up would have kept the prompt.
+                    androidx.compose.runtime.LaunchedEffect(linkOutcome) {
+                        if (linkOutcome?.ok == true) {
+                            appLockOn = runCatching { pinRepository.hasAppLock() }.getOrDefault(false)
+                        }
                     }
                     val update by updater.state.collectAsStateWithLifecycle()
                     // Collected for the whole life of the composition, not only while the
@@ -179,6 +211,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         deepLinkRelay.consume(intent)
         pendingRoute.value = routeFrom(intent)
+        lifecycleScope.launch { emailLinks.handle(intent) }
     }
 
     /** The screen this intent asked for, or null. */

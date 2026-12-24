@@ -702,6 +702,13 @@
     <string name="settings_email_state">حالة الإيميل</string>
     <string name="settings_email_verified">متأكد</string>
     <string name="settings_email_unverified">لسه مش متأكد</string>
+    <string name="settings_email_link_note">مفيش باسورد هنا. بنبعتلك رسالة على الإيميل، تفتحها من الجهاز ده، والإيميل يتربط.</string>
+    <string name="settings_email_linked_note">الإيميل ده هو طريق الرجوع للعيلة لو التطبيق اتشال.</string>
+    <string name="settings_email_link_sent">بعتنا الرسالة. افتحها من نفس الجهاز.</string>
+    <string name="settings_email_link_failed">الرسالة مابعتتش. اتأكد من النت وجرّب تاني.</string>
+    <string name="settings_email_no_firebase">النسخة دي مش متظبطة على Firebase، فالإيميل مش شغال فيها.</string>
+    <string name="settings_email_pending">بعتنالك رسالة على %1$s. افتحها من نفس الجهاز، والإيميل هيتربط.</string>
+    <string name="settings_email_pending_cancel">إلغاء الرسالة</string>
     <string name="settings_email_lost_warning">من غير إيميل مربوط، لو مسحت التطبيق العيلة بتضيع خالص. اربطه قبل أي مسح.</string>
     <string name="settings_email_link">اربط الإيميل</string>
     <string name="settings_email_change">غيّر الإيميل</string>
@@ -740,9 +747,10 @@
     <string name="app_lock_wrong">الباسورد غلط.</string>
     <string name="app_lock_forgot">نسيت الباسورد</string>
     <string name="app_lock_no_way_back">مفيش إيميل مربوط، فمفيش طريق رجوع من هنا. الطريق الوحيد مسح بيانات التطبيق والبدء من الأول.</string>
-    <string name="app_lock_recovery_body">اكتب باسورد حساب %1$s، وهو اللي بيرجّعك جوه.</string>
-    <string name="app_lock_recovery_open">افتح بالحساب</string>
-    <string name="app_lock_recovery_note">ده باسورد حسابك في التطبيق، مش باسورد القفل. وبعد ما يفتح، القفل بيتشال وتظبط واحد جديد من الإعدادات.</string>
+    <string name="app_lock_recovery_body">هنبعتلك رسالة على %1$s. افتحها من نفس الجهاز، والقفل هيتشال.</string>
+    <string name="app_lock_recovery_send">ابعت الرسالة</string>
+    <string name="app_lock_recovery_sent">الرسالة اتبعتت. افتحها من نفس الجهاز.</string>
+    <string name="app_lock_recovery_note">مفيش باسورد هتكتبه هنا. الرسالة بتروح على الإيميل المربوط بس، واللي معاه الإيميل هو اللي بيفتح. وبعد ما يفتح، ظبط باسورد جديد من الإعدادات.</string>
     <string name="gate_create_confirm_title">ده أول جهاز في العيلة؟</string>
     <string name="gate_create_confirm_body">لو فيه جهاز تاني في العيلة، خد منه كود الربط بدل ما تعمل عيلة جديدة. كل جهاز بيعمل عيلة لوحده بيبقى رئيسي لوحده، ومش هتشوف بيانات العيلة الأصلية.</string>
     <string name="gate_create_confirm_yes">أيوه، أول جهاز</string>

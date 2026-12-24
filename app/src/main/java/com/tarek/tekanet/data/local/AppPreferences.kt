@@ -67,6 +67,16 @@ class AppPreferences @Inject constructor(
          * this locks the app itself before anything is drawn. Neither replaces the other,
          * and turning one off must never clear the other.
          */
+        /**
+         * What the link mail that is on its way is for, and the address it went to.
+         *
+         * Kept here because the mail is opened minutes later, possibly in a new process: a
+         * field in memory would have forgotten both by then, and a link with no address
+         * cannot be completed.
+         */
+        val EMAIL_LINK_PURPOSE = stringPreferencesKey("email_link_purpose")
+        val EMAIL_LINK_ADDRESS = stringPreferencesKey("email_link_address")
+
         val APP_LOCK_HASH = stringPreferencesKey("app_lock_hash")
         val APP_LOCK_SALT = stringPreferencesKey("app_lock_salt")
         val ACTIVE_PAIRING_CODE = stringPreferencesKey("active_pairing_code")
@@ -136,6 +146,27 @@ class AppPreferences @Inject constructor(
         val hash = prefs[Keys.PIN_HASH] ?: return null
         val salt = prefs[Keys.PIN_SALT] ?: return null
         return PinRecord(hash = hash, salt = salt)
+    }
+
+    suspend fun emailLink(): Pair<String, String>? {
+        val prefs = context.dataStore.data.first()
+        val purpose = prefs[Keys.EMAIL_LINK_PURPOSE] ?: return null
+        val address = prefs[Keys.EMAIL_LINK_ADDRESS] ?: return null
+        return purpose to address
+    }
+
+    suspend fun setEmailLink(purpose: String, address: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.EMAIL_LINK_PURPOSE] = purpose
+            prefs[Keys.EMAIL_LINK_ADDRESS] = address
+        }
+    }
+
+    suspend fun clearEmailLink() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.EMAIL_LINK_PURPOSE)
+            prefs.remove(Keys.EMAIL_LINK_ADDRESS)
+        }
     }
 
     /** The app lock's own hash, or null when the lock is off. */

@@ -15,7 +15,6 @@ sealed interface GateDestination {
     data object Loading : GateDestination
     data object Onboarding : GateDestination
     data object ParentLock : GateDestination
-    data object Account : GateDestination
     data object ParentHome : GateDestination
     data object ChildHome : GateDestination
 }
@@ -28,18 +27,16 @@ sealed interface GateDestination {
 class GateViewModel @Inject constructor(
     sessionRepository: SessionRepository,
     unlockState: ParentUnlockState,
-    auth: com.tarek.tekanet.data.remote.AuthRepository,
 ) : ViewModel() {
 
     val destination: StateFlow<GateDestination> = combine(
         sessionRepository.session,
         unlockState.unlocked,
-        auth.email,
-    ) { session, unlocked, email ->
+    ) { session, unlocked ->
         when {
-            // A parent phone with no email is one cleared cache away from losing the
-            // family. The account step comes first and has no way past it.
-            session.isParent && email.isNullOrBlank() -> GateDestination.Account
+            // No account step, by his word: the app opens straight in on a plain screen,
+            // and the address that keeps the family recoverable is set in settings when he
+            // gets to it. A parent with no address is not stopped at the door.
             session.isParent && unlocked -> GateDestination.ParentHome
             session.isParent -> GateDestination.ParentLock
             session.isChild -> GateDestination.ChildHome

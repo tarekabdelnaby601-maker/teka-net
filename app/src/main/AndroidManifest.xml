@@ -44,6 +44,20 @@
                     android:host="pair"
                     android:scheme="tekanet" />
             </intent-filter>
+
+            <!--
+                The email-link mails come back here: the project's own hosting domain, set
+                from google-services.json at build time. The path is left open because the
+                action page redirects into this app with the continue URL it was given.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="${emailLinkHost}"
+                    android:scheme="https" />
+            </intent-filter>
         </activity>
 
         <!--

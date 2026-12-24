@@ -90,21 +90,14 @@ fun AppLockScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
-                value = state.accountPassword,
-                onValueChange = viewModel::onAccountPasswordChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.account_password)) },
-                singleLine = true,
-                enabled = !state.checking,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                visualTransformation = PasswordVisualTransformation(),
-            )
             state.error?.let { error -> NoticeCard(error.asString(), NoticeTone.Error) }
+            if (state.recoverySent) {
+                NoticeCard(stringResource(R.string.app_lock_recovery_sent), NoticeTone.Info)
+            }
             PrimaryButton(
-                text = stringResource(R.string.app_lock_recovery_open),
-                onClick = viewModel::recover,
-                enabled = state.accountPassword.length >= AppLockViewModel.MIN_PASSWORD,
+                text = stringResource(R.string.app_lock_recovery_send),
+                onClick = viewModel::sendRecoveryLink,
+                enabled = state.canSendLinks && !state.recoverySent,
                 loading = state.checking,
             )
             NoticeCard(stringResource(R.string.app_lock_recovery_note), NoticeTone.Info)

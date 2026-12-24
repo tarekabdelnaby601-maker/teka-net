@@ -75,6 +75,59 @@ fun SettingsScreen(
         subtitle = state.familyName.takeIf { it.isNotBlank() },
         onBack = onBack,
     ) {
+        // ---- the address that gets the family back
+        SectionCard(title = stringResource(R.string.settings_email_title)) {
+            KeyValueRow(
+                label = stringResource(R.string.settings_email_state),
+                value = state.email?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.settings_email_unlinked),
+            )
+            if (state.linked) {
+                NoticeCard(stringResource(R.string.settings_email_linked_note), NoticeTone.Info)
+            } else {
+                // His own sentence, before any uninstall: without an address the family is
+                // gone with the app.
+                NoticeCard(stringResource(R.string.settings_email_lost_warning), NoticeTone.Warning)
+            }
+            Text(
+                text = stringResource(R.string.settings_email_link_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = state.emailDraft,
+                onValueChange = viewModel::setEmailDraft,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                enabled = !state.busy,
+                label = { Text(stringResource(R.string.account_email)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            )
+            // A build with no Firebase config cannot send a link at all, and a button that
+            // does nothing is worse than one that says why it is off.
+            if (!state.canSendLinks) {
+                NoticeCard(stringResource(R.string.settings_email_no_firebase), NoticeTone.Warning)
+            }
+            PrimaryButton(
+                text = stringResource(
+                    if (state.linked) R.string.settings_email_change else R.string.settings_email_link,
+                ),
+                onClick = viewModel::sendEmailLink,
+                enabled = state.canSendLinks && state.emailDraft.contains('@') && !state.busy,
+                loading = state.busy,
+            )
+            state.emailNotice?.let { notice -> NoticeCard(notice.asString(), NoticeTone.Info) }
+            state.pendingAddress?.let { address ->
+                NoticeCard(
+                    text = stringResource(R.string.settings_email_pending, address),
+                    tone = NoticeTone.Info,
+                )
+                TextButton(onClick = viewModel::forgetPendingEmail) {
+                    Text(stringResource(R.string.settings_email_pending_cancel))
+                }
+            }
+        }
+
         // ---- the app's own lock
         SectionCard(title = stringResource(R.string.settings_lock_title)) {
             Text(
