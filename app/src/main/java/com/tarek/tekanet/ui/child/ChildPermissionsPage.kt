@@ -27,6 +27,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tarek.tekanet.R
 import com.tarek.tekanet.data.usage.DevicePermissions
+import com.tarek.tekanet.ui.components.NoticeCard
+import com.tarek.tekanet.ui.components.NoticeTone
 import com.tarek.tekanet.ui.components.PrimaryButton
 import com.tarek.tekanet.ui.components.ScreenScaffold
 import com.tarek.tekanet.ui.components.SecondaryButton
@@ -42,7 +44,12 @@ import com.tarek.tekanet.ui.components.StatusDot
  */
 @Composable
 fun ChildPermissionsPage(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    /**
+     * The gate, not the page: a child phone that is missing a grant cannot leave this
+     * screen, so there is no back arrow and the top of it says why it is here.
+     */
+    blocking: Boolean = false,
     viewModel: ChildPermissionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -79,6 +86,14 @@ fun ChildPermissionsPage(
     }
 
     ScreenScaffold(title = stringResource(R.string.permissions_title), onBack = onBack) {
+        if (blocking) {
+            // The one sentence a child phone has to be able to read by itself: it is not
+            // ready, this is why, and it is not going anywhere until it is.
+            NoticeCard(
+                text = stringResource(R.string.child_gate_blocked),
+                tone = NoticeTone.Warning,
+            )
+        }
         if (state.allGranted) {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {

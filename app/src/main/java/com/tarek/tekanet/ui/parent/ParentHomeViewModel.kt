@@ -99,6 +99,10 @@ class ParentHomeViewModel @Inject constructor(
         val pinError: UiText? = null,
         val updatePublished: Boolean = false,
         val updateError: UiText? = null,
+        /** This phone is showing the child side, for trying it without a second device. */
+        val previewChild: Boolean = false,
+        /** The last code that was refused, so the dialog can say why it stayed open. */
+        val previewCodeRejected: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -114,6 +118,10 @@ class ParentHomeViewModel @Inject constructor(
     private var usageJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            val on = runCatching { sessionRepository.previewChildEnabled() }.getOrDefault(false)
+            _state.update { it.copy(previewChild = on) }
+        }
         viewModelScope.launch {
             val session = sessionRepository.current()
             familyId = session.familyId
@@ -376,6 +384,31 @@ class ParentHomeViewModel @Inject constructor(
     fun refreshOwnUpdatePermission() = appUpdater.refreshPermission()
 
     /** A system picker is open: the parent's re-lock waits until it closes. */
+    /**
+     * Flips this phone between the parent's side and the child's, behind the control code.
+     *
+     * Nothing about the family is touched: the role in storage, the device document and the
+     * account stay as they are, and turning it off restores the parent side exactly. The
+     * code is asked for in both directions, because leaving the preview is a parent action
+     * too.
+     */
+    fun setPreviewChild(on: Boolean, code: String) {
+        viewModelScope.launch {
+            val ok = runCatching { pinRepository.verify(code.trim()) }.getOrDefault(false)
+            if (!ok) {
+                _state.update { it.copy(previewCodeRejected = true) }
+                return@launch
+            }
+            runCatching { sessionRepository.setPreviewChild(on) }
+            _state.update { it.copy(previewChild = on, previewCodeRejected = false) }
+        }
+    }
+
+    /** Clears the refusal so the next attempt starts from a clean dialog. */
+    fun clearPreviewCodeError() {
+        _state.update { it.copy(previewCodeRejected = false) }
+    }
+
     fun beginPick() {
         pickerHold.open = true
     }

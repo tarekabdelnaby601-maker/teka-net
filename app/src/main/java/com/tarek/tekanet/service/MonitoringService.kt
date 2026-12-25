@@ -233,10 +233,13 @@ class MonitoringService : Service() {
     private fun startAsForeground() {
         // Not "monitoring is running" when the phone is up only to hold a cut: that is the
         // one line a child reads, and it was untrue.
-        val text = if (holdingChildBlocks) {
-            getString(R.string.monitoring_holding_cut)
-        } else {
-            getString(R.string.monitoring_running)
+        // Built from what the tunnel reports, not from the rule list: the list said
+        // "blocking" over a filter that was down, which is the one line a child reads.
+        val tunnelUp = vpnState.isActive.value
+        val text = when {
+            holdingChildBlocks && tunnelUp -> getString(R.string.monitoring_holding_cut)
+            holdingChildBlocks -> getString(R.string.monitoring_protection_down)
+            else -> getString(R.string.monitoring_running)
         }
         val notification = notifications.monitoringNotification(text)
         // specialUse on 14+: it is the type the system still lets a boot receiver start,
@@ -260,6 +263,11 @@ class MonitoringService : Service() {
         // Reading the session is a DataStore read: off the main thread, like everything
         // else this service does. If it gives up (no session yet), the flag is released so
         // the retry below can try again.
+        // The notice follows the tunnel: a filter that died left the permanent line saying
+        // the block was running until the block list itself changed.
+        scope.launch {
+            vpnState.isActive.collect { runCatching { startAsForeground() } }
+        }
         loopJob = scope.launch {
             val session = runCatching { sessionRepository.current() }.getOrNull()
             val familyId = session?.familyId

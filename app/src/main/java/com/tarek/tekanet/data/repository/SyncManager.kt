@@ -355,7 +355,21 @@ class SyncManager @Inject constructor(
                     // granted while nothing enforced, and lastCheckAt contradicted it.
                     monitoringActive = settings.monitoringEnabled &&
                         permissions.hasUsageAccess() &&
-                        com.tarek.tekanet.service.Enforcement.isCheckAlive(settings, lastCheckAt()),
+                        com.tarek.tekanet.service.Enforcement.isCheckAlive(settings, lastCheckAt()) &&
+                        // The loop being alive is not the same as anything being enforced:
+                        // the light was green on a phone whose filter was down. A phone
+                        // with nothing to enforce has no tunnel by design, so it is judged
+                        // on the loop alone.
+                        (
+                            vpnState.isActive.value ||
+                                !com.tarek.tekanet.service.Enforcement.isAnythingEnforced(
+                                    settings,
+                                    runCatching { preferences.childBlockedApps() }
+                                        .getOrDefault(emptySet()),
+                                    runCatching { preferences.perAppBlockedApps() }
+                                        .getOrDefault(emptySet()),
+                                )
+                            ),
                     vpnActive = vpnState.isActive.value,
                     usageAccessGranted = permissions.hasUsageAccess(),
                 ),

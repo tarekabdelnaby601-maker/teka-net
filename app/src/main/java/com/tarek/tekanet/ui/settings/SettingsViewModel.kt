@@ -31,6 +31,7 @@ class SettingsViewModel @Inject constructor(
     private val pinRepository: com.tarek.tekanet.data.repository.PinRepository,
     private val preferences: com.tarek.tekanet.data.local.AppPreferences,
     private val emailLinks: com.tarek.tekanet.data.repository.EmailLinkReceiver,
+    private val familyRepository: com.tarek.tekanet.data.remote.FamilyRepository,
 ) : ViewModel() {
 
     data class UiState(
@@ -55,6 +56,12 @@ class SettingsViewModel @Inject constructor(
         val canSendLinks: Boolean = false,
         /** The one line under the email card after a send. */
         val emailNotice: UiText? = null,
+        /** This phone's own name, as the family sees it. */
+        val deviceName: String = "",
+        /** The name being typed in the rename card. */
+        val deviceDraft: String = "",
+        /** One line after a rename: saved here, or saved here but not yet on the others. */
+        val deviceNotice: UiText? = null,
     ) {
         val linked: Boolean get() = !email.isNullOrBlank()
     }
@@ -72,6 +79,8 @@ class SettingsViewModel @Inject constructor(
                     email = auth.currentEmail,
                     appLockOn = runCatching { pinRepository.hasAppLock() }.getOrDefault(false),
                     canSendLinks = auth.canSendLinks(),
+                    deviceName = session?.deviceLabel.orEmpty(),
+                    deviceDraft = session?.deviceLabel.orEmpty(),
                 )
             }
             // The address arrives minutes later, from a mail opened in another app, so the
@@ -161,6 +170,42 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Turns the app's own lock on, with a password he sets here. */
+    fun setDeviceDraft(value: String) = _state.update { it.copy(deviceDraft = value) }
+
+    /**
+     * Renames this phone.
+     *
+     * The stored label is written first, so the name changes on this phone even with no
+     * connection; the family document follows. A failed document write says so instead of
+     * leaving him with a name only his own phone knows.
+     */
+    fun renameDevice() {
+        val name = _state.value.deviceDraft.trim()
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, deviceNotice = null) }
+            runCatching { preferences.setDeviceLabel(name) }
+            val session = runCatching { sessionRepository.current() }.getOrNull()
+            val familyId = session?.familyId.orEmpty()
+            val deviceId = session?.deviceId.orEmpty()
+            val saved = if (familyId.isBlank() || deviceId.isBlank()) {
+                false
+            } else {
+                runCatching { familyRepository.renameDevice(familyId, deviceId, name) }
+                    .getOrDefault(false)
+            }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    deviceName = name,
+                    deviceNotice = com.tarek.tekanet.core.UiText.Res(
+                        if (saved) R.string.device_rename_saved else R.string.device_rename_local_only,
+                    ),
+                )
+            }
+        }
+    }
+
     fun setAppLock(password: String) {
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }

@@ -417,7 +417,14 @@ class VpnController @Inject constructor(
             cutAll = cutAll,
             reason = cutReason,
         )
-        val started = runCatching { context.startService(intent) }.isSuccess
+        // startForegroundService, not startService: from a background context (the OS
+        // killed the monitoring service, a package change re-derived) the plain call is
+        // refused on Android 8+, and the refusal was swallowed as UNKNOWN - a block that
+        // was written and never enforced. The service posts its notice in the first
+        // moment of onStartCommand, so the platform's five seconds are never at risk.
+        val started = runCatching {
+            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+        }.isSuccess
         if (!started) {
             // Record nothing as applied, and leave the running tunnel alone: stopping it
             // opened the phone instead of keeping the last block, which is the opposite of

@@ -31,6 +31,6 @@ internal val PaperMuted = Color(0xFF52706A)
 internal val PaperHairline = Color(0x1A0E5F52)
 
 /** Status colours: green means present, red means not. Teal stays for accents only. */
-internal val StatusOnline = Color(0xFF3DDC84)
+internal val StatusOnline = Color(0xFF4FD08A)
 internal val StatusOffline = Color(0xFFFF6B6B)
 internal val Danger = Color(0xFFFF6B6B)

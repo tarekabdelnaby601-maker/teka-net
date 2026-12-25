@@ -50,8 +50,10 @@ class AppCatalog @Inject constructor(
 
         return packages.mapNotNull { info ->
             val appInfo = info.applicationInfo ?: return@mapNotNull null
-            val launchable = pm.getLaunchIntentForPackage(info.packageName) != null
-            if (!launchable) return@mapNotNull null
+            // Not filtered by launcher any more: an app with no icon of its own - a
+            // background app, a game installed through another one, a system component with
+            // data - could never be blocked, and the parent had no row to set a rule on.
+            // The tunnel blocks by package name, so the list only has to be honest.
             val system = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             InstalledApp(
                 packageName = info.packageName,

@@ -62,13 +62,16 @@ jobs:
           name=$(grep -m1 'versionName = ' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "Building Teka Net $name (versionCode $code)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Building Teka Net $name (versionCode $code), parent and child" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build the release APK
+      # Two apps, one project: the parent package and the child package are separate
+      # installs, so each flavor is built and signed on its own. assembleRelease is
+      # ambiguous now that flavors exist.
+      - name: Build both release APKs
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease
+          ./gradlew --no-daemon --stacktrace assembleParentRelease assembleChildRelease
 
       - name: Decode the release keystore
         env:
@@ -79,7 +82,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/keystore"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/keystore/release.jks"
 
-      - name: Align and sign
+      - name: Align and sign both flavors
         id: sign
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -89,70 +92,94 @@ jobs:
         run: |
           set -euo pipefail
           BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
-          UNSIGNED=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -1)
-          test -n "$UNSIGNED"
-          OUT="$RUNNER_TEMP/tekanet-${VERSION_NAME}.apk"
-          "$BT/zipalign" -p -f 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign \
-            --ks "$RUNNER_TEMP/keystore/release.jks" \
-            --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass "pass:$KEYSTORE_PASSWORD" \
-            --key-pass "pass:$KEY_PASSWORD" \
-            --out "$OUT" \
-            "$RUNNER_TEMP/aligned.apk"
-          echo "apk=$OUT" >> "$GITHUB_OUTPUT"
+          for FLAVOR in parent child; do
+            UNSIGNED=$(find "app/build/outputs/apk/${FLAVOR}/release" -maxdepth 1 -name '*.apk' | head -1)
+            test -n "$UNSIGNED"
+            OUT="$RUNNER_TEMP/tekanet-${VERSION_NAME}-${FLAVOR}.apk"
+            "$BT/zipalign" -p -f 4 "$UNSIGNED" "$RUNNER_TEMP/aligned-${FLAVOR}.apk"
+            "$BT/apksigner" sign \
+              --ks "$RUNNER_TEMP/keystore/release.jks" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "pass:$KEYSTORE_PASSWORD" \
+              --key-pass "pass:$KEY_PASSWORD" \
+              --out "$OUT" \
+              "$RUNNER_TEMP/aligned-${FLAVOR}.apk"
+            echo "${FLAVOR}_apk=$OUT" >> "$GITHUB_OUTPUT"
+          done
 
-      - name: Verify the signature
+      - name: Verify both signatures and packages
         env:
-          APK: ${{ steps.sign.outputs.apk }}
+          PARENT_APK: ${{ steps.sign.outputs.parent_apk }}
+          CHILD_APK: ${{ steps.sign.outputs.child_apk }}
         run: |
           set -euo pipefail
           BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
           EXPECTED="bf9c182c9d07dca6966d428ee7e0f2eae08a9806cbef6afb1b2ec5265cfbd6bb"
-          GOT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1 | tr 'A-F' 'a-f' | tr -d ':')
-          echo "Signing certificate SHA-256: $GOT"
-          echo "| Signing certificate SHA-256 | \`$GOT\` |" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$GOT" != "$EXPECTED" ]; then
-            echo "::error::Signed with the wrong key: $GOT"
-            exit 1
-          fi
-          "$BT/apksigner" verify "$APK"
-          ls -l "$APK" | awk '{print "APK bytes: " $5}' >> "$GITHUB_STEP_SUMMARY"
-          md5sum "$APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Flavor | Package | Certificate SHA-256 | Size | md5 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          for PAIR in "parent|$PARENT_APK|com.tarek.tekanet" "child|$CHILD_APK|com.tarek.tekanet.child"; do
+            FLAVOR="${PAIR%%|*}"
+            REST="${PAIR#*|}"
+            APK="${REST%%|*}"
+            PKG="${REST##*|}"
+            GOT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1 | tr 'A-F' 'a-f' | tr -d ':')
+            if [ "$GOT" != "$EXPECTED" ]; then
+              echo "::error::$FLAVOR signed with the wrong key: $GOT"
+              exit 1
+            fi
+            FOUND=$("$BT/aapt2" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+            if [ "$FOUND" != "$PKG" ]; then
+              echo "::error::$FLAVOR package is '$FOUND', expected '$PKG'"
+              exit 1
+            fi
+            "$BT/apksigner" verify "$APK"
+            echo "| $FLAVOR | \`$FOUND\` | \`$GOT\` | $(stat -c %s "$APK") bytes | \`$(md5sum "$APK" | cut -d' ' -f1)\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       # The release below is the delivery that matters; the artifact is a convenience.
       # Artifact storage can be full on the account (it happened on the first run), and
       # that must not stop the APK from reaching the release.
-      - name: Upload the APK as an artifact
+      - name: Upload the APKs as artifacts
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: tekanet-${{ steps.version.outputs.name }}
-          path: ${{ steps.sign.outputs.apk }}
+          path: |
+            ${{ steps.sign.outputs.parent_apk }}
+            ${{ steps.sign.outputs.child_apk }}
           if-no-files-found: error
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APK: ${{ steps.sign.outputs.apk }}
+          PARENT_APK: ${{ steps.sign.outputs.parent_apk }}
+          CHILD_APK: ${{ steps.sign.outputs.child_apk }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
           set -euo pipefail
           TAG="build-${GITHUB_RUN_NUMBER}"
           BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
-          CERT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1)
           {
-            echo "Teka Net $VERSION_NAME (versionCode $VERSION_CODE)."
+            echo "Teka Net $VERSION_NAME (versionCode $VERSION_CODE), both apps."
             echo
-            echo "- Package: com.tarek.tekanet"
+            echo "- Parent package: com.tarek.tekanet (name under the icon: تكا نت)"
+            echo "- Child package: com.tarek.tekanet.child (name under the icon: تكا نت - الطفل)"
             echo "- Version: $VERSION_NAME ($VERSION_CODE)"
             echo "- Built from commit $GITHUB_SHA by run $GITHUB_RUN_NUMBER"
-            echo "- Signing certificate SHA-256: $CERT"
-            echo "- APK size: $(stat -c %s "$APK") bytes"
-            echo "- APK md5: $(md5sum "$APK" | cut -d' ' -f1)"
+            echo
+            echo "| Flavor | Package | Certificate SHA-256 | Size | md5 |"
+            echo "| --- | --- | --- | --- | --- |"
+            for PAIR in "parent|$PARENT_APK|com.tarek.tekanet" "child|$CHILD_APK|com.tarek.tekanet.child"; do
+              FLAVOR="${PAIR%%|*}"
+              REST="${PAIR#*|}"
+              APK="${REST%%|*}"
+              PKG="${REST##*|}"
+              CERT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1)
+              echo "| $FLAVOR | \`$PKG\` | $CERT | $(stat -c %s "$APK") bytes | \`$(md5sum "$APK" | cut -d' ' -f1)\` |"
+            done
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" "$APK" \
+          gh release create "$TAG" "$PARENT_APK" "$CHILD_APK" \
             --title "Teka Net build ${GITHUB_RUN_NUMBER}" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --latest

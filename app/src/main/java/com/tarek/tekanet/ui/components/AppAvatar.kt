@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tarek.tekanet.ui.theme.Azure
+import com.tarek.tekanet.ui.theme.LocalPalette
 import com.tarek.tekanet.ui.theme.Mint
 import com.tarek.tekanet.ui.theme.MintDeep
 
@@ -87,14 +88,23 @@ private fun initial(label: String, packageName: String): String {
 }
 
 /** Same package, same colour: the tile is a stable landmark, not a random one. */
+/**
+ * The letter tile's two colours, drawn from the app's own palette.
+ *
+ * Six bright hues picked by package name made a list of apps look like a bag of sweets and
+ * fought the one accent everywhere else. These are the tile colours of the design system,
+ * so a column of letter tiles reads as part of the app instead of over it.
+ */
+@Composable
 private fun paletteFor(packageName: String): List<Color> {
+    val palette = LocalPalette.current
     val palettes = listOf(
-        listOf(Mint, MintDeep),
-        listOf(Azure, Color(0xFF2C5AA0)),
-        listOf(Color(0xFF7C6CF0), Color(0xFF4636A8)),
-        listOf(Color(0xFFFF8A5B), Color(0xFFC24E23)),
-        listOf(Color(0xFF35B6A0), Color(0xFF16695C)),
-        listOf(Color(0xFFE05C7B), Color(0xFF8E2340)),
+        listOf(palette.tileData, palette.tileTools),
+        listOf(palette.tilePackage, palette.tileTools),
+        listOf(palette.tileDevices, palette.tileTools),
+        listOf(palette.tileChart, palette.tileTools),
+        listOf(palette.accent, palette.tileTools),
+        listOf(palette.tileLock, palette.tileTools),
     )
     val index = ((packageName.hashCode() % palettes.size) + palettes.size) % palettes.size
     return palettes[index]

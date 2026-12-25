@@ -368,7 +368,10 @@ class UsageCollector @Inject constructor(
         val now = com.tarek.tekanet.core.TrustedClock.now() - deviceOffsetMillis()
         val open = to >= now - OPEN_WINDOW_SLACK_MILLIS
         return buckets.filter { bucket ->
-            if (bucket.start < from) return@filter false
+            // A bucket that began before this window and is still running inside it - the
+            // one that straddles midnight - is part of the window. Dropped, today's row and
+            // a BLOCK_ALL quota were short for the whole first bucket of every day.
+            if (bucket.end <= from) return@filter false
             // A bucket that begins at or after the end of this window belongs to the next
             // day: kept here, it was counted in the earlier day and again in the next.
             if (bucket.start >= to) return@filter false
@@ -432,11 +435,25 @@ class UsageCollector @Inject constructor(
             // A package a cap or a block is set on keeps the bytes even when it shares its
             // uid with another package: given away, its limit was judged against 0 and
             // never fired, and the parent saw a cap that never bit.
-            val capped = packages.filter { it in mustInclude }
-            val target = capped.maxByOrNull { foreground[it] ?: 0L }
-                ?: packages.maxByOrNull { foreground[it] ?: 0L }
-                ?: packages.first()
-            rows[target] = (rows[target] ?: 0L) + bytes
+            if (packages.size == 1) {
+                val only = packages.first()
+                rows[only] = (rows[only] ?: 0L) + bytes
+            } else {
+                // A uid shared by several packages is not one app's traffic. Given whole to
+                // one of them, a cap on that app was judged on bytes another app spent, and
+                // its row showed a number the parent could not reconcile with anything.
+                val share = bytes / packages.size
+                var remainder = bytes - share * packages.size
+                packages.forEach { pkg ->
+                    val extra = if (remainder > 0L) {
+                        remainder -= 1L
+                        1L
+                    } else {
+                        0L
+                    }
+                    rows[pkg] = (rows[pkg] ?: 0L) + share + extra
+                }
+            }
         }
 
         // The apps a rule is set on first, then the biggest consumers up to the bound: a

@@ -20,6 +20,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import com.tarek.tekanet.core.retryWithBackoff
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,7 @@ class ChildAppsViewModel @Inject constructor(
     private val usageCollector: UsageCollector,
     private val childBlockRepository: ChildBlockRepository,
     private val vpnController: VpnController,
+    private val vpnState: com.tarek.tekanet.data.repository.VpnState,
 ) : ViewModel() {
 
     data class Tile(
@@ -67,6 +69,18 @@ class ChildAppsViewModel @Inject constructor(
         val appsReadFailed: Boolean = false,
         /** Whether today's usage row exists: an absent app then means "not in the list". */
         val todayMeasured: Boolean = false,
+        /**
+         * Whether the tunnel is really up.
+         *
+         * A block is only a rule until the filter runs: without it the set is written, the
+         * row says blocked, and the app stays online. The screen said nothing about that,
+         * which is what "blocking does not work" looks like from the phone.
+         */
+        val tunnelUp: Boolean = false,
+        /** A block was just written and the tunnel is not up to enforce it. */
+        val blockNotApplied: Boolean = false,
+        /** A second read of the app list failed too: the retry button is not a dead end. */
+        val appsRetryFailed: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -85,6 +99,11 @@ class ChildAppsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            vpnState.isActive.collect { active ->
+                _state.update { it.copy(tunnelUp = active) }
+            }
+        }
+        viewModelScope.launch {
             val session = sessionRepository.current()
             deviceId = session.deviceId
             familyId = session.familyId.orEmpty()
@@ -102,16 +121,29 @@ class ChildAppsViewModel @Inject constructor(
             }
             viewModelScope.launch {
                 settingsRepository.observe(familyId, deviceId)
+                    .retryWithBackoff()
                     .catch { }
                     .collect { updated: DeviceSettings ->
                         settings = updated
                         blockState = blockState.copy(parentBlocked = updated.enforcedBlocks())
                         rebuild()
+                        // A block the parent just set is a rule and nothing more until the
+                        // tunnel is asked to rebuild, and the only asker used to be the
+                        // monitoring service: with it down the list said blocked and the
+                        // app stayed open.
+                        runCatching {
+                            vpnController.rederiveSoon(
+                                com.tarek.tekanet.service.vpn.VpnController.Reason.SETTINGS,
+                            )
+                        }
                     }
             }
             viewModelScope.launch {
                 usageRepository.observeCachedApps(deviceId, usageCollector.todayKey())
-                    .catch { }
+                    .retryWithBackoff()
+                    // The list must never sit on its loading line for ever: if the day
+                    // collector ends, the rows are drawn from what the phone already knows.
+                    .catch { _state.update { it.copy(loading = false) } }
                     .collect { apps ->
                         bytesToday = apps.associate { it.packageName to (it.wifiBytes) }
                         // The day row, not the app list, decides this: a measured day with
@@ -153,20 +185,45 @@ class ChildAppsViewModel @Inject constructor(
         rebuild()
         viewModelScope.launch {
             runCatching { preferences.setChildBlockedApps(childBlocked) }
-            // Awaited, not fired and forgotten: this is the switch that has to take the
-            // tunnel down, and the controller confirms the teardown before it returns, so
-            // the screen that is read next describes the tunnel that really exists.
+            // rederiveSoon, not rederive: this coroutine is cancelled with the screen, and a
+            // block persisted a moment before the person left the list never reached the
+            // tunnel. The controller owns its own scope, so the apply outlives the screen.
             runCatching {
-                vpnController.rederive(com.tarek.tekanet.service.vpn.VpnController.Reason.CHILD_BLOCKS)
+                vpnController.rederiveSoon(
+                    com.tarek.tekanet.service.vpn.VpnController.Reason.CHILD_BLOCKS,
+                )
             }
+            // Long enough for the tunnel to publish what it really installed, so the line
+            // under the switch describes the tunnel that exists rather than the one asked for.
+            kotlinx.coroutines.delay(900)
+            // The tunnel publishes its own state once it is really up, so this reads what
+            // happened rather than what was asked for.
+            val up = runCatching { vpnState.isActive.value }.getOrDefault(false)
+            _state.update { it.copy(tunnelUp = up, blockNotApplied = blocked && !up) }
             // The ongoing notice names what this phone is holding: it is re-posted here,
             // not at the next fifteen-minute check, so it never says "blocking" over a list
             // that was just emptied.
             runCatching { com.tarek.tekanet.service.MonitoringService.refreshNotice(context) }
             if (familyId.isNotBlank() && deviceId.isNotBlank()) {
-                runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
+                // Nothing is published from a preview: the parent's own record stays the
+                // parent's.
+                if (!runCatching { sessionRepository.childDataMustNotBePublished() }
+                        .getOrDefault(false)
+                ) {
+                    runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
+                }
             }
         }
+    }
+
+    /**
+     * Starts the filter from this screen.
+     *
+     * A phone whose tunnel is down is a phone where every block on this list is a rule and
+     * nothing more, so the way to start it belongs here, next to the list it protects.
+     */
+    fun startTunnel() {
+        vpnController.rederiveSoon(com.tarek.tekanet.service.vpn.VpnController.Reason.CHILD_BLOCKS)
     }
 
     /** Reads the installed list again after a failed read. */
@@ -176,7 +233,12 @@ class ChildAppsViewModel @Inject constructor(
             if (read.isSuccess) {
                 installed = read.getOrDefault(emptyList())
                 appsReadFailed = false
+                _state.update { it.copy(appsRetryFailed = false) }
                 rebuild()
+            } else {
+                // The tap did nothing visible before: the same sentence stayed on screen and
+                // the person could not tell whether the retry had run at all.
+                _state.update { it.copy(appsRetryFailed = true) }
             }
         }
     }
@@ -228,7 +290,10 @@ class ChildAppsViewModel @Inject constructor(
     }
 
     private fun requestIcon(packageName: String) {
-        if (packageName in icons || !requested.add(packageName)) return
+        // containsKey, not "in": a package whose icon could not be rendered is cached as a
+        // null on purpose, and asking again on every rebuild re-ran the renderer for it on
+        // every keystroke in the search field.
+        if (icons.containsKey(packageName) || !requested.add(packageName)) return
         viewModelScope.launch {
             val png = runCatching { iconRenderer.pngBase64(packageName, preferredSize = 64) }.getOrNull()
             icons[packageName] = png

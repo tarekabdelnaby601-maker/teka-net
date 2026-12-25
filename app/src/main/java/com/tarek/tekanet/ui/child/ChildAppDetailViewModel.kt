@@ -26,6 +26,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import com.tarek.tekanet.core.retryWithBackoff
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,13 +115,15 @@ class ChildAppDetailViewModel @Inject constructor(
             }
             viewModelScope.launch {
                 usageRepository.observeAppHistory(deviceId, packageName, HISTORY_DAYS)
+                    .retryWithBackoff()
                     .catch { }
                     .collect { history -> applyHistory(history) }
             }
             if (familyId.isNotBlank()) {
                 viewModelScope.launch {
                     settingsRepository.observe(familyId, deviceId)
-                        .catch { }
+                        .retryWithBackoff()
+                    .catch { }
                         .collect { updated ->
                             settings = updated
                             _state.update {
@@ -233,12 +236,19 @@ class ChildAppDetailViewModel @Inject constructor(
             // Persist first: the tunnel reads its inputs from here, so a kill between the
             // screen and the write cannot leave a block that only ever existed in memory.
             runCatching { preferences.setChildBlockedApps(childBlocked) }
-            // Out of this screen's scope, and awaited: leaving the screen used to cancel the
-            // rederive, so the block was stored and shown but never reached the tunnel. The
-            // controller confirms the tunnel is down before this returns.
-            runCatching { vpnController.rederive(VpnController.Reason.CHILD_BLOCKS) }
+            // rederiveSoon, not rederive: this coroutine lives in the screen's scope, and
+            // leaving the screen cancelled the rederive after the block had been written,
+            // so it was stored and shown and never reached the tunnel. The controller's own
+            // scope survives the screen.
+            runCatching { vpnController.rederiveSoon(VpnController.Reason.CHILD_BLOCKS) }
             runCatching { com.tarek.tekanet.service.MonitoringService.refreshNotice(context) }
-            runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
+            // A preview on the parent's own phone publishes nothing: these are not a
+            // child's blocks, and the parent's device record must not carry them.
+            if (!runCatching { sessionRepository.childDataMustNotBePublished() }
+                    .getOrDefault(false)
+            ) {
+                runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
+            }
         }
     }
 

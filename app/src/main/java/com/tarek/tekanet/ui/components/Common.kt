@@ -101,9 +101,17 @@ fun AskForNotificationPermission(
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { onClose() }
+    // Asked once per install, not once per visit: this ran on every arrival at the child
+    // home, so a person who said no was asked again on every visit until Android stopped
+    // showing the dialog at all - and the answer could never change on its own.
+    val askPrefs = remember {
+        context.getSharedPreferences("notification-ask", android.content.Context.MODE_PRIVATE)
+    }
     LaunchedEffect(Unit) {
         if (asked) return@LaunchedEffect
         asked = true
+        if (askPrefs.getBoolean("asked", false)) return@LaunchedEffect
+        askPrefs.edit().putBoolean("asked", true).apply()
         val granted = androidx.core.content.ContextCompat.checkSelfPermission(
             context,
             android.Manifest.permission.POST_NOTIFICATIONS,

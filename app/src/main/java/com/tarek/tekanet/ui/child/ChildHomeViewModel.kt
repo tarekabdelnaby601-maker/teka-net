@@ -32,11 +32,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.tarek.tekanet.core.retryWithBackoff
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +69,7 @@ class ChildHomeViewModel @Inject constructor(
     private val iconRenderer: AppIconRenderer,
     private val catalog: AppCatalog,
     private val speedTester: SpeedTest,
+    private val pinRepository: com.tarek.tekanet.data.repository.PinRepository,
 ) : ViewModel() {
 
     /**
@@ -77,7 +82,8 @@ class ChildHomeViewModel @Inject constructor(
         data object Idle : SpeedTestState
         data object Running : SpeedTestState
         data class Done(val downMbps: Double, val upMbps: Double) : SpeedTestState
-        data object Failed : SpeedTestState
+        /** The measurement could not be made, with the reason kept for the sentence shown. */
+        data class Failed(val failure: SpeedTest.Failure) : SpeedTestState
         data object OffWifi : SpeedTestState
     }
 
@@ -148,6 +154,10 @@ class ChildHomeViewModel @Inject constructor(
          */
         val resetWiped: Boolean = false,
         val error: UiText? = null,
+        /** This phone is showing the child side as a preview of the parent's own phone. */
+        val previewChild: Boolean = false,
+        /** The last code refused on the way back to the parent's side. */
+        val previewCodeRejected: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -225,10 +235,20 @@ class ChildHomeViewModel @Inject constructor(
 
             viewModelScope.launch {
                 settingsRepository.observe(familyId, deviceId)
+                    .retryWithBackoff()
                     .catch { }
                     .collect { updated ->
                         settings = updated
                         _state.update { it.copy(blockedByParent = updated.enforcedBlocks()) }
+                        // The document changed, so the tunnel has to hear it. Only the
+                        // monitoring service used to re-derive on a settings change, so
+                        // with the service dead a block the parent set showed on this
+                        // screen while the app kept working.
+                        runCatching {
+                            vpnController.rederiveSoon(
+                                com.tarek.tekanet.service.vpn.VpnController.Reason.SETTINGS,
+                            )
+                        }
                         recomputeQuota()
                         // The line has to follow the document: it used to be computed once
                         // and never again when the snapshot landed.
@@ -236,8 +256,21 @@ class ChildHomeViewModel @Inject constructor(
                     }
             }
             viewModelScope.launch {
-                usageRepository.observeCachedDay(deviceId, usageCollector.todayKey())
-                    .catch { }
+                // The key is re-read on a timer, not once: a phone left open overnight kept
+                // asking for yesterday's row and showed it as today's.
+                kotlinx.coroutines.flow.flow {
+                    while (true) {
+                        emit(Unit)
+                        kotlinx.coroutines.delay(60_000)
+                    }
+                }
+                    .map { usageCollector.todayKey() }
+                    .distinctUntilChanged()
+                    .flatMapLatest { key -> usageRepository.observeCachedDay(deviceId, key) }
+                    .retryWithBackoff()
+                    // A collector that ends used to leave loading=true, so the ring kept its
+                    // skeleton and the page never showed a number or a reason.
+                    .catch { _state.update { it.copy(loading = false) } }
                     .collect { day ->
                         _state.update {
                             it.copy(
@@ -250,6 +283,7 @@ class ChildHomeViewModel @Inject constructor(
             }
             viewModelScope.launch {
                 usageRepository.observeCachedApps(deviceId, usageCollector.todayKey())
+                    .retryWithBackoff()
                     .catch { }
                     .collect { cached ->
                         usageApps = cached
@@ -270,6 +304,29 @@ class ChildHomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Back to the parent's side, behind the control code.
+     *
+     * The way out has to exist on this screen: the settings page where the switch lives is
+     * a parent screen, and a phone previewing the child side cannot reach it. Without this
+     * the only way back would be wiping the app.
+     */
+    fun exitPreview(code: String) {
+        viewModelScope.launch {
+            val ok = runCatching { pinRepository.verify(code.trim()) }.getOrDefault(false)
+            if (!ok) {
+                _state.update { it.copy(previewCodeRejected = true) }
+                return@launch
+            }
+            runCatching { sessionRepository.setPreviewChild(false) }
+            _state.update { it.copy(previewChild = false, previewCodeRejected = false) }
+        }
+    }
+
+    fun clearPreviewCodeError() {
+        _state.update { it.copy(previewCodeRejected = false) }
+    }
+
     /** Runs the speed test once, on a tap. The result stays until the next tap. */
     fun runSpeedTest() {
         if (_speedTest.value is SpeedTestState.Running) return
@@ -281,7 +338,9 @@ class ChildHomeViewModel @Inject constructor(
                 SpeedTest.Outcome.OffWifi -> SpeedTestState.OffWifi
                 // A failed read is never a zero, and a failure to run at all is never a
                 // measurement either.
-                SpeedTest.Outcome.Failed, null -> SpeedTestState.Failed
+                is SpeedTest.Outcome.Failed -> SpeedTestState.Failed(outcome.reason)
+                // A failure to run at all is a network failure: nothing left the phone.
+                null -> SpeedTestState.Failed(SpeedTest.Failure.NETWORK)
             }
         }
     }
@@ -296,7 +355,24 @@ class ChildHomeViewModel @Inject constructor(
      */
     fun refresh() {
         refreshPermissions()
-        if (deviceId.isBlank()) return
+        if (deviceId.isBlank()) {
+            // A skeleton that never resolves is the worst state this page can be in: it
+            // says nothing and never stops saying it. Only a phone that has a family and no
+            // device id yet is "still setting up"; a phone with no family at all is handled
+            // by the gate, and telling it to wait would be a lie about a state that will not
+            // change on its own.
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = if (familyId.isBlank()) {
+                        null
+                    } else {
+                        UiText.Res(com.tarek.tekanet.R.string.child_still_setting_up)
+                    },
+                )
+            }
+            return
+        }
         viewModelScope.launch {
             // Through the sync manager, which holds the collection mutex: reading the
             // counters directly let a screen refresh and a sync write the same day
@@ -347,6 +423,13 @@ class ChildHomeViewModel @Inject constructor(
     }
 
     fun refreshPermissions() {
+        viewModelScope.launch {
+            val preview = runCatching { sessionRepository.previewChildEnabled() }
+                .getOrDefault(false)
+            if (preview != _state.value.previewChild) {
+                _state.update { it.copy(previewChild = preview) }
+            }
+        }
         // rulesOn() reads DataStore, so this has to be a coroutine: calling it directly
         // from a plain fun does not compile, and the compile agent had been patching that
         // by hand.

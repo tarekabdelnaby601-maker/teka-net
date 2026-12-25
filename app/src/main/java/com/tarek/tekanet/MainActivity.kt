@@ -113,6 +113,15 @@ class MainActivity : ComponentActivity() {
                     }
                     val appUnlocked by appLockState.unlocked.collectAsState()
                     androidx.compose.runtime.LaunchedEffect(Unit) {
+                        // The password lock is off from this build: one stored password used
+                        // to put a prompt in front of the whole app, and it is cleared here
+                        // once so nobody is asked for a password they set months ago. The
+                        // switch in the settings still sets a new one, and that one works.
+                        val migration = getSharedPreferences("lock-migration", MODE_PRIVATE)
+                        if (!migration.getBoolean("app-lock-cleared", false)) {
+                            runCatching { pinRepository.clearAppLock() }
+                            migration.edit().putBoolean("app-lock-cleared", true).apply()
+                        }
                         appLockOn = runCatching { pinRepository.hasAppLock() }.getOrDefault(false)
                     }
                     // A link mail that cleared the lock has to take effect on this screen

@@ -38,21 +38,31 @@ class SpeedTest @Inject constructor(@ApplicationContext private val context: Con
     sealed interface Outcome {
         data class Measured(val result: Result) : Outcome
         data object OffWifi : Outcome
-        data object Failed : Outcome
+        /**
+         * The test ran and did not finish. The reason travels with it: a button that says
+         * only "failed" tells the person nothing about whether to try again, check the
+         * network, or stop trying.
+         */
+        data class Failed(val reason: Failure) : Outcome
     }
 
+    /** Why the test did not produce a number. */
+    enum class Failure { HTTP, TIMEOUT, NETWORK }
+
     /** Bytes pulled down, then pushed up. Small enough to be quick, big enough to mean something. */
-    private val downloadBytes = 8_000_000
-    private val uploadBytes = 2_000_000
+    private val downloadBytes = 3_000_000
+    private val uploadBytes = 800_000
 
     suspend fun run(): Outcome = withContext(Dispatchers.IO) {
         if (!onWifi()) return@withContext Outcome.OffWifi
-        val down = download() ?: return@withContext Outcome.Failed
+        val down = download()
+        if (down is Measurement.No) return@withContext Outcome.Failed(down.reason)
         // Checked again before the upload: the download alone can outlast the connection
         // the screen was told about.
         if (!onWifi()) return@withContext Outcome.OffWifi
-        val up = upload() ?: return@withContext Outcome.Failed
-        Outcome.Measured(Result(down, up))
+        val up = upload()
+        if (up is Measurement.No) return@withContext Outcome.Failed(up.reason)
+        Outcome.Measured(Result((down as Measurement.Yes).mbps, (up as Measurement.Yes).mbps))
     }
 
     private fun onWifi(): Boolean = runCatching {
@@ -62,7 +72,13 @@ class SpeedTest @Inject constructor(@ApplicationContext private val context: Con
             ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }.getOrDefault(false)
 
-    private fun download(): Double? = runCatching {
+    /** A measurement, or the reason there is none. */
+    private sealed interface Measurement {
+        data class Yes(val mbps: Double) : Measurement
+        data class No(val reason: Failure) : Measurement
+    }
+
+    private fun download(): Measurement = runCatching {
         val url = URL("$BASE_DOWNLOAD?bytes=$downloadBytes")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = TIMEOUT_MILLIS
@@ -70,7 +86,7 @@ class SpeedTest @Inject constructor(@ApplicationContext private val context: Con
             requestMethod = "GET"
         }
         try {
-            if (connection.responseCode !in 200..299) return null
+            if (connection.responseCode !in 200..299) return Measurement.No(Failure.HTTP)
             val buffer = ByteArray(64 * 1024)
             var total = 0L
             val started = System.nanoTime()
@@ -82,13 +98,19 @@ class SpeedTest @Inject constructor(@ApplicationContext private val context: Con
                 }
             }
             val seconds = (System.nanoTime() - started) / 1_000_000_000.0
-            if (total <= 0L || seconds <= 0.0) null else (total * 8.0 / 1_000_000.0) / seconds
+            if (total <= 0L || seconds <= 0.0) {
+                Measurement.No(Failure.NETWORK)
+            } else {
+                Measurement.Yes((total * 8.0 / 1_000_000.0) / seconds)
+            }
         } finally {
             connection.disconnect()
         }
-    }.getOrNull()
+    }.getOrElse { error ->
+        Measurement.No(if (error is java.net.SocketTimeoutException) Failure.TIMEOUT else Failure.NETWORK)
+    }
 
-    private fun upload(): Double? = runCatching {
+    private fun upload(): Measurement = runCatching {
         val url = URL(BASE_UPLOAD)
         val connection = (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = TIMEOUT_MILLIS
@@ -110,17 +132,23 @@ class SpeedTest @Inject constructor(@ApplicationContext private val context: Con
                 }
                 stream.flush()
             }
-            if (connection.responseCode !in 200..299) return null
+            if (connection.responseCode !in 200..299) return Measurement.No(Failure.HTTP)
             val seconds = (System.nanoTime() - started) / 1_000_000_000.0
-            if (seconds <= 0.0) null else (sent * 8.0 / 1_000_000.0) / seconds
+            if (seconds <= 0.0) {
+                Measurement.No(Failure.NETWORK)
+            } else {
+                Measurement.Yes((sent * 8.0 / 1_000_000.0) / seconds)
+            }
         } finally {
             connection.disconnect()
         }
-    }.getOrNull()
+    }.getOrElse { error ->
+        Measurement.No(if (error is java.net.SocketTimeoutException) Failure.TIMEOUT else Failure.NETWORK)
+    }
 
     private companion object {
         const val BASE_DOWNLOAD = "https://speed.cloudflare.com/__down"
         const val BASE_UPLOAD = "https://speed.cloudflare.com/__up"
-        const val TIMEOUT_MILLIS = 20_000
+        const val TIMEOUT_MILLIS = 15_000
     }
 }

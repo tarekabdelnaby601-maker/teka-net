@@ -20,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,8 +37,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tarek.tekanet.R
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
+import com.tarek.tekanet.ui.components.ListRow
+import com.tarek.tekanet.ui.theme.LocalPalette
+import com.tarek.tekanet.ui.theme.Panel
 import com.tarek.tekanet.core.Formatters
 import com.tarek.tekanet.core.asString
+import com.tarek.tekanet.data.usage.SpeedTest
 import com.tarek.tekanet.domain.Size
 import com.tarek.tekanet.ui.components.AppAvatar
 import com.tarek.tekanet.ui.components.AskForNotificationPermission
@@ -74,6 +82,7 @@ fun ChildHomeScreen(
     viewModel: ChildHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val speedTest by viewModel.speedTest.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Pairing is chosen at launch, so the app restarts into it - but only for the wipe this
     // person asked for. Keyed on orphaned, a phone the parent removed recreated itself every
@@ -133,10 +142,105 @@ fun ChildHomeScreen(
         return
     }
 
+    // A filter that was killed comes back on its own: the phone is supposed to be
+    // protected, so being in the app is reason enough to start it again. The service is
+    // idempotent, so a filter that is already up ignores this.
+    androidx.lifecycle.compose.LifecycleResumeEffect(state.vpnActive) {
+        if (!state.vpnActive && state.hasBlocks && state.onWifi) viewModel.startProtection()
+        onPauseOrDispose { }
+    }
+
+    ChildHomeContent(
+        state = state,
+        speedTest = speedTest,
+        actions = ChildHomeActions(
+            onJoinFamily = onJoinFamily,
+            onOpenApps = onOpenApps,
+            onOpenPermissions = onOpenPermissions,
+            onOpenSelfTest = onOpenSelfTest,
+            onResetPairing = viewModel::resetPairing,
+            onRetryMembers = viewModel::retryMembersWrite,
+            onRefresh = viewModel::refresh,
+            onStartProtection = viewModel::startProtection,
+            onRetryUpdate = viewModel::retryUpdate,
+            onRunSpeedTest = viewModel::runSpeedTest,
+            onSetDataNotices = viewModel::setDataNotices,
+            onExitPreview = viewModel::exitPreview,
+            onClearPreviewError = viewModel::clearPreviewCodeError,
+            onInstallUpdate = viewModel::installUpdate,
+            onDownloadUpdate = viewModel::downloadUpdate,
+            onOpenInstallSettings = viewModel::openInstallSettings,
+            onMeasureAccuracy = viewModel::measureAccuracy,
+        ),
+        update = update,
+        accuracy = accuracy,
+    )
+}
+
+/**
+ * Everything a person can act on from this phone, without the view model.
+ *
+ * Split out for the same reason as the apps list: the screen could only be seen on a phone
+ * that had joined a family, so its layout was never looked at while it was being designed.
+ */
+data class ChildHomeActions(
+    val onJoinFamily: () -> Unit = {},
+    val onOpenApps: () -> Unit = {},
+    val onOpenPermissions: () -> Unit = {},
+    val onOpenSelfTest: () -> Unit = {},
+    val onResetPairing: () -> Unit = {},
+    val onRetryMembers: () -> Unit = {},
+    val onRefresh: () -> Unit = {},
+    val onStartProtection: () -> Unit = {},
+    val onRetryUpdate: () -> Unit = {},
+    val onRunSpeedTest: () -> Unit = {},
+    val onSetDataNotices: (Boolean) -> Unit = {},
+    /** Back to the parent's side from a preview, after the control code. */
+    val onExitPreview: (String) -> Unit = {},
+    val onClearPreviewError: () -> Unit = {},
+    val onInstallUpdate: () -> Unit = {},
+    val onDownloadUpdate: () -> Unit = {},
+    val onOpenInstallSettings: () -> Unit = {},
+    val onMeasureAccuracy: () -> Unit = {},
+)
+
+@Composable
+fun ChildHomeContent(
+    state: ChildHomeViewModel.UiState,
+    speedTest: ChildHomeViewModel.SpeedTestState,
+    actions: ChildHomeActions = ChildHomeActions(),
+    update: com.tarek.tekanet.domain.AppUpdater.State = com.tarek.tekanet.domain.AppUpdater.State(),
+    accuracy: ChildHomeViewModel.Accuracy = ChildHomeViewModel.Accuracy(),
+) {
+    val context = LocalContext.current
+    val permissions = remember { com.tarek.tekanet.data.usage.DevicePermissions(context) }
+    // The way back. The switch lives on the parent's settings page, which this preview
+    // cannot reach, so without this row the phone would be stuck in the child's side.
+    var exitDialog by remember { mutableStateOf(false) }
     ScreenScaffold(
-        title = stringResource(R.string.app_name),
+        title = stringResource(R.string.child_home_title),
         subtitle = state.familyName.takeIf { it.isNotBlank() },
     ) {
+        if (state.previewChild) {
+            NoticeCard(
+                text = stringResource(R.string.preview_child_banner),
+                tone = NoticeTone.Info,
+            )
+            SecondaryButton(
+                text = stringResource(R.string.preview_child_exit_title),
+                onClick = { exitDialog = true },
+            )
+            if (exitDialog) {
+                ExitPreviewDialog(
+                    rejected = state.previewCodeRejected,
+                    onDismiss = {
+                        exitDialog = false
+                        actions.onClearPreviewError()
+                    },
+                    onConfirm = actions.onExitPreview,
+                )
+            }
+        }
         state.error?.let { NoticeCard(it.asString(), NoticeTone.Error) }
         if (state.orphaned) {
             NoticeCard(stringResource(R.string.child_orphan_title), NoticeTone.Warning)
@@ -147,11 +251,11 @@ fun ChildHomeScreen(
             )
             PrimaryButton(
                 text = stringResource(R.string.child_join_again),
-                onClick = onJoinFamily,
+                onClick = actions.onJoinFamily,
             )
             SecondaryButton(
                 text = stringResource(R.string.child_orphan_action),
-                onClick = { viewModel.resetPairing() },
+                onClick = { actions.onResetPairing() },
             )
         }
 
@@ -161,13 +265,13 @@ fun ChildHomeScreen(
             NoticeCard(stringResource(R.string.child_members_failed), NoticeTone.Warning)
             SecondaryButton(
                 text = stringResource(R.string.child_members_retry),
-                onClick = viewModel::retryMembersWrite,
+                onClick = actions.onRetryMembers,
             )
         }
 
         // The parent's screens all have this: a failed read left the child on a skeleton
         // with no way to ask again.
-        StuckNotice(loading = state.loading, onRetry = viewModel::refresh)
+        StuckNotice(loading = state.loading, onRetry = actions.onRefresh)
 
         SectionCard {
             if (state.loading) {
@@ -247,17 +351,19 @@ fun ChildHomeScreen(
 
         // Low on the page and quiet: a child phone has no parent code, so this has to be
         // reachable without one, but it must not become something a child taps by accident.
-        TextButton(onClick = onOpenSelfTest, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.self_test_entry),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // A row like every other entry, not bare text: floating between two cards it read
+        // as something that had fallen out of the layout.
+        Panel(palette = LocalPalette.current, onClick = actions.onOpenSelfTest) {
+            ListRow(
+                icon = Icons.Filled.BugReport,
+                title = stringResource(R.string.self_test_entry),
+                meta = stringResource(R.string.self_test_subtitle),
             )
         }
 
         // The apps live on their own page now: the grid is one tap away, not a wall of
         // tiles in the middle of this screen.
-        SectionCard(modifier = Modifier.clickable(onClick = onOpenApps)) {
+        SectionCard(modifier = Modifier.clickable(onClick = actions.onOpenApps)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -283,14 +389,14 @@ fun ChildHomeScreen(
         }
 
         // Speed is measured when he asks, never on its own.
-        SpeedTestCard(viewModel = viewModel, onWifi = state.onWifi)
+        SpeedTestCard(state = speedTest, onWifi = state.onWifi, onRun = actions.onRunSpeedTest)
 
         SectionCard {
             SwitchRow(
                 title = stringResource(R.string.child_alerts_title),
                 subtitle = stringResource(R.string.child_alerts_hint),
                 checked = state.dataNoticesEnabled,
-                onCheckedChange = viewModel::setDataNotices,
+                onCheckedChange = actions.onSetDataNotices,
             )
         }
 
@@ -333,12 +439,33 @@ fun ChildHomeScreen(
                     }
                 },
             )
-            // The tunnel-down line says what to do about it, not only that it is down.
+            // The tunnel-down line says what to do about it, not only that it is down, and
+            // the tap that does it is right here: a phone whose filter died (a battery
+            // saver, a system kill) had a sentence and no way out of it.
             if (state.onWifi && !state.vpnActive && state.hasBlocks && state.cutReason == CutReason.NONE) {
                 Text(
                     text = stringResource(R.string.child_status_vpn_down_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PrimaryButton(
+                    text = stringResource(R.string.child_apps_tunnel_start),
+                    onClick = actions.onStartProtection,
+                )
+            }
+            // A phone that is not exempt from battery optimisation can have its filter
+            // killed at any moment, and it is the reason the recovery path exists at all.
+            // Said here, not only on the permissions page: a phone that loses the exemption
+            // while the app is open used to say nothing until the next launch.
+            if (!state.batteryOk) {
+                Text(
+                    text = stringResource(R.string.child_status_battery_missing),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.child_open_settings),
+                    onClick = { permissions.openBatterySettings(context) },
                 )
             }
             // Tapping it opens the permissions page: what is missing, and the button
@@ -350,7 +477,7 @@ fun ChildHomeScreen(
                 } else {
                     stringResource(R.string.child_status_permissions_missing)
                 },
-                onClick = onOpenPermissions,
+                onClick = actions.onOpenPermissions,
             )
             StatusLine(
                 ok = state.lastSyncAt > 0L,
@@ -379,12 +506,12 @@ fun ChildHomeScreen(
                 when {
                     update.ready -> PrimaryButton(
                         text = stringResource(R.string.update_install),
-                        onClick = { viewModel.installUpdate() },
+                        onClick = { actions.onInstallUpdate() },
                     )
                     update.downloading -> ProgressBar(fraction = update.progress)
                     else -> PrimaryButton(
                         text = stringResource(R.string.update_download),
-                        onClick = { viewModel.downloadUpdate() },
+                        onClick = { actions.onDownloadUpdate() },
                     )
                 }
                 // Both states rendered: without them the button read as dead.
@@ -404,14 +531,14 @@ fun ChildHomeScreen(
                     NoticeCard(stringResource(R.string.update_read_failed), NoticeTone.Warning)
                     SecondaryButton(
                         text = stringResource(R.string.gate_stuck_retry),
-                        onClick = viewModel::retryUpdate,
+                        onClick = actions.onRetryUpdate,
                     )
                 }
                 if (update.needsPermission) {
                     NoticeCard(stringResource(R.string.update_permission), NoticeTone.Warning)
                     SecondaryButton(
                         text = stringResource(R.string.update_open_settings),
-                        onClick = { viewModel.openInstallSettings() },
+                        onClick = { actions.onOpenInstallSettings() },
                     )
                 }
                 if (update.failed) {
@@ -441,7 +568,7 @@ fun ChildHomeScreen(
                 )
                 PrimaryButton(
                     text = stringResource(R.string.accuracy_measure),
-                    onClick = { viewModel.measureAccuracy() },
+                    onClick = { actions.onMeasureAccuracy() },
                 )
             } else {
                 accuracy.report?.let { report ->
@@ -500,9 +627,59 @@ fun ChildHomeScreen(
  * Nothing ticks here. The card holds still until it is tapped, and what it shows after is
  * the number that was measured, or an honest failure.
  */
+/** The control code, asked for on the way back out of a preview. */
 @Composable
-private fun SpeedTestCard(viewModel: ChildHomeViewModel, onWifi: Boolean) {
-    val state by viewModel.speedTest.collectAsStateWithLifecycle()
+private fun ExitPreviewDialog(
+    rejected: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var code by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.preview_child_exit_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.preview_child_exit_body))
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it },
+                    singleLine = true,
+                    isError = rejected,
+                    label = { Text(stringResource(R.string.preview_child_code_label)) },
+                )
+                if (rejected) {
+                    Text(
+                        text = stringResource(R.string.preview_child_code_wrong),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = { onConfirm(code) },
+                enabled = code.isNotBlank(),
+            ) {
+                Text(stringResource(R.string.preview_child_confirm))
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.preview_child_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun SpeedTestCard(
+    state: ChildHomeViewModel.SpeedTestState,
+    onWifi: Boolean,
+    onRun: () -> Unit,
+) {
     SectionCard(title = stringResource(R.string.speed_test_title)) {
         when (val current = state) {
             ChildHomeViewModel.SpeedTestState.Running -> {
@@ -525,8 +702,16 @@ private fun SpeedTestCard(viewModel: ChildHomeViewModel, onWifi: Boolean) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            ChildHomeViewModel.SpeedTestState.Failed -> Text(
-                text = stringResource(R.string.speed_test_failed),
+            is ChildHomeViewModel.SpeedTestState.Failed -> Text(
+                // Each failure says which failure it was, because "جرب تاني" told a phone
+                // with no internet and a phone the site refused the same useless thing.
+                text = stringResource(
+                    when (current.failure) {
+                        SpeedTest.Failure.TIMEOUT -> R.string.speed_test_failed_timeout
+                        SpeedTest.Failure.HTTP -> R.string.speed_test_failed_http
+                        SpeedTest.Failure.NETWORK -> R.string.speed_test_failed_network
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -540,8 +725,9 @@ private fun SpeedTestCard(viewModel: ChildHomeViewModel, onWifi: Boolean) {
             ChildHomeViewModel.SpeedTestState.Idle -> Unit
         }
         PrimaryButton(
-            text = stringResource(R.string.speed_test_run),
-            onClick = viewModel::runSpeedTest,
+            // The card already says what the measurement is; the button says what the tap does.
+            text = stringResource(R.string.speed_test_start),
+            onClick = onRun,
             // The one deliberate download in an app that otherwise never touches mobile
             // data must not run on mobile data.
             enabled = state != ChildHomeViewModel.SpeedTestState.Running && onWifi,

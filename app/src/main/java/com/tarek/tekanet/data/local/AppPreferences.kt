@@ -87,6 +87,13 @@ class AppPreferences @Inject constructor(
         val SETTINGS_CACHE = stringPreferencesKey("settings_cache")
         /** Today's per-app limit blocks: a date and a list, its own key. */
         val PER_APP_BLOCKED = stringPreferencesKey("per_app_blocked")
+
+        /**
+         * Child mode on the parent's own phone, for trying the child side without a second
+         * device. Local to this phone: nothing about the family, the account or the role in
+         * Firestore changes, and turning it off puts the phone back exactly as it was.
+         */
+        val PREVIEW_CHILD = booleanPreferencesKey("preview_child_mode")
     }
 
     val session: Flow<LocalSession> = context.dataStore.data.map { it.toSession() }
@@ -391,6 +398,17 @@ class AppPreferences @Inject constructor(
 
     suspend fun setDataNotices(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DATA_NOTICES] = enabled }
+    }
+
+    /** Whether this phone is showing the child side of the app as a preview. */
+    val previewChild: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.PREVIEW_CHILD] ?: false }
+
+    suspend fun previewChildEnabled(): Boolean =
+        context.dataStore.data.first()[Keys.PREVIEW_CHILD] ?: false
+
+    suspend fun setPreviewChild(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PREVIEW_CHILD] = enabled }
     }
 
     /** Wi-Fi seconds recorded for one day, as this phone counted them. */

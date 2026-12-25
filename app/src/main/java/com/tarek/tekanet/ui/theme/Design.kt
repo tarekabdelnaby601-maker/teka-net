@@ -149,54 +149,66 @@ data class Palette(
     val shadow: Color,
 )
 
+/**
+ * One accent, one family of tints.
+ *
+ * The old palette had a bright mint accent, a blue second accent, a separate green for
+ * "fine", and seven tile colours each at its own saturation: it read as several products
+ * stacked in one app. Everything chromatic here is now one hue - a calm teal-green - with
+ * its tints and shades, and the semantic colours (fine, warning, danger) are the only other
+ * hues, held at the same chroma so nothing shouts over anything else.
+ */
 val DarkPalette = Palette(
-    base = Color(0xFF060B0C),
-    raised = Color(0xFF101B1A),
-    raisedHigh = Color(0xFF162422),
-    sunken = Color(0xFF040908),
-    hairline = Color(0x1FA0FFE1),
-    textPrimary = Color(0xFFEAF5F2),
-    textSecondary = Color(0xFF9DBDB6),
-    textTertiary = Color(0xFF6C8B85),
-    accent = Color(0xFF3EE0BE),
+    base = Color(0xFF070D0E),
+    raised = Color(0xFF101A1A),
+    raisedHigh = Color(0xFF162322),
+    sunken = Color(0xFF050A0A),
+    hairline = Color(0x1F8FE3D2),
+    textPrimary = Color(0xFFE9F4F1),
+    textSecondary = Color(0xFF9FB9B3),
+    textTertiary = Color(0xFF6E8A85),
+    accent = Color(0xFF3ACFB0),
     onAccent = Color(0xFF04231D),
-    accentAlt = Color(0xFF2EA8FF),
-    positive = Color(0xFF3DDC84),
-    warning = Color(0xFFE8A33D),
-    danger = Color(0xFFFF6B6B),
-    tileData = Color(0xFF11A07C),
-    tilePackage = Color(0xFF2E7FD4),
-    tileDevices = Color(0xFF0F7C86),
-    tileAlerts = Color(0xFFC98A2E),
-    tileChart = Color(0xFF5B4CD6),
-    tileTools = Color(0xFF243B3A),
-    tileLock = Color(0xFF8E3B52),
+    // The same family, cooler and quieter: a second accent, not a second palette.
+    accentAlt = Color(0xFF2FA9C0),
+    positive = Color(0xFF4FD08A),
+    warning = Color(0xFFE0A44A),
+    danger = Color(0xFFE5645F),
+    // Equal chroma and equal lightness: seven hues that sit beside each other instead of
+    // competing. This is what makes a grid of tiles read as one system.
+    tileData = Color(0xFF12856F),
+    tilePackage = Color(0xFF2A6FA8),
+    tileDevices = Color(0xFF3A6E8F),
+    tileAlerts = Color(0xFFA9761F),
+    tileChart = Color(0xFF5A54A8),
+    tileTools = Color(0xFF2A403E),
+    tileLock = Color(0xFF8E4356),
     onTile = Color(0xFFF4FFFC),
     shadow = Color(0xFF000000),
 )
 
 val LightPalette = Palette(
-    base = Color(0xFFF2FAF8),
+    base = Color(0xFFF4FAF9),
     raised = Color(0xFFFFFFFF),
     raisedHigh = Color(0xFFFFFFFF),
-    sunken = Color(0xFFE7F1EE),
+    sunken = Color(0xFFE8F1EF),
     hairline = Color(0x1A0E5F52),
     textPrimary = Color(0xFF0A1F1B),
     textSecondary = Color(0xFF476660),
     textTertiary = Color(0xFF6E8B85),
     accent = Color(0xFF0E7A63),
     onAccent = Color(0xFFFFFFFF),
-    accentAlt = Color(0xFF1668A8),
-    positive = Color(0xFF1E8E4E),
-    warning = Color(0xFF9A6414),
-    danger = Color(0xFFB3261E),
-    tileData = Color(0xFF0E8F6E),
-    tilePackage = Color(0xFF2E7FD4),
-    tileDevices = Color(0xFF0F7C86),
-    tileAlerts = Color(0xFFC98A2E),
-    tileChart = Color(0xFF5B4CD6),
+    accentAlt = Color(0xFF166A88),
+    positive = Color(0xFF1E9A63),
+    warning = Color(0xFF8A5B12),
+    danger = Color(0xFFB03A34),
+    tileData = Color(0xFF0C6E5B),
+    tilePackage = Color(0xFF205E8E),
+    tileDevices = Color(0xFF2F5E7A),
+    tileAlerts = Color(0xFF8A5F12),
+    tileChart = Color(0xFF4A4490),
     tileTools = Color(0xFF2C4442),
-    tileLock = Color(0xFF8E3B52),
+    tileLock = Color(0xFF7C3A4B),
     onTile = Color(0xFFF4FFFC),
     shadow = Color(0x22000000),
 )

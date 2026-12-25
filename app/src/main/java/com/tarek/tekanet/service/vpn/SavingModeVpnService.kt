@@ -49,6 +49,30 @@ class SavingModeVpnService : VpnService() {
     @Inject
     lateinit var controller: VpnController
 
+    /** Watches Wi-Fi come and go, so the filter does not depend on another service to notice. */
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        // The only network listener used to live in the monitoring service. With it dead,
+        // this tunnel kept cutting blocked apps on mobile data and never rebuilt when Wi-Fi
+        // came back - the phone looked filtered and was filtering the wrong network.
+        runCatching {
+            val manager = getSystemService(android.net.ConnectivityManager::class.java)
+            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    runCatching { controller.rederiveSoon(VpnController.Reason.NETWORK) }
+                }
+
+                override fun onLost(network: android.net.Network) {
+                    runCatching { controller.rederiveSoon(VpnController.Reason.NETWORK) }
+                }
+            }
+            manager?.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        }
+    }
+
     /**
      * One apply at a time, in the order the intents arrived.
      *
@@ -666,6 +690,13 @@ class SavingModeVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        networkCallback?.let { callback ->
+            runCatching {
+                getSystemService(android.net.ConnectivityManager::class.java)
+                    ?.unregisterNetworkCallback(callback)
+            }
+        }
+        networkCallback = null
         // Nothing may establish after this point: an apply in flight would hand a dead
         // service a tunnel and a drain thread that outlive it.
         destroyed = true

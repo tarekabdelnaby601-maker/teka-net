@@ -114,17 +114,37 @@ class FeatureChecks @Inject constructor(
         }
     }
 
-    private suspend fun blocking() = onChild { _, settings ->
+    private suspend fun blocking() = onChild { session, settings ->
         val installed = catalog.installedApps().map { it.packageName }.toSet()
-        val wanted = (settings.enforcedBlocks() + preferences.childBlockedApps())
+        // What the parent's own document says, read live. The cached copy is what the
+        // tunnel enforces, so the two together separate "the parent never set this" from
+        // "the parent set it and this phone has not received it".
+        val live = runCatching {
+            settingsRepository.read(session.familyId.orEmpty(), session.deviceId)
+        }.getOrNull()
+        val fromParent = live?.enforcedBlocks().orEmpty()
+        val arrived = settings.enforcedBlocks()
+        val wanted = (arrived + preferences.childBlockedApps())
             .filter { it in installed }
         val applied = vpnState.applied.value
+        val missing = (fromParent - arrived).filter { it in installed }
         when {
+            // Four states, four sentences, because they send him to four different places:
+            // the parent has to send it, the filter has to be started, the filter has to
+            // catch up, or nothing is wrong.
+            missing.isNotEmpty() ->
+                fail("ولي الأمر حاجب ${missing.size} تطبيق، والحجب لسه موصلش للجهاز. اتأكد إن الجهاز على النت.")
             wanted.isEmpty() -> skip("مفيش تطبيق محجوب")
             !onWifi() -> skip("الجهاز مش على واي فاي")
-            !vpnState.isActive.value -> fail("فيه ${wanted.size} تطبيق محجوب والحجب مش شغال")
-            applied.cutAll || applied.blocked.containsAll(wanted) -> ok("${wanted.size} تطبيق محجوب")
-            else -> fail("فيه تطبيقات محجوبة لسه مش متطبقة")
+            // Three states, three lines, because they send the parent to three different
+            // places: the filter is down (start it), the filter is up and the rules are
+            // still catching up (wait a moment), or the rules are enforced.
+            !vpnState.isActive.value ->
+                fail("الفلتر واقف: ${wanted.size} تطبيق محجوب مش بيتنفذ. شغّل الفلتر.")
+            applied.cutAll || applied.blocked.containsAll(wanted) ->
+                ok("الفلتر شغال و${wanted.size} تطبيق محجوب")
+            else ->
+                fail("الفلتر شغال، بس ${wanted.size} تطبيق محجوب لسه مش متطبق")
         }
     }
 

@@ -24,10 +24,12 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +75,8 @@ import com.tarek.tekanet.ui.theme.TekText
  */
 data class ParentHomeActions(
     val onAddDevice: () -> Unit = {},
+    /** Opens the control-code dialog that flips this phone to the child's side. */
+    val onTogglePreview: () -> Unit = {},
     val onOpenSettings: () -> Unit = {},
     val onLock: () -> Unit = {},
     val onOpenDevice: (String) -> Unit = {},
@@ -143,6 +147,24 @@ fun ParentHomeScreen(
         onPauseOrDispose { }
     }
 
+    // The control code is asked for here, in both directions: going into the child's side
+    // and coming back out of it are both parent actions.
+    var previewDialog by remember { mutableStateOf(false) }
+    if (previewDialog) {
+        PreviewChildDialog(
+            on = !state.previewChild,
+            rejected = state.previewCodeRejected,
+            onDismiss = {
+                previewDialog = false
+                viewModel.clearPreviewCodeError()
+            },
+            onConfirm = { code -> viewModel.setPreviewChild(!state.previewChild, code) },
+        )
+    }
+    androidx.compose.runtime.LaunchedEffect(state.previewChild) {
+        if (previewDialog && !state.previewCodeRejected) previewDialog = false
+    }
+
     ParentHomeContent(
         state = state,
         ownUpdate = ownUpdate,
@@ -170,7 +192,71 @@ fun ParentHomeScreen(
             onUsageAccess = { openUsageAccess(context) },
             onOpenControlCode = onOpenControlCode,
             onOpenUpdate = onOpenUpdate,
+            onTogglePreview = { previewDialog = true },
         ),
+    )
+}
+
+/**
+ * The control code, asked for before this phone changes sides.
+ *
+ * A dialog, not a screen: one question with one answer, and the page behind it stays where
+ * it was. A refused code says so and stays open, so a typo is not read as a refusal.
+ */
+@Composable
+private fun PreviewChildDialog(
+    on: Boolean,
+    rejected: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var code by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(
+                    if (on) R.string.preview_child_title else R.string.preview_child_exit_title,
+                ),
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(
+                        if (on) R.string.preview_child_body else R.string.preview_child_exit_body,
+                    ),
+                )
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it },
+                    singleLine = true,
+                    isError = rejected,
+                    label = { Text(stringResource(R.string.preview_child_code_label)) },
+                )
+                if (rejected) {
+                    Text(
+                        text = stringResource(R.string.preview_child_code_wrong),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = { onConfirm(code) },
+                enabled = code.isNotBlank(),
+            ) {
+                Text(stringResource(R.string.preview_child_confirm))
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.preview_child_cancel))
+            }
+        },
     )
 }
 
@@ -279,6 +365,10 @@ fun ParentHomeContent(
                         },
                         online = card.device.online,
                         accent = palette.accent,
+                        // Three phones in his family are all called 2510ERA8BG. The tail of
+                        // the id is what tells them apart without opening each one.
+                        tag = card.device.deviceId.takeLast(4).uppercase(),
+                        detail = deviceDetail(card.device),
                         onClick = { actions.onOpenDevice(card.device.deviceId) },
                     )
                 }
@@ -297,7 +387,9 @@ fun ParentHomeContent(
                         label = stringResource(R.string.parent_add_device),
                         icon = Icons.Filled.Add,
                         onClick = actions.onAddDevice,
-                        accent = palette.tileDevices,
+                        // The one primary action on this page wears the accent. A tile
+                        // colour here put the loudest blue on the screen around it.
+                        accent = palette.accent,
                     )
                 }
 
@@ -390,7 +482,9 @@ fun ParentHomeContent(
                         onOpenUpdate = actions.onOpenUpdate,
                         onOpenFeatures = actions.onOpenSettings,
                         onOpenSelfTest = actions.onOpenSelfTest,
+                        onTogglePreview = actions.onTogglePreview,
                     ),
+                    previewChild = state.previewChild,
                     updateMeta = ownUpdate.available?.let { build ->
                         stringResource(
                             R.string.update_available,
@@ -403,4 +497,27 @@ fun ParentHomeContent(
 
         Spacer(Modifier.height(Space.x2))
     }
+}
+
+/**
+ * What is wrong with one child phone, in one line.
+ *
+ * "مش بيتصل" alone told the parent nothing he could act on: the phone he was looking at was
+ * offline and missing every grant, and the only next step was to walk someone through it.
+ * This names the grants the phone last reported, and when it was last heard from.
+ */
+@Composable
+private fun deviceDetail(device: com.tarek.tekanet.data.model.DeviceDoc): String? {
+    val missing = buildList {
+        if (!device.usageAccessGranted) add(stringResource(R.string.device_missing_usage))
+        if (!device.vpnConsent) add(stringResource(R.string.device_missing_vpn))
+        if (!device.notificationsGranted) add(stringResource(R.string.device_missing_notifications))
+    }
+    if (missing.isEmpty() && device.online) return null
+    val seen = if (device.lastSeenAt > 0L) {
+        stringResource(R.string.device_last_seen, Formatters.relative(device.lastSeenAt).asString())
+    } else {
+        stringResource(R.string.device_never_seen)
+    }
+    return (missing + seen).joinToString(" · ")
 }

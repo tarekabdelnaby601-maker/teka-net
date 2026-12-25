@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +58,8 @@ data class ChildDetailActions(
     val onOpenStats: () -> Unit = {},
     val onOpenSection: (DeviceSection) -> Unit = {},
     val onOpenApps: () -> Unit = {},
+    /** Removes this phone from the family, for good. */
+    val onRemove: () -> Unit = {},
 )
 
 private const val TAB_OVERVIEW = 0
@@ -71,6 +75,10 @@ fun ChildDetailScreen(
     viewModel: DeviceHubViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val removed = state.removed
+    androidx.compose.runtime.LaunchedEffect(removed) {
+        if (removed) onBack()
+    }
     ChildDetailContent(
         state = state,
         onBack = onBack,
@@ -78,6 +86,7 @@ fun ChildDetailScreen(
             onOpenStats = onOpenStats,
             onOpenSection = onOpenSection,
             onOpenApps = onOpenApps,
+            onRemove = viewModel::removeDevice,
         ),
     )
 }
@@ -304,6 +313,49 @@ fun ChildDetailContent(
                             configured = device?.usageAccessGranted == true,
                             onClick = { actions.onOpenSection(DeviceSection.PERMISSIONS) },
                             palette = palette,
+                        )
+                    }
+                }
+                Panel(palette = palette) {
+                    var confirmRemove by remember { mutableStateOf(false) }
+                    ListRow(
+                        icon = Icons.Filled.DeleteForever,
+                        title = stringResource(R.string.hub_remove_action),
+                        meta = stringResource(R.string.child_remove_meta),
+                        iconTint = palette.danger,
+                        onClick = { confirmRemove = true },
+                        palette = palette,
+                    )
+                    if (confirmRemove) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { confirmRemove = false },
+                            title = { Text(stringResource(R.string.child_remove_title)) },
+                            text = {
+                                Text(
+                                    stringResource(
+                                        R.string.child_remove_confirm,
+                                        device?.displayName.orEmpty(),
+                                    ),
+                                )
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        confirmRemove = false
+                                        actions.onRemove()
+                                    },
+                                ) {
+                                    Text(
+                                        stringResource(R.string.hub_remove_action),
+                                        color = palette.danger,
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { confirmRemove = false }) {
+                                    Text(stringResource(R.string.hub_remove_cancel))
+                                }
+                            },
                         )
                     }
                 }

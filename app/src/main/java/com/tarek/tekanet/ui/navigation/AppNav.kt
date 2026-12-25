@@ -5,12 +5,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tarek.tekanet.ui.child.ChildGateViewModel
+import com.tarek.tekanet.ui.theme.LocalPalette
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tarek.tekanet.ui.child.ChildAppDetailScreen
@@ -152,6 +163,10 @@ fun AppNavHost(
         }
     }
 
+    // The child's grants are asked for by the child home itself, not by an overlay here.
+    // The overlay locked a phone that had been removed from its family out of the one card
+    // that says so: an orphaned phone still has a session, so it still counted as a child
+    // with missing grants, and the re-pair screen behind the overlay was unreachable.
     NavHost(
         navController = navController,
         startDestination = Routes.GATE,

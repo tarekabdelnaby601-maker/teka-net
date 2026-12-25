@@ -241,6 +241,10 @@ fun ChildCard(
     online: Boolean,
     accent: Color,
     onClick: () -> Unit,
+    /** What tells two phones with the same name apart: the tail of the device id. */
+    tag: String? = null,
+    /** What is wrong with this phone, in the parent's words, or null when nothing is. */
+    detail: String? = null,
     palette: Palette = LocalPalette.current,
 ) {
     Panel(palette = palette, onClick = onClick) {
@@ -267,7 +271,18 @@ fun ChildCard(
                             .background(if (online) palette.positive else palette.textTertiary),
                     )
                 }
-                Text(today, style = TekText.micro, color = palette.textSecondary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(today, style = TekText.micro, color = palette.textSecondary)
+                    if (tag != null) {
+                        Spacer(Modifier.width(Space.x2))
+                        Text(tag, style = TekText.micro, color = palette.textTertiary)
+                    }
+                }
+                // The pill says something is wrong; this says what. Three phones called
+                // 2510ERA8BG with "مش بيتصل" on each left the parent nothing to act on.
+                if (detail != null) {
+                    Text(detail, style = TekText.micro, color = palette.warning)
+                }
             }
             StatePill(text = state, tone = stateTone, palette = palette)
         }

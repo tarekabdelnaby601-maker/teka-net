@@ -58,15 +58,36 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 969
-        versionName = "0.9.69"
+        versionCode = 975
+        versionName = "0.9.75"
 
         // The email-link mails come back into the app on the project's own hosting domain,
         // which is only known once the Firebase config exists. Read from
         // google-services.json when it is there, so nothing has to be typed twice, and a
         // harmless placeholder keeps the manifest valid in a build without it.
         manifestPlaceholders["emailLinkHost"] = firebaseProjectId().ifBlank { "email-link.invalid" }
+        manifestPlaceholders["appLabel"] = "تكا نت"
 
+    }
+
+    // Two installable apps, one project.
+    //
+    // The parent's phone and the child's phone are the same code, but a family that wants to
+    // try both sides on one handset needs two packages, because Android keys an install by
+    // package name. The child package has its own Firebase client id in the same project, so
+    // the two never share a token or a device document.
+    flavorDimensions += "app"
+    productFlavors {
+        create("parent") {
+            dimension = "app"
+            applicationId = "com.tarek.tekanet"
+            manifestPlaceholders["appLabel"] = "تكا نت"
+        }
+        create("child") {
+            dimension = "app"
+            applicationId = "com.tarek.tekanet.child"
+            manifestPlaceholders["appLabel"] = "تكا نت - الطفل"
+        }
     }
 
     buildTypes {

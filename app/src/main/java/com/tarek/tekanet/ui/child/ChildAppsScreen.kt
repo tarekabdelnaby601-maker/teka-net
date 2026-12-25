@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,8 @@ import com.tarek.tekanet.domain.Size
 import com.tarek.tekanet.ui.components.AppAvatar
 import com.tarek.tekanet.ui.components.ScreenScaffold
 import com.tarek.tekanet.ui.components.SectionCard
+import com.tarek.tekanet.ui.components.NoticeCard
+import com.tarek.tekanet.ui.components.NoticeTone
 import com.tarek.tekanet.ui.components.SecondaryButton
 import com.tarek.tekanet.ui.theme.Azure
 
@@ -53,7 +56,33 @@ fun ChildAppsScreen(
     viewModel: ChildAppsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    ChildAppsContent(
+        state = state,
+        onBack = onBack,
+        onOpenApp = onOpenApp,
+        onQuery = viewModel::setQuery,
+        onStartTunnel = viewModel::startTunnel,
+        onRetry = viewModel::retryApps,
+        onToggleBlock = { packageName, blocked -> viewModel.setBlocked(packageName, blocked) },
+    )
+}
 
+/**
+ * The list itself, without a view model.
+ *
+ * Split out so it can be drawn off-device with a state that has apps in it: the screen was
+ * only ever reachable on a phone with apps installed, so its layout was never looked at.
+ */
+@Composable
+fun ChildAppsContent(
+    state: ChildAppsViewModel.UiState,
+    onBack: () -> Unit,
+    onOpenApp: (String) -> Unit,
+    onQuery: (String) -> Unit,
+    onStartTunnel: () -> Unit,
+    onRetry: () -> Unit,
+    onToggleBlock: (String, Boolean) -> Unit,
+) {
     ScreenScaffold(
         title = stringResource(R.string.child_apps_panel_title),
         subtitle = if (state.blockedCount > 0) {
@@ -70,11 +99,29 @@ fun ChildAppsScreen(
     ) {
         OutlinedTextField(
             value = state.query,
-            onValueChange = viewModel::setQuery,
+            onValueChange = onQuery,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(stringResource(R.string.child_apps_search)) },
         )
+
+        if (!state.tunnelUp) {
+            // Said before the list, not after a tap: a block cannot hold while the filter
+            // is not running, and the person needs to know that before he sets one.
+            NoticeCard(
+                text = stringResource(R.string.child_apps_tunnel_down),
+                tone = NoticeTone.Warning,
+            )
+            SecondaryButton(
+                text = stringResource(R.string.child_apps_tunnel_start),
+                onClick = onStartTunnel,
+            )
+        } else if (state.blockNotApplied) {
+            NoticeCard(
+                text = stringResource(R.string.child_apps_block_not_applied),
+                tone = NoticeTone.Warning,
+            )
+        }
 
         if (state.loading) {
             // The list is a PackageManager read over every installed app: while it runs,
@@ -98,11 +145,18 @@ fun ChildAppsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (state.appsRetryFailed) {
+                Text(
+                    text = stringResource(R.string.child_apps_retry_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (state.appsReadFailed) {
                 // A failed read left the screen with a sentence and nothing to do about it.
                 SecondaryButton(
                     text = stringResource(R.string.gate_stuck_retry),
-                    onClick = viewModel::retryApps,
+                    onClick = onRetry,
                 )
             }
         } else {
@@ -119,7 +173,7 @@ fun ChildAppsScreen(
                         tile = tile,
                         measuredToday = state.todayMeasured,
                         onOpen = { onOpenApp(tile.packageName) },
-                        onToggleBlock = { viewModel.setBlocked(tile.packageName, !tile.blocked) },
+                        onToggleBlock = { onToggleBlock(tile.packageName, !tile.blocked) },
                     )
                 }
             }
@@ -213,31 +267,42 @@ private fun AppRow(
 @Composable
 private fun BlockButton(blocked: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
+    // One width for both verbs: the action column stays put down the list, so a row is
+    // read once instead of hunted for.
+    val width = Modifier.widthIn(min = 84.dp)
     // What the tap does, not what the app's state is: an unblock action labelled حجب
     // reads as a button that blocks.
     val label = stringResource(
         if (blocked) R.string.apps_unblock_button else R.string.apps_block_button,
     )
     if (blocked) {
+        // Lifting a block is not a primary action: it wears the quiet surface, not a hue.
+        // The blue here was the loudest colour on the child's list and meant nothing.
         // A block this screen cannot lift is drawn muted, not solid: it used to look exactly
         // like a live button, so the tap that was refused read as a button that does not
         // work - on the one screen where the app was also still blocked.
         Box(
-            modifier = Modifier
+            modifier = width
                 .then(
                     if (enabled) {
                         Modifier.shadow(
                             elevation = 10.dp,
                             shape = shape,
-                            ambientColor = Azure,
-                            spotColor = Azure,
+                            ambientColor = MaterialTheme.colorScheme.surfaceVariant,
+                            spotColor = MaterialTheme.colorScheme.surfaceVariant,
                         )
                     } else {
                         Modifier
                     },
                 )
                 .clip(shape)
-                .background(if (enabled) Azure else Azure.copy(alpha = 0.35f))
+                .background(
+                    if (enabled) {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    },
+                )
                 .clickable(enabled = enabled, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,
@@ -245,12 +310,13 @@ private fun BlockButton(blocked: Boolean, enabled: Boolean, onClick: () -> Unit)
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = if (enabled) 1f else 0.65f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    .copy(alpha = if (enabled) 1f else 0.65f),
             )
         }
     } else {
         Box(
-            modifier = Modifier
+            modifier = width
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                 .clickable(enabled = enabled, onClick = onClick)

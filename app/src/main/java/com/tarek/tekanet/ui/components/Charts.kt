@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tarek.tekanet.R
 import com.tarek.tekanet.ui.theme.Azure
+import com.tarek.tekanet.ui.theme.LocalPalette
 import com.tarek.tekanet.ui.theme.Mint
 import com.tarek.tekanet.ui.theme.MintBright
 import com.tarek.tekanet.ui.theme.MintDeep
@@ -239,6 +240,7 @@ fun RingGauge(
     strokeWidth: Dp = 14.dp,
 ) {
     val reduce = LocalReduceMotion.current
+    val palette = LocalPalette.current
     val safe = progress.coerceIn(0f, 1f)
     val sweep = remember { Animatable(if (reduce) safe else 0f) }
     LaunchedEffect(safe, reduce) {
@@ -265,8 +267,12 @@ fun RingGauge(
             )
             if (sweep.value > 0f) {
                 val angle = 360f * sweep.value
+                // One hue, not a mint-to-blue sweep: the ring was the last place the old
+                // second accent survived, and it read as a different product's chart.
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(Mint, Azure, Mint)),
+                    brush = Brush.sweepGradient(
+                        listOf(palette.accent, palette.accentAlt, palette.accent),
+                    ),
                     startAngle = 90f,
                     sweepAngle = angle,
                     useCenter = false,
@@ -275,7 +281,7 @@ fun RingGauge(
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
                 drawArc(
-                    color = Mint.copy(alpha = 0.25f),
+                    color = palette.accent.copy(alpha = 0.25f),
                     startAngle = 90f,
                     sweepAngle = angle,
                     useCenter = false,

@@ -128,6 +128,34 @@ fun SettingsScreen(
             }
         }
 
+        // ---- this phone's own name
+        SectionCard(title = stringResource(R.string.device_rename_title)) {
+            Text(
+                text = stringResource(R.string.device_rename_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = state.deviceDraft,
+                onValueChange = viewModel::setDeviceDraft,
+                singleLine = true,
+                label = { Text(stringResource(R.string.device_rename_label)) },
+            )
+            PrimaryButton(
+                text = stringResource(R.string.device_rename_save),
+                onClick = viewModel::renameDevice,
+                enabled = state.deviceDraft.isNotBlank() && state.deviceDraft != state.deviceName,
+                loading = state.busy,
+            )
+            state.deviceNotice?.let { notice ->
+                Text(
+                    text = notice.asString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         // ---- the app's own lock
         SectionCard(title = stringResource(R.string.settings_lock_title)) {
             Text(

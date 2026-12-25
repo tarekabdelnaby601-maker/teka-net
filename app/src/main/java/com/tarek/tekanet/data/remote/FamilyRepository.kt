@@ -655,15 +655,26 @@ class FamilyRepository @Inject constructor(
         return if (model.startsWith(manufacturer, ignoreCase = true)) model else "$manufacturer $model".trim()
     }
 
-    /** Parent only: rename a device. The name is what every screen shows for it. */
-    suspend fun renameDevice(familyId: String, deviceId: String, name: String) {
-        if (!firebase.isConfigured || familyId.isBlank() || deviceId.isBlank()) return
-        auth.ensureSignedIn()
-        firebase.firestore()
-            .collection(FirestorePaths.FAMILIES).document(familyId)
-            .collection(FirestorePaths.DEVICES).document(deviceId)
-            .update("displayName", name.trim().take(MAX_DEVICE_NAME))
-            .await()
+    /**
+     * Rename a device. The name is what every screen shows for it.
+     *
+     * A device may rename itself as well as the parent renaming it: the caller decides which
+     * document it means. Returns false when the write did not reach the family, so a phone
+     * that renamed itself offline can say so instead of showing a name nobody else has.
+     */
+    suspend fun renameDevice(familyId: String, deviceId: String, name: String): Boolean {
+        if (!firebase.isConfigured || familyId.isBlank() || deviceId.isBlank()) return false
+        val clean = name.trim().take(MAX_DEVICE_NAME)
+        if (clean.isBlank()) return false
+        return runCatching {
+            auth.ensureSignedIn()
+            firebase.firestore()
+                .collection(FirestorePaths.FAMILIES).document(familyId)
+                .collection(FirestorePaths.DEVICES).document(deviceId)
+                .update("displayName", clean)
+                .await()
+            true
+        }.getOrDefault(false)
     }
 
     /**

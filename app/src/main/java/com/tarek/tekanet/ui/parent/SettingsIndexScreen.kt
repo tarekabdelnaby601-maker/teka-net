@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
@@ -44,6 +45,8 @@ data class SettingsIndexActions(
     val onOpenUpdate: () -> Unit = {},
     val onOpenFeatures: () -> Unit = {},
     val onOpenSelfTest: () -> Unit = {},
+    /** Asks for the control code, then flips this phone to the child's side. */
+    val onTogglePreview: () -> Unit = {},
 )
 
 @Composable
@@ -51,6 +54,8 @@ fun SettingsIndexContent(
     actions: SettingsIndexActions,
     /** What the update row says under its title, when there is a build waiting. */
     updateMeta: String? = null,
+    /** Whether this phone is already showing the child side as a preview. */
+    previewChild: Boolean = false,
 ) {
     val palette = LocalPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(Space.x4)) {
@@ -106,6 +111,22 @@ fun SettingsIndexContent(
                     title = stringResource(R.string.pin_card_title),
                     meta = stringResource(R.string.index_code_meta),
                     onClick = actions.onOpenControlCode,
+                    palette = palette,
+                )
+                // Trying the child side on this phone, without a second device and without
+                // a second account. Behind the control code, and it changes nothing outside
+                // this phone: the family, the stored role and the account stay put.
+                ListRow(
+                    icon = Icons.Filled.SwitchAccount,
+                    title = stringResource(R.string.preview_child_title),
+                    meta = stringResource(
+                        if (previewChild) {
+                            R.string.preview_child_meta_on
+                        } else {
+                            R.string.preview_child_meta_off
+                        },
+                    ),
+                    onClick = actions.onTogglePreview,
                     palette = palette,
                 )
                 ListRow(
