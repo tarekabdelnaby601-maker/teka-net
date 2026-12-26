@@ -94,6 +94,9 @@ class ParentAlertNotifier @Inject constructor(
                 title = alert.deviceName.ifBlank { context.getString(R.string.device_unnamed) },
                 // The title above is the device name: the body must not start with it.
                 text = AlertText.describe(context, alert, nameInTitle = true),
+                addQuotaTo = alert.deviceId.takeIf {
+                    alert.kind == com.tarek.tekanet.data.model.AlertKind.QUOTA_EXHAUSTED
+                },
             )
             // Only past an alert that was really posted. With notifications off the post
             // was skipped and the marker still moved, so those alerts were never announced

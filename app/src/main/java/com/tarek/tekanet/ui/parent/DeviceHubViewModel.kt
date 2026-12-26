@@ -43,6 +43,16 @@ class DeviceHubViewModel @Inject constructor(
     private val inventoryRepository: com.tarek.tekanet.data.repository.AppInventoryRepository,
 ) : ViewModel() {
 
+    /** The parent's own block, which holds whatever the child does with his. */
+    fun setParentBlock(packageName: String, on: Boolean) {
+        viewModelScope.launch {
+            updateSettings {
+                val next = if (on) (it.blockedApps + packageName).distinct() else it.blockedApps - packageName
+                it.copy(blockedApps = next)
+            }
+        }
+    }
+
     /** Stops the store and cloud backup apps, only those this phone actually has. */
     fun setBlockUpdates(on: Boolean) {
         viewModelScope.launch {
@@ -87,6 +97,7 @@ class DeviceHubViewModel @Inject constructor(
         val childOwnBlocks: List<String> = emptyList(),
         /** False when that copy could not be read: not the same as an empty list. */
         val childOwnBlocksRead: Boolean = true,
+        val childOwnNames: Map<String, String> = emptyMap(),
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -109,6 +120,11 @@ class DeviceHubViewModel @Inject constructor(
                 _state.update {
                     it.copy(childOwnBlocks = own.orEmpty(), childOwnBlocksRead = own != null)
                 }
+                val names = runCatching {
+                    inventoryRepository.inventoryOnce(familyId, deviceId)?.apps.orEmpty()
+                        .associate { it.packageName to it.label }
+                }.getOrDefault(emptyMap())
+                _state.update { it.copy(childOwnNames = names) }
             }
             viewModelScope.launch {
                 familyRepository.observeDevices(familyId)

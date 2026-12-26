@@ -99,7 +99,7 @@ class Notifications @Inject constructor(
     }
 
     /** Parent phone: an alert from a child device, one tap through to the app. */
-    fun showParentAlert(alertId: String, title: String, text: String): Boolean {
+    fun showParentAlert(alertId: String, title: String, text: String, addQuotaTo: String? = null): Boolean {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -109,6 +109,25 @@ class Notifications @Inject constructor(
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openAppIntent())
+            .apply {
+                if (addQuotaTo != null) {
+                    val intent = android.content.Intent(context, AddQuotaReceiver::class.java)
+                        .putExtra(AddQuotaReceiver.DEVICE, addQuotaTo)
+                        .putExtra(AddQuotaReceiver.NOTIFICATION, alertId.hashCode())
+                    val pending = android.app.PendingIntent.getBroadcast(
+                        context,
+                        alertId.hashCode(),
+                        intent,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                            android.app.PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    addAction(
+                        NotificationCompat.Action.Builder(0, context.getString(R.string.notif_add_quota), pending)
+                            .setAuthenticationRequired(true)
+                            .build(),
+                    )
+                }
+            }
             .build()
         return runCatching {
             NotificationManagerCompat.from(context).notify(alertId.hashCode(), notification)

@@ -279,6 +279,17 @@ class ParentHomeViewModel @Inject constructor(
             val today = com.tarek.tekanet.core.TrustedClock.dayKey()
             val from = Dates.daysAgoKey(HISTORY_DAYS - 1)
             val collected = mutableMapOf<String, List<UsageDay>>()
+            if (usageByDevice.isEmpty()) {
+                usageByDevice = devices.associate { device ->
+                    device.deviceId to runCatching {
+                        usageRepository.fetchRecent(
+                            familyId, device.deviceId, HISTORY_DAYS, from,
+                            source = com.google.firebase.firestore.Source.CACHE,
+                        )
+                    }.getOrDefault(emptyList())
+                }.filterValues { it.isNotEmpty() }
+                if (usageByDevice.isNotEmpty()) recompute()
+            }
             var failed = false
             devices.forEach { device ->
                 // A failed read keeps what was already on screen. Replacing it with an

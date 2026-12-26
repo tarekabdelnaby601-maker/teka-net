@@ -209,6 +209,10 @@
     <string name="report_title">التقرير الأسبوعي</string>
     <string name="report_subtitle">الأسبوع ده مقابل اللي فات، وأكثر 5 تطبيقات استخدامًا.</string>
     <string name="child_apps_switch_hint">المفتاح شغال = التطبيق معاه نت</string>
+    <string name="parent_unblock">فك حجبي</string>
+    <string name="notif_add_quota">زود 500 ميجا</string>
+    <string name="quota_added">اتزودت 500 ميجا</string>
+    <string name="quota_add_failed">معرفتش أزود، افتح التطبيق وزود من صفحة الجهاز.</string>
     <string name="menu_rename">صفحة الجهاز وتغيير الاسم</string>
     <string name="tab_home">الرئيسية</string>
     <string name="home_used">المستهلك الشهر ده</string>

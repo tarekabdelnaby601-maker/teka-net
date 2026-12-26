@@ -367,8 +367,19 @@ class SyncManager @Inject constructor(
                     preferences.setMarker("monthKey", monthKey)
                 }
             }
-            pushed = runCatching {
+            val now = com.tarek.tekanet.core.TrustedClock.now()
+            val last = runCatching { preferences.marker("lastPush") }.getOrNull()?.split(',').orEmpty()
+            val unchanged = !force && last.size == 5 && last[0] == day.date &&
+                day.wifiBytes - (last[1].toLongOrNull() ?: 0L) in 0L until 1_000_000L &&
+                connected - (last[2].toLongOrNull() ?: 0L) < 900L &&
+                day.apps.size == last[3].toIntOrNull() &&
+                now - (last[4].toLongOrNull() ?: 0L) < 45L * 60L * 1000L
+            pushed = unchanged || runCatching {
                 usageRepository.push(familyId, day.copy(connectedSeconds = connected))
+                preferences.setMarker(
+                    "lastPush",
+                    "${day.date},${day.wifiBytes},$connected,${day.apps.size},$now",
+                )
             }.isSuccess
         }
         // The parent's app list and app icons come from here: the phone that owns the

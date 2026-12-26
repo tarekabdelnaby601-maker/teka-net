@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.components
 
+import androidx.compose.runtime.getValue
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
@@ -43,7 +44,13 @@ fun AppAvatar(
 ) {
     val shape = RoundedCornerShape(size / 4)
     val context = androidx.compose.ui.platform.LocalContext.current
-    val bitmap = remember(png, packageName) { decode(png) ?: installedIcon(context, packageName) }
+    val bitmap by androidx.compose.runtime.produceState(iconCache.get(packageName), png, packageName) {
+        if (value == null || png != null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                decode(png) ?: installedIcon(context, packageName)
+            }?.also { iconCache.put(packageName, it) }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -51,9 +58,10 @@ fun AppAvatar(
             .clip(shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (bitmap != null) {
+        val icon = bitmap
+        if (icon != null) {
             Image(
-                bitmap = bitmap,
+                bitmap = icon,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -73,6 +81,8 @@ fun AppAvatar(
         }
     }
 }
+
+private val iconCache = android.util.LruCache<String, ImageBitmap>(200)
 
 private fun installedIcon(context: android.content.Context, packageName: String): ImageBitmap? =
     runCatching {

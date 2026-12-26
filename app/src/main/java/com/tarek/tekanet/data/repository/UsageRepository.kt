@@ -174,6 +174,7 @@ class UsageRepository @Inject constructor(
         days: Int,
         fromDate: String,
         untilDate: String = com.tarek.tekanet.core.TrustedClock.dayKey(),
+        source: com.google.firebase.firestore.Source = com.google.firebase.firestore.Source.DEFAULT,
     ): List<UsageDay> {
         if (!firebase.isConfigured) return emptyList()
         val snapshot = firebase.firestore()
@@ -186,13 +187,14 @@ class UsageRepository @Inject constructor(
             // documents it pushed real days out of the answer.
             .whereLessThanOrEqualTo("date", untilDate)
             .limit(days.toLong())
-            .get()
+            .get(source)
             .await()
         // Sorted here rather than with orderBy: a range filter plus an order on the same
         // field is fine on the server, but sorting in memory removes every doubt about
         // index requirements, and 30 documents is nothing.
         val result = snapshot.documents.mapNotNull { it.toUsageDay(deviceId) }.sortedBy { it.date }
-        result.forEach { cache(it) }
+        // A cache read must not write older rows back over the local ones.
+        if (source != com.google.firebase.firestore.Source.CACHE) result.forEach { cache(it) }
         return result
     }
 

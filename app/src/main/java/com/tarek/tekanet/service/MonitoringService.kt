@@ -703,7 +703,8 @@ class MonitoringService : Service() {
                     }
                 }
                 wasScreenOn = screenOn
-                val sample = if (screenOn) {
+                val following = screenOn && onWifi()
+                val sample = if (following) {
                     runCatching { usageCollector.foregroundPackageRecent() }.getOrNull()
                 } else {
                     null
@@ -715,7 +716,13 @@ class MonitoringService : Service() {
                 }
                 // With the screen off there is no app switching to notice, and this loop
                 // was waking the process twelve times a minute all night.
-                delay(if (screenOn) FOREGROUND_TICK_MILLIS else SCREEN_OFF_TICK_MILLIS)
+                delay(
+                    when {
+                        !screenOn -> SCREEN_OFF_TICK_MILLIS
+                        following -> FOREGROUND_TICK_MILLIS
+                        else -> OFF_WIFI_TICK_MILLIS
+                    },
+                )
             }
             }
         }
@@ -1212,6 +1219,7 @@ class MonitoringService : Service() {
     companion object {
         /** Screen off: no app can come to the front, so the loop sleeps. */
         const val SCREEN_OFF_TICK_MILLIS = 60_000L
+        const val OFF_WIFI_TICK_MILLIS = 15_000L
 
         /** One network step of a check may not hold the check slot for ever. */
         const val CHECK_STEP_MILLIS = 15_000L

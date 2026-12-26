@@ -74,6 +74,7 @@ data class ChildDetailActions(
     /** Removes this phone from the family, for good. */
     val onRemove: () -> Unit = {},
     val onBlockUpdates: (Boolean) -> Unit = {},
+    val onParentBlock: (String, Boolean) -> Unit = { _, _ -> },
     val onRename: (String) -> Unit = {},
 )
 
@@ -105,6 +106,7 @@ fun ChildDetailScreen(
             onSetCutInternet = viewModel::setCutInternet,
             onRemove = viewModel::removeDevice,
             onBlockUpdates = viewModel::setBlockUpdates,
+            onParentBlock = viewModel::setParentBlock,
             onRename = {
                 viewModel.setRenameDraft(it)
                 viewModel.rename()
@@ -259,15 +261,33 @@ fun ChildDetailContent(
                     } else {
                         Panel(palette = palette) {
                             blocks.forEach { pkg ->
-                                ListRow(
-                                    icon = Icons.Filled.Block,
-                                    title = pkg,
-                                    meta = stringResource(R.string.timeline_blocked_meta),
-                                    pill = stringResource(R.string.child_state_cut) to PillTone.Blocked,
-                                    iconTint = palette.danger,
-                                    onClick = actions.onOpenApps,
-                                    palette = palette,
-                                )
+                                val label = state.childOwnNames[pkg] ?: pkg
+                                val mine = pkg in settings.blockedApps
+                                Row(
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Space.x3),
+                                ) {
+                                    com.tarek.tekanet.ui.components.AppAvatar(
+                                        packageName = pkg, label = label, png = null, size = 36.dp,
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(label, style = com.tarek.tekanet.ui.theme.TekText.body)
+                                        Text(
+                                            stringResource(R.string.timeline_blocked_meta),
+                                            style = com.tarek.tekanet.ui.theme.TekText.micro,
+                                        )
+                                    }
+                                    androidx.compose.material3.FilledTonalButton(
+                                        enabled = state.settingsLoaded,
+                                        onClick = { actions.onParentBlock(pkg, !mine) },
+                                    ) {
+                                        Text(
+                                            stringResource(
+                                                if (mine) R.string.parent_unblock else R.string.apps_block_button,
+                                            ),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
