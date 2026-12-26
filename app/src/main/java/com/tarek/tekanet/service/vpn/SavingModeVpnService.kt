@@ -54,6 +54,7 @@ class SavingModeVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         // The only network listener used to live in the monitoring service. With it dead,
         // this tunnel kept cutting blocked apps on mobile data and never rebuilt when Wi-Fi
         // came back - the phone looked filtered and was filtering the wrong network.
@@ -710,6 +711,7 @@ class SavingModeVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         networkCallback?.let { callback ->
             runCatching {
                 getSystemService(android.net.ConnectivityManager::class.java)
@@ -727,6 +729,22 @@ class SavingModeVpnService : VpnService() {
     }
 
     companion object {
+        @Volatile
+        private var instance: SavingModeVpnService? = null
+
+        /**
+         * Android keeps an established VpnService bound, so stopService alone never closes
+         * the tunnel. It is closed here, on the apply thread, after any rebuild already queued.
+         */
+        fun stopRunning() {
+            val service = instance ?: return
+            val startId = service.lastStartId
+            service.scope.launch {
+                service.closeTunnel()
+                if (startId != 0) service.stopSelfResult(startId) else service.stopSelf()
+            }
+        }
+
         const val ACTION_START = "com.tarek.tekanet.vpn.START"
         const val EXTRA_EXCLUDED = "excluded"
         const val EXTRA_BLOCKED = "blocked"

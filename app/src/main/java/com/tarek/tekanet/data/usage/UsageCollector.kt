@@ -114,7 +114,14 @@ class UsageCollector @Inject constructor(
         val from = startOfToday(now)
         val offset = deviceOffsetMillis()
 
-        val byUid = bytesByUid(stats, from - offset, now - offset) ?: return@withContext null
+        // The open bucket ends after "now": judged against the next midnight, not "now",
+        // or up to two hours of today's traffic is missing from the quota and the caps.
+        val nextMidnight = Calendar.getInstance().apply {
+            timeInMillis = from
+            add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        val byUid = bytesByUid(stats, from - offset, now - offset, nextMidnight - offset)
+            ?: return@withContext null
         // The total comes from the same bucketed query the app rows come from. It used to
         // be querySummary, which on most builds answers one aggregate stamped with the
         // requested start and end: the head-bucket rule then never fired for the total while
@@ -411,18 +418,23 @@ class UsageCollector @Inject constructor(
                 null
             } else {
                 val uid = context.packageManager.getApplicationInfo(packageName, 0).uid
-                bytesByUid(stats, fromMillis, toMillis)?.get(uid)
+                bytesByUid(stats, fromMillis, toMillis, toMillis + 86_400_000L)?.get(uid)
             }
         } catch (error: Throwable) {
             null
         }
     }
 
-    private fun bytesByUid(stats: NetworkStatsManager, from: Long, to: Long): Map<Int, Long>? =
+    private fun bytesByUid(
+        stats: NetworkStatsManager,
+        from: Long,
+        to: Long,
+        windowEnd: Long,
+    ): Map<Int, Long>? =
         insideWindow(
             query = { stats.queryDetails(ConnectivityManager.TYPE_WIFI, null, from, to) },
             from = from,
-            to = to,
+            to = windowEnd,
         )?.groupBy { it.uid }
             ?.mapValues { (_, buckets) -> buckets.sumOf { it.bytes } }
 

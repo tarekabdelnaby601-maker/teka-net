@@ -306,7 +306,8 @@ class MonitoringService : Service() {
                         // A denial is not a blip: the rules stopped answering for this
                         // device, which means the family removed it. Retrying every minute
                         // for ever kept a stale rule set in force on a phone nobody owns.
-                        if (isRemoval(cause)) {
+                        // Retried a few times first: one refusal must not drop protection.
+                        if (isRemoval(cause) && attempt >= DENIALS_BEFORE_REMOVAL) {
                             onFamilyLost()
                             false
                         } else {
@@ -323,7 +324,7 @@ class MonitoringService : Service() {
                     // A denial is removal, not a blip: retrying it for ever kept a removed
                     // phone listening. The settings listener already reads it that way.
                     .retryWhen { cause, attempt ->
-                        if (isRemoval(cause)) {
+                        if (isRemoval(cause) && attempt >= DENIALS_BEFORE_REMOVAL) {
                             false
                         } else {
                             delay(backoffMillis(attempt))
@@ -1194,6 +1195,7 @@ class MonitoringService : Service() {
 
         /** Short enough to settle an average, long enough not to thrash the tunnel. */
         private const val FOREGROUND_TICK_MILLIS = 5_000L
+        private const val DENIALS_BEFORE_REMOVAL = 3L
         /** How recent a collection has to be for the cap check to reuse it instead of measuring. */
         private const val COLLECT_REUSE_MILLIS = 60_000L
         // The tunnel reports active only after a forced package scan and establish(), so

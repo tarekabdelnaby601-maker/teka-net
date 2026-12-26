@@ -234,6 +234,7 @@ class VpnController @Inject constructor(
         // stopService, not startService: this runs from onDestroy, where a start is a
         // background service start that throws, and the throw left the tunnel alive with
         // nobody left to change it.
+        SavingModeVpnService.stopRunning()
         runCatching { context.stopService(Intent(context, SavingModeVpnService::class.java)) }
     }
 
@@ -481,6 +482,7 @@ class VpnController @Inject constructor(
         // stopService, not a stop intent: an intent is a background service start, which
         // throws when it comes from a worker or from onDestroy, and the tunnel then stayed
         // up with the app believing it was down.
+        SavingModeVpnService.stopRunning()
         runCatching { context.stopService(Intent(context, SavingModeVpnService::class.java)) }
     }
 
