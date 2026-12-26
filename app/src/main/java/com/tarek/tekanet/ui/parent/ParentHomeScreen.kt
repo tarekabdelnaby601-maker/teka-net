@@ -1,5 +1,7 @@
 package com.tarek.tekanet.ui.parent
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -379,11 +381,17 @@ fun ParentHomeContent(
                         body = stringResource(R.string.parent_empty_body),
                     )
                 } else if (state.devices.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.parent_devices_title),
-                        style = TekText.label,
-                        color = palette.textSecondary,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.parent_devices_title),
+                            modifier = Modifier.weight(1f),
+                            style = TekText.label,
+                            color = palette.textSecondary,
+                        )
+                        androidx.compose.material3.TextButton(onClick = actions.onAddDevice) {
+                            Text(stringResource(R.string.parent_add_device))
+                        }
+                    }
                     val accents = listOf(palette.accent, palette.accentAlt, palette.tileData, palette.tileDevices)
                     state.devices.forEachIndexed { index, card ->
                         val today = if (card.todayMeasured) {
@@ -435,14 +443,14 @@ fun ParentHomeContent(
                                     },
                                 )
                             }
-                            SecondaryButton(
-                                text = stringResource(if (card.cut) R.string.ds_restore else R.string.ds_cut),
+                            androidx.compose.material3.FilledTonalButton(
+                                modifier = Modifier.align(Alignment.End),
                                 onClick = {
                                     CutLog.add(context, card.device.displayName, !card.cut)
                                     logged++
                                     actions.onCutOne(card.device.deviceId, !card.cut)
                                 },
-                            )
+                            ) { Text(stringResource(if (card.cut) R.string.ds_restore else R.string.ds_cut)) }
                         }
                     }
                 }
@@ -458,21 +466,24 @@ fun ParentHomeContent(
                         )
                     }
                 }
-                RouterCard(packageMb = state.packageMb, measuredBytes = state.measuredBytes)
                 if (state.devices.isNotEmpty()) {
                     var confirmCut by remember { mutableStateOf(false) }
-                    PrimaryButton(
-                        text = stringResource(R.string.all_cut),
-                        onClick = { confirmCut = true },
-                    )
-                    SecondaryButton(
-                        text = stringResource(R.string.all_restore),
-                        onClick = {
-                            CutLog.add(context, everyone, false)
-                            logged++
-                            actions.onCutAll(false)
-                        },
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.x2)) {
+                        PrimaryButton(
+                            text = stringResource(R.string.all_cut),
+                            onClick = { confirmCut = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                        SecondaryButton(
+                            text = stringResource(R.string.all_restore),
+                            onClick = {
+                                CutLog.add(context, everyone, false)
+                                logged++
+                                actions.onCutAll(false)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     state.allCutResult?.let { (done, total) ->
                         NoticeCard(
                             stringResource(R.string.all_cut_result, done, total),
@@ -509,11 +520,13 @@ fun ParentHomeContent(
                     }
                 }
                 CutLogCard(logged)
-                PrimaryButton(
-                    text = stringResource(R.string.parent_add_device),
-                    onClick = actions.onAddDevice,
-                )
-                SecondaryButton(text = stringResource(R.string.ds_report), onClick = actions.onOpenReport)
+                // With no phones yet, pairing is the one thing to do here.
+                if (state.devices.isEmpty()) {
+                    PrimaryButton(
+                        text = stringResource(R.string.parent_add_device),
+                        onClick = actions.onAddDevice,
+                    )
+                }
             }
 
             TAB_HEALTH -> {
@@ -575,26 +588,40 @@ fun ParentHomeContent(
                 }
             }
             TAB_ALERTS -> {
-                DashSection(
-                    title = stringResource(R.string.dash_alerts),
-                    // Amber means "something is wrong": an empty section is neutral.
-                    accent = if (state.alerts.isEmpty()) palette.tileTools else palette.tileAlerts,
-                ) {
-                    if (state.alerts.isEmpty()) {
-                        EmptyPanel(
-                            palette = palette,
-                            icon = Icons.Filled.Notifications,
-                            title = stringResource(R.string.alerts_empty_title),
-                            body = stringResource(R.string.alerts_empty_body),
-                        )
-                    } else {
+                if (state.alerts.isEmpty()) {
+                    EmptyPanel(
+                        palette = palette,
+                        icon = Icons.Filled.Notifications,
+                        title = stringResource(R.string.alerts_empty_title),
+                        body = stringResource(R.string.alerts_empty_body),
+                    )
+                } else {
+                    state.alerts.take(30).forEach { alert ->
+                        val tint = when (alert.kind) {
+                            com.tarek.tekanet.data.model.AlertKind.QUOTA_EXHAUSTED,
+                            com.tarek.tekanet.data.model.AlertKind.VPN_STOPPED,
+                            com.tarek.tekanet.data.model.AlertKind.USAGE_ACCESS_REVOKED,
+                            com.tarek.tekanet.data.model.AlertKind.CHILD_BLOCKS_LOST,
+                            com.tarek.tekanet.data.model.AlertKind.MONITORING_REFUSED,
+                            -> palette.danger
+                            else -> palette.warning
+                        }
                         Panel(palette = palette) {
-                            state.alerts.take(30).forEach { alert ->
-                                Text(
-                                    text = com.tarek.tekanet.notifications.AlertText.describe(context, alert),
-                                    style = TekText.body,
-                                    color = palette.textSecondary,
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Notifications, contentDescription = null, tint = tint)
+                                Spacer(Modifier.width(Space.x3))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = com.tarek.tekanet.notifications.AlertText.describe(context, alert),
+                                        style = TekText.body,
+                                        color = palette.textPrimary,
+                                    )
+                                    Text(
+                                        text = com.tarek.tekanet.core.Formatters.relative(alert.createdAt).asString(),
+                                        style = TekText.micro,
+                                        color = palette.textTertiary,
+                                    )
+                                }
                             }
                         }
                     }

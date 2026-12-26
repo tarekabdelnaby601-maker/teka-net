@@ -593,6 +593,18 @@ class FamilyRepository @Inject constructor(
             .await()
             .documents
             .mapNotNull { it.toDeviceDoc() }
+            .numberDuplicateNames()
+    }
+
+    /** Two phones with one name read as "teka" and "teka 2", oldest first. Display only. */
+    private fun List<DeviceDoc>.numberDuplicateNames(): List<DeviceDoc> {
+        val position = groupBy { it.displayName }.values.flatMap { same ->
+            same.sortedBy { it.pairedAt }.mapIndexed { index, d -> d.deviceId to index }
+        }.toMap()
+        return map { d ->
+            val index = position[d.deviceId] ?: 0
+            if (index == 0) d else d.copy(displayName = "${d.displayName} ${index + 1}")
+        }
     }
 
     fun observeDevices(familyId: String): Flow<List<DeviceDoc>> {
@@ -610,7 +622,7 @@ class FamilyRepository @Inject constructor(
                 val devices = snapshot?.documents?.mapNotNull { it.toDeviceDoc() }.orEmpty()
                     .sortedByDescending { it.pairedAt }
                 launch { cacheDevices(familyId, devices) }
-                trySend(devices)
+                trySend(devices.numberDuplicateNames())
             }
             awaitClose { registration.remove() }
         }.retryWithBackoff()

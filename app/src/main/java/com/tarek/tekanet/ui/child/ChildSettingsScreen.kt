@@ -1,5 +1,7 @@
 package com.tarek.tekanet.ui.child
 
+import com.tarek.tekanet.ui.components.DividerLine
+import androidx.compose.foundation.layout.Box
 import com.tarek.tekanet.ui.components.SwitchRow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.Apps
@@ -41,19 +43,30 @@ fun ChildSettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val speedTest by viewModel.speedTest.collectAsStateWithLifecycle()
     ScreenScaffold(title = stringResource(R.string.child_bar_settings), onBack = onBack) {
-        Panel(palette = LocalPalette.current, onClick = onOpenPermissions) {
-            ListRow(
-                icon = Icons.Filled.VerifiedUser,
-                title = stringResource(R.string.child_permissions_title),
-                meta = stringResource(R.string.child_settings_permissions_hint),
-            )
-        }
-        Panel(palette = LocalPalette.current, onClick = onOpenSelfTest) {
-            ListRow(
-                icon = Icons.Filled.BugReport,
-                title = stringResource(R.string.self_test_entry),
-                meta = stringResource(R.string.self_test_subtitle),
-            )
+        Panel(palette = LocalPalette.current) {
+            Box(Modifier.clickable(onClick = onOpenPermissions)) {
+                ListRow(
+                    icon = Icons.Filled.VerifiedUser,
+                    title = stringResource(R.string.child_permissions_title),
+                    meta = stringResource(R.string.child_settings_permissions_hint),
+                )
+            }
+            DividerLine()
+            Box(Modifier.clickable(onClick = onOpenApps)) {
+                ListRow(
+                    icon = Icons.Filled.Apps,
+                    title = stringResource(R.string.child_apps_panel_title),
+                    meta = stringResource(R.string.child_apps_hint),
+                )
+            }
+            DividerLine()
+            Box(Modifier.clickable(onClick = onOpenSelfTest)) {
+                ListRow(
+                    icon = Icons.Filled.BugReport,
+                    title = stringResource(R.string.self_test_entry),
+                    meta = stringResource(R.string.self_test_subtitle),
+                )
+            }
         }
         // Everything that used to sit under the ring lives here now, still on the same
         // view model, so each row reads and writes the same data the home used to.
@@ -69,14 +82,6 @@ fun ChildSettingsScreen(
                 subtitle = stringResource(R.string.child_alerts_hint),
                 checked = state.dataNoticesEnabled,
                 onCheckedChange = viewModel::setDataNotices,
-            )
-        }
-
-        Panel(palette = LocalPalette.current, onClick = onOpenApps) {
-            ListRow(
-                icon = Icons.Filled.Apps,
-                title = stringResource(R.string.child_apps_panel_title),
-                meta = stringResource(R.string.child_apps_hint),
             )
         }
 

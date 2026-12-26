@@ -1,5 +1,8 @@
 package com.tarek.tekanet.ui.child
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.Switch
 import com.tarek.tekanet.core.asString
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.Icons
@@ -224,15 +227,22 @@ fun ChildAppsContent(
         } else {
             // One list, composed as it scrolls: a phone with 150 apps composes the eight
             // rows on screen, not all 150 at once.
+            Text(
+                text = stringResource(R.string.child_apps_switch_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                val biggest = state.tiles.maxOfOrNull { it.bytes }?.coerceAtLeast(1L) ?: 1L
                 items(items = state.tiles, key = { tile -> tile.packageName }) { tile ->
                     AppRow(
                         tile = tile,
+                        share = (tile.bytes.toFloat() / biggest).coerceIn(0f, 1f),
                         measuredToday = state.todayMeasured,
                         onOpen = { onOpenApp(tile.packageName) },
                         onToggleBlock = { onToggleBlock(tile.packageName, !tile.blocked) },
@@ -247,6 +257,7 @@ fun ChildAppsContent(
 @Composable
 private fun AppRow(
     tile: ChildAppsViewModel.Tile,
+    share: Float,
     measuredToday: Boolean,
     onOpen: () -> Unit,
     onToggleBlock: () -> Unit,
@@ -292,6 +303,15 @@ private fun AppRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (tile.inToday && share > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(share.coerceAtLeast(0.02f))
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
         }
         if (tile.capBlocked) {
             // Said, not silently disabled: the app is stopped because it used today's cap,
@@ -311,85 +331,15 @@ private fun AppRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        BlockButton(
-            blocked = tile.blocked,
-            enabled = !tile.lockedByParent && !tile.capBlocked,
-            onClick = onToggleBlock,
+        // On means the app has internet.
+        val toggleLabel = stringResource(
+            if (tile.blocked) R.string.apps_unblock_button else R.string.apps_block_button,
         )
-    }
-}
-
-/**
- * The block button.
- *
- * Muted with a slash through the word while the app is open, solid blue with a glow while
- * it is cut. A block the main device set is shown, not offered: it stays lit and refuses
- * the tap.
- */
-@Composable
-private fun BlockButton(blocked: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    // One width for both verbs: the action column stays put down the list, so a row is
-    // read once instead of hunted for.
-    val width = Modifier.widthIn(min = 84.dp)
-    // What the tap does, not what the app's state is: an unblock action labelled حجب
-    // reads as a button that blocks.
-    val label = stringResource(
-        if (blocked) R.string.apps_unblock_button else R.string.apps_block_button,
-    )
-    if (blocked) {
-        // Lifting a block is not a primary action: it wears the quiet surface, not a hue.
-        // The blue here was the loudest colour on the child's list and meant nothing.
-        // A block this screen cannot lift is drawn muted, not solid: it used to look exactly
-        // like a live button, so the tap that was refused read as a button that does not
-        // work - on the one screen where the app was also still blocked.
-        Box(
-            modifier = width
-                .then(
-                    if (enabled) {
-                        Modifier.shadow(
-                            elevation = 10.dp,
-                            shape = shape,
-                            ambientColor = MaterialTheme.colorScheme.surfaceVariant,
-                            spotColor = MaterialTheme.colorScheme.surfaceVariant,
-                        )
-                    } else {
-                        Modifier
-                    },
-                )
-                .clip(shape)
-                .background(
-                    if (enabled) {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    },
-                )
-                .clickable(enabled = enabled, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-                    .copy(alpha = if (enabled) 1f else 0.65f),
-            )
-        }
-    } else {
-        Box(
-            modifier = width
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                .clickable(enabled = enabled, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Switch(
+            checked = !tile.blocked,
+            enabled = !tile.lockedByParent && !tile.capBlocked,
+            onCheckedChange = { onToggleBlock() },
+            modifier = Modifier.semantics { contentDescription = toggleLabel },
+        )
     }
 }

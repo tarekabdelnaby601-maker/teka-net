@@ -97,23 +97,9 @@ fun SettingsIndexContent(
             Panel(palette = palette) {
                 ListRow(
                     icon = Icons.Filled.Assessment,
-                    title = stringResource(R.string.dash_report),
+                    title = stringResource(R.string.reports_hub),
                     meta = stringResource(R.string.index_report_meta),
                     onClick = actions.onOpenReport,
-                    palette = palette,
-                )
-                ListRow(
-                    icon = Icons.Filled.DataUsage,
-                    title = stringResource(R.string.dash_summary),
-                    meta = stringResource(R.string.index_summary_meta),
-                    onClick = actions.onOpenSummary,
-                    palette = palette,
-                )
-                ListRow(
-                    icon = Icons.Filled.Speed,
-                    title = stringResource(R.string.dash_speed_panel),
-                    meta = stringResource(R.string.index_speed_meta),
-                    onClick = actions.onOpenSpeedPanel,
                     palette = palette,
                 )
                 ListRow(

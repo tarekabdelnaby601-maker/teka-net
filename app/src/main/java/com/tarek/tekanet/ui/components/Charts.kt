@@ -242,6 +242,7 @@ fun RingGauge(
     center: (@Composable () -> Unit)? = null,
     /** The arc's colour: the caller decides when a quota is close enough to warn. */
     progressColor: Color? = null,
+    trackColor: Color? = null,
 ) {
     val reduce = LocalReduceMotion.current
     val palette = LocalPalette.current
@@ -263,7 +264,7 @@ fun RingGauge(
             drawArc(
                 // The sheet's track, not a white veil: on the light theme a white track
                 // on a white card is invisible, so the ring read as a broken arc.
-                color = palette.track,
+                color = trackColor ?: palette.track,
                 startAngle = 90f,
                 sweepAngle = 360f,
                 useCenter = false,

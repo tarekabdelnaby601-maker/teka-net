@@ -153,27 +153,12 @@ fun SectionStrip(
     accent: Color = TileGreen,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
-            .background(accent.copy(alpha = 0.16f))
-            .padding(horizontal = 0.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(4.dp)
-                .height(30.dp)
-                .background(accent),
-        )
-        Text(
-            text = title,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            style = com.tarek.tekanet.ui.theme.TekText.label,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
+    Text(
+        text = title,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        style = com.tarek.tekanet.ui.theme.TekText.label,
+        color = accent,
+    )
 }
 
 /** A section: its strip, then its content on the same gutters as the tiles. */

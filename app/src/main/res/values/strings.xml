@@ -208,6 +208,11 @@
     <string name="dash_speed_panel">متوسط السرعة</string>
     <string name="report_title">التقرير الأسبوعي</string>
     <string name="report_subtitle">الأسبوع ده مقابل اللي فات، وأكثر 5 تطبيقات استخدامًا.</string>
+    <string name="child_apps_switch_hint">المفتاح شغال = التطبيق معاه نت</string>
+    <string name="reports_hub">التقارير</string>
+    <string name="tab_weekly">الأسبوع</string>
+    <string name="tab_speed">السرعة</string>
+    <string name="speed_panel_time_missing">فيه استهلاك، بس وقت الاتصال لسه متسجلش، فمفيش متوسط.</string>
     <string name="report_compare">مقارنة بين الأولاد (الأسبوع ده)</string>
     <string name="report_this_week">الأسبوع ده</string>
     <string name="report_last_week">الأسبوع اللي فات</string>

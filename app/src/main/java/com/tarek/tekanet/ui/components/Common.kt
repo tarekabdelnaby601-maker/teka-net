@@ -132,6 +132,9 @@ fun AskForNotificationPermission(
     }
 }
 
+/** Tabs a host screen puts under the header of the screen it shows. */
+val LocalHeaderTabs = androidx.compose.runtime.staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
 @Composable
 fun ScreenScaffold(
     title: String?,
@@ -172,6 +175,14 @@ fun ScreenScaffold(
                         .background(MaterialTheme.colorScheme.surface)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
+                    var showHelp by remember { mutableStateOf(false) }
+                    if (title == null && onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                        }
+                    }
+                    if (title != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
                             Icon(
@@ -181,9 +192,6 @@ fun ScreenScaffold(
                             )
                         }
                     }
-                    var showHelp by remember { mutableStateOf(false) }
-                    if (title != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             modifier = Modifier.weight(1f),
                             text = title,
@@ -210,6 +218,7 @@ fun ScreenScaffold(
                         )
                     }
                 }
+                LocalHeaderTabs.current?.invoke()
                 DividerLine()
                 Spacer(Modifier.height(12.dp))
 
@@ -302,7 +311,7 @@ fun SectionCard(
             .clip(shape)
             .drawBehind { drawCardSurface(dark, small = false) }
             .border(1.dp, if (dark) Hairline else MaterialTheme.colorScheme.outlineVariant, shape)
-            .padding(16.dp),
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (title != null) {
@@ -330,7 +339,7 @@ fun PrimaryButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 44.dp)
             .pressScale(interaction)
             .clip(shape)
             .background(
@@ -343,7 +352,7 @@ fun PrimaryButton(
                 enabled = enabled && !loading,
                 onClick = onClick,
             )
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -379,7 +388,7 @@ fun SecondaryButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 54.dp)
+            .heightIn(min = 44.dp)
             .pressScale(interaction)
             .clip(shape)
             .drawBehind { drawCardSurface(dark, small = true) }
@@ -390,7 +399,7 @@ fun SecondaryButton(
                 enabled = enabled,
                 onClick = onClick,
             )
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

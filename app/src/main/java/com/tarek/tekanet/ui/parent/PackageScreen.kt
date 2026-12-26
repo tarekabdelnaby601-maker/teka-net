@@ -73,6 +73,7 @@ fun PackageScreen(
     ) {
         StuckNotice(loading = state.loading && state.error == null, onRetry = viewModel::retry)
         state.error?.let { NoticeCard(it.asString(), NoticeTone.Error) }
+        RouterCard(packageMb = state.packageMb, measuredBytes = state.measuredBytes)
 
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {

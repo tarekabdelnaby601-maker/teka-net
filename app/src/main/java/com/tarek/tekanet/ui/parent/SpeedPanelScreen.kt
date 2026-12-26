@@ -120,6 +120,8 @@ fun SpeedPanelScreen(
                         // Connected and simply moved nothing is not the same fact as never
                         // connected, and the two must not share a sentence.
                         device.idleOnly -> stringResource(R.string.speed_panel_idle)
+                        // Data moved but the connected time was never recorded.
+                        device.partialHistory -> stringResource(R.string.speed_panel_time_missing)
                         else -> stringResource(R.string.speed_panel_no_time)
                     },
                     style = MaterialTheme.typography.labelSmall,

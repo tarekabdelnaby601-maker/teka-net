@@ -394,15 +394,15 @@ fun AppNavHost(
         }
 
         composable(Routes.REPORT) {
-            ReportScreen(onBack = { navController.popBackStack() })
+            com.tarek.tekanet.ui.parent.ReportsHub(start = 0, onBack = { navController.popBackStack() })
         }
 
         composable(Routes.SPEED_PANEL) {
-            SpeedPanelScreen(onBack = { navController.popBackStack() })
+            com.tarek.tekanet.ui.parent.ReportsHub(start = 2, onBack = { navController.popBackStack() })
         }
 
         composable(Routes.SUMMARY) {
-            SummaryScreen(onBack = { navController.popBackStack() })
+            com.tarek.tekanet.ui.parent.ReportsHub(start = 1, onBack = { navController.popBackStack() })
         }
 
         composable(Routes.PACKAGE) {

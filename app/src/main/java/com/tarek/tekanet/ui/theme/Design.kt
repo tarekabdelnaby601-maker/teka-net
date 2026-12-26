@@ -70,9 +70,9 @@ object Space {
 
 /** One radius family: small controls, cards, and the one big sheet. */
 object Radius {
-    val sm = 8.dp
-    val md = 8.dp
-    val lg = 8.dp
+    val sm = 12.dp
+    val md = 16.dp
+    val lg = 16.dp
     /** The one pill radius, for chips and the bar. */
     val pill = 999.dp
 }

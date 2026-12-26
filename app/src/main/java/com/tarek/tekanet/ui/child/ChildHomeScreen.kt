@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.tarek.tekanet.ui.theme.Space
 import com.tarek.tekanet.ui.theme.Radius
@@ -312,7 +313,13 @@ fun ChildHomeContent(
         // with no way to ask again.
         StuckNotice(loading = state.loading, onRetry = actions.onRefresh)
 
-        SectionCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Radius.lg))
+                .background(Brush.linearGradient(listOf(Color(0xFF0E5F52), Color(0xFF1546B0))))
+                .padding(20.dp),
+        ) {
             if (state.loading) {
                 // The shape of the numbers that are coming, so nothing jumps when they
                 // land. No spinner: a spinner is a thing that keeps redrawing itself.
@@ -332,13 +339,21 @@ fun ChildHomeContent(
                 val rangeQuota = rangeQuotaBytes(state)
                 // Colour is the month against the month's quota, whatever the selector
                 // shows: a quiet day inside a month that is nearly gone is still a warning.
-                val ringColor = warningColor(state.monthBytes, state.quotaBytes)
+                val warn = com.tarek.tekanet.domain.RangeMath.warning(state.monthBytes, state.quotaBytes)
+                val ringColor = if (warn == com.tarek.tekanet.domain.RangeMath.Warning.NONE) {
+                    Color.White
+                } else {
+                    warningColor(state.monthBytes, state.quotaBytes)
+                }
                 RingGauge(
                     progress = if (rangeQuota > 0L) {
                         state.rangeBytes.toFloat() / rangeQuota.toFloat()
+                    } else if (!state.quotaEnabled) {
+                        1f
                     } else {
                         0f
                     },
+                    trackColor = Color.White.copy(alpha = 0.25f),
                     centerValue = "",
                     centerCaption = "",
                     modifier = Modifier.size(196.dp),
@@ -347,7 +362,7 @@ fun ChildHomeContent(
                         Text(
                             text = stringResource(R.string.child_hero_used),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.85f),
                             maxLines = 1,
                         )
                         // No measured day in the window at all: a fresh install, a cleared
@@ -360,14 +375,14 @@ fun ChildHomeContent(
                             Text(
                                 text = "—",
                                 style = MaterialTheme.typography.displaySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = Color.White,
                                 maxLines = 1,
                                 softWrap = false,
                             )
                             Text(
                                 text = stringResource(R.string.report_not_measured),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.85f),
                                 maxLines = 2,
                             )
                         } else {
@@ -379,7 +394,7 @@ fun ChildHomeContent(
                             Text(
                                 text = parts[0],
                                 style = MaterialTheme.typography.displaySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = Color.White,
                                 maxLines = 1,
                                 softWrap = false,
                             )
@@ -387,11 +402,15 @@ fun ChildHomeContent(
                                 Text(
                                     text = parts[1],
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = Color.White.copy(alpha = 0.85f),
                                     maxLines = 1,
                                     softWrap = false,
                                 )
                             }
+                        }
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
                             Text(
                                 // The quota is a caption under the figure, not a stand-in
                                 // for it: off, it says so in one short line.
@@ -407,13 +426,10 @@ fun ChildHomeContent(
                                     )
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.85f),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 maxLines = 2,
                             )
-                        }
-                    },
-                )
 
             }
             }
@@ -425,21 +441,38 @@ fun ChildHomeContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.x3),
         ) {
-            MiniStat(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.child_hero_left),
-                // No quota is not zero gigabytes, and an unread month is not a measured one.
-                value = when {
-                    !state.quotaEnabled || state.quotaBytes <= 0L -> "—"
-                    !state.monthMeasured -> "—"
-                    else -> Size.format(state.remainingBytes).asString()
-                },
-            )
-            MiniStat(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.child_top_consumer),
-                value = state.topApps.firstOrNull()?.label ?: "—",
-            )
+            // No quota, no "left" card: a dash said nothing.
+            if (state.quotaEnabled && state.quotaBytes > 0L) {
+                MiniStat(
+                    modifier = Modifier.weight(1f),
+                    title = stringResource(R.string.child_hero_left),
+                    value = if (state.monthMeasured) Size.format(state.remainingBytes).asString() else "—",
+                )
+            }
+            SectionCard(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.child_top_consumer),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val top = state.topApps.firstOrNull()
+                if (top == null) {
+                    Text("—", style = MaterialTheme.typography.titleMedium)
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.x2),
+                    ) {
+                        AppAvatar(packageName = top.packageName, label = top.label, png = top.icon, size = 24.dp)
+                        Text(
+                            top.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
 
         // One card, one line, one button: the ranges and the charts moved to their own

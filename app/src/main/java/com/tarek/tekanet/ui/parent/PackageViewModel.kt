@@ -248,7 +248,8 @@ class PackageViewModel @Inject constructor(
                     currentMonthKey(),
                     device.monthDays,
                 ),
-                quotaOn = com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(device.settings),
+                quotaOn = device.deviceId != parentDeviceId && device.role != DeviceRole.PARENT &&
+                    com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(device.settings),
                 quotaMb = device.settings.wifiQuotaMb,
                 usageAccessGranted = device.usageAccessGranted,
                 online = device.online,
