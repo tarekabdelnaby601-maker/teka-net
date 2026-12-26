@@ -403,7 +403,7 @@
     <string name="fc_t127">قطع النت اليدوي</string>
     <string name="fc_t128">استثناء البطارية</string>
     <string name="fc_t129">تحديث التطبيق</string>
-    <string name="fc_t130">رقم ولي الأمر</string>
+    <string name="fc_t130">رقم الجهاز الرئيسي</string>
     <string name="fc_t131">أجهزة الأولاد</string>
     <string name="fc_t132">بيتفحص على جهاز الطفل</string>
     <string name="fc_t133">إعدادات الجهاز لسه ماوصلتش</string>
@@ -468,7 +468,7 @@
     <string name="lr_x8">%1$s: أقل استهلاك النهارده (%2$s بايت)</string>
     <string name="fc_x1">%1$s من %2$s دقيقة</string>
     <string name="fc_x2">%1$s، آخر مرة من %2$s دقيقة</string>
-    <string name="fc_x3">ولي الأمر حاجب %1$s تطبيق، والحجب لسه موصلش للجهاز. اتأكد إن الجهاز على النت.</string>
+    <string name="fc_x3">الجهاز الرئيسي حاجب %1$s تطبيق، والحجب لسه موصلش للجهاز. اتأكد إن الجهاز على النت.</string>
     <string name="fc_x4">الفلتر واقف: %1$s تطبيق محجوب مش بيتنفذ. شغّل الفلتر.</string>
     <string name="fc_x5">الفلتر شغال و%1$s تطبيق محجوب</string>
     <string name="fc_x6">الفلتر شغال، بس %1$s تطبيق محجوب لسه مش متطبق</string>
@@ -599,7 +599,7 @@
     <string name="tile_open">افتح</string>
 
     <!-- Permissions -->
-    <string name="permissions_title">الأذونات</string>
+    <string name="permissions_title">فحص الإعداد</string>
     <string name="permissions_usage_hint">بتتفعّل من إعدادات أندرويد على الجهاز نفسه، من «إذن الاستخدام».</string>
     <string name="permissions_vpn_hint">بيظهر طلبها من التطبيق على الجهاز نفسه أول مرة يشتغل القطع.</string>
     <string name="permissions_monitoring_hint">بتشتغل لوحدها طول ما التطبيق شغال على الجهاز.</string>
@@ -947,7 +947,7 @@
     <string name="child_bar_settings">الإعدادات</string>
     <string name="child_settings_permissions_hint">الأذونات اللي التطبيق محتاجها من التليفون</string>
     <string name="child_settings_version">الإصدار %1$s</string>
-    <string name="child_settings_footer">إعدادات الأب موجودة على جهازه.</string>
+    <string name="child_settings_footer">الإعدادات دي موجودة على الجهاز الرئيسي.</string>
 
     <string name="tab_family">الأجهزة</string>
     <string name="tab_alerts">التنبيهات</string>
@@ -1009,7 +1009,7 @@
     <string name="index_report_meta">تقرير الأسبوع</string>
     <string name="index_summary_meta">ملخص الاستهلاك</string>
     <string name="index_speed_meta">قياس سرعة النت</string>
-    <string name="index_code_meta">كود التحكم بتاع الوالدين</string>
+    <string name="index_code_meta">كود التحكم بتاع الجهاز الرئيسي</string>
     <string name="index_update_meta">نشر نسخة جديدة للعيلة</string>
     <string name="index_features_meta">مفتاح لكل ميزة تشتغل أو تتقفل</string>
     <string name="index_diagnostics_meta">تقرير الحالة والتجربة</string>
@@ -1043,21 +1043,21 @@
     <string name="speed_test_start">ابدأ القياس</string>
     <string name="preview_child_title">وضع الطفل للتجربة</string>
     <string name="preview_child_meta_off">جرب التطبيق زي ما الولد هيشوفه، من غير تليفون تاني</string>
-    <string name="preview_child_meta_on">التطبيق دلوقتي على وضع الطفل. اضغط عشان ترجع لوضع الأب</string>
-    <string name="preview_child_exit_title">رجوع لوضع الأب</string>
-    <string name="preview_child_body">هيتعرض التطبيق بوضع الطفل على التليفون ده بس. العيلة وبيانات وضع الأب مش هتتغير، والرجوع بكود التحكم في أي وقت.</string>
-    <string name="preview_child_exit_body">هترجع لوضع الأب، وكل حاجة زي ما كانت.</string>
+    <string name="preview_child_meta_on">التطبيق دلوقتي على وضع الطفل. اضغط عشان ترجع لوضع الجهاز الرئيسي</string>
+    <string name="preview_child_exit_title">رجوع لوضع الجهاز الرئيسي</string>
+    <string name="preview_child_body">هيتعرض التطبيق بوضع الطفل على التليفون ده بس. العيلة وبيانات وضع الجهاز الرئيسي مش هتتغير، والرجوع بكود التحكم في أي وقت.</string>
+    <string name="preview_child_exit_body">هترجع لوضع الجهاز الرئيسي، وكل حاجة زي ما كانت.</string>
     <string name="preview_child_code_label">كود التحكم</string>
     <string name="preview_child_code_wrong">الكود مش صح.</string>
     <string name="preview_child_confirm">تمام</string>
     <string name="preview_child_cancel">إلغاء</string>
     <string name="device_rename_title">اسم الجهاز</string>
-    <string name="device_rename_body">الاسم اللي بيظهر في لوحة التحكم عند ولي الأمر.</string>
+    <string name="device_rename_body">الاسم اللي بيظهر في لوحة التحكم على الجهاز الرئيسي.</string>
     <string name="device_rename_label">اسم الجهاز</string>
     <string name="device_rename_save">حفظ الاسم</string>
     <string name="device_rename_saved">الاسم اتغير ووصل لباقي الأجهزة.</string>
     <string name="device_rename_local_only">الاسم اتغير على التليفون ده، بس لسه موصلش لباقي الأجهزة. جرب تاني لما النت يرجع.</string>
-    <string name="preview_child_banner">ده وضع الطفل للتجربة على تليفون ولي الأمر. مفيش حجب ولا قياس بيشتغل هنا، والعيلة زي ما هي.</string>
+    <string name="preview_child_banner">ده وضع الطفل للتجربة على الجهاز الرئيسي. مفيش حجب ولا قياس بيشتغل هنا، والعيلة زي ما هي.</string>
     <string name="child_still_setting_up">التليفون لسه بيخلص الإعداد. اقفل التطبيق وافتحه تاني، ولو فضل كده ابعت تقرير الفحص.</string>
     <string name="child_apps_retry_failed">القراءة فشلت تاني. اقفل التطبيق وافتحه، ولو كرر ابعت تقرير الفحص.</string>
     <string name="child_range_day">اليوم</string>
@@ -1089,7 +1089,7 @@
     <string name="index_usage_access_meta">يفتح إعدادات النظام اللي بتعد استهلاك كل تطبيق</string>
     <string name="dash_week_title">آخر 7 أيام</string>
 <string name="child_range_incomplete">فيه أيام في الفترة دي مش متقاسة.</string>
-    <string name="settings_parent_only">الحاجة دي على تليفون الأب بس.</string>
+    <string name="settings_parent_only">الحاجة دي على الجهاز الرئيسي بس.</string>
     <string name="dash_range_week">7 أيام</string>
     <string name="dash_range_month">30 يوم</string>
     <string name="notif_title">Teka net</string>
@@ -1135,7 +1135,7 @@
     <string name="hub_cut_auto_disabled">القطع اليدوي بيشتغل في الوضع اليدوي بس.</string>
 
     <string name="st_x_settings_none">لسه مفيش إعدادات</string>
-    <string name="st_x_document_no_settings">المستند موجود، ولسه مفيش إعدادات من جهاز الأب.</string>
+    <string name="st_x_document_no_settings">المستند موجود، ولسه مفيش إعدادات من الجهاز الرئيسي.</string>
     <string name="st_x_document_no_settings_parent">المستند موجود، ولسه محفوظش إعدادات على الجهاز ده.</string>
     <string name="st_t68">قرار النفق</string>
     <string name="st_x_document_unknown">مقدرتش أتأكد من المستند دلوقتي (مفيش شبكة).</string>
@@ -1147,7 +1147,7 @@
 
     <string name="notif_app_near_title">قربت من الحد</string>
     <string name="notif_app_near_text">%1$s وصل 80%% من حده النهارده.</string>
-    <string name="permissions_step_title">فعّل الإذن ده (فاضل %1$d)</string>
+    <string name="permissions_step_title">محتاج تصليح (%1$d)</string>
     <string name="health_title">صحة الأجهزة</string>
     <string name="health_usage">إذن الاستخدام مقفول</string>
     <string name="health_vpn">إذن الـ VPN مش متوافق عليه</string>
@@ -1176,10 +1176,10 @@
     <string name="ds_reset_body">التطبيق هيقفل ويبقى كأنه لسه متثبت. لو الحساب من غير إيميل مش هتقدر ترجع لنفس العيلة، والأجهزة المربوطة هتحتاج تتربط من جديد.</string>
     <string name="ds_cancel">إلغاء</string>
     <string name="admin_title">منع مسح التطبيق</string>
-    <string name="admin_body">بعد التفعيل، أندرويد مش هيمسح التطبيق قبل إلغاء الصلاحية، وولي الأمر هيوصله تنبيه لو اتلغت.</string>
+    <string name="admin_body">بعد التفعيل، أندرويد مش هيمسح التطبيق قبل إلغاء الصلاحية، والجهاز الرئيسي هيوصله تنبيه لو اتلغت.</string>
     <string name="admin_on">منع المسح شغال.</string>
     <string name="admin_action">تفعيل منع المسح</string>
-    <string name="admin_disable_warning">لو ألغيت الصلاحية، ولي الأمر هيوصله تنبيه.</string>
+    <string name="admin_disable_warning">لو ألغيت الصلاحية، الجهاز الرئيسي هيوصله تنبيه.</string>
     <string name="alert_admin_off">%1$s: اتلغى منع مسح التطبيق</string>
     <string name="limit_all">طبّق الحد على كل الأجهزة</string>
     <string name="limit_all_done">اتطبق على %1$d جهاز تاني</string>
@@ -1194,4 +1194,19 @@
     <string name="usage_spike">استهلاك غير معتاد النهارده: %1$s</string>
     <string name="bg_block">مفيش نت في الخلفية</string>
     <string name="bg_block_hint">يشتغل وهو مفتوح قدام الطفل بس. محتاج إذن الاستخدام. دوس حفظ بعد التغيير.</string>
+    <string name="child_rename">تغيير اسم الجهاز</string>
+    <string name="child_rename_save">حفظ</string>
+    <string name="all_cut">اقطع النت عن الكل</string>
+    <string name="all_restore">رجّع النت للكل</string>
+    <string name="all_cut_confirm">الواي فاي هيتقطع عن كل أجهزة الأولاد لحد ما ترجّعه.</string>
+    <string name="all_cut_result">الأمر اتبعت لـ %1$d من %2$d جهاز</string>
+    <string name="cmd_waiting">الأمر اتبعت، مستني الجهاز…</string>
+    <string name="cmd_arrived">الأمر وصل للجهاز ✓</string>
+    <string name="cmd_pending">لسه موصلش. هيتنفذ لما الجهاز يتصل بالنت.</string>
+    <string name="all_cut_arrived">وصل لـ %1$d من %2$d</string>
+    <string name="setup_progress">جاهز %1$d من %2$d</string>
+    <string name="setup_wifi_on">✓ متوصل بالواي فاي</string>
+    <string name="setup_wifi_off">✗ مش متوصل بالواي فاي</string>
+    <string name="setup_autostart_hint">فعّل التشغيل التلقائي للتطبيق. التليفون مش بيقول هو مفعّل ولا لأ، فافتحه واتأكد بنفسك.</string>
+    <string name="setup_autostart">افتح التشغيل التلقائي</string>
 </resources>

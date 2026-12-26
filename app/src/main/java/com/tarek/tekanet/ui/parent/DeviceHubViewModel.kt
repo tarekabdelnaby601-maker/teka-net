@@ -73,6 +73,8 @@ class DeviceHubViewModel @Inject constructor(
         val offline: Boolean = false,
         val saving: Boolean = false,
         val renameDraft: String = "",
+        /** The last command: null none sent, 0 waiting, 1 arrived, 2 not confirmed yet. */
+        val delivery: Int? = null,
         val renamed: Boolean = false,
         val removing: Boolean = false,
         val removed: Boolean = false,
@@ -192,8 +194,11 @@ class DeviceHubViewModel @Inject constructor(
                 // The reload is how the phone hears about it, not the write itself: a
                 // refused command used to roll the switch back and report a failure for a
                 // setting that had already been saved.
-                runCatching { commandRepository.send(familyId, deviceId, CommandType.RELOAD_SETTINGS) }
-                _state.update { it.copy(saving = false) }
+                _state.update { it.copy(saving = false, delivery = 0) }
+                val arrived = runCatching {
+                    commandRepository.sendAndConfirm(familyId, deviceId, CommandType.RELOAD_SETTINGS)
+                }.getOrDefault(false)
+                _state.update { it.copy(delivery = if (arrived) 1 else 2) }
             } catch (error: Throwable) {
                 // The page is put back. The switch was drawn as written and never rolled
                 // back, so a failed write left the parent reading "النت مقطوع" over a phone

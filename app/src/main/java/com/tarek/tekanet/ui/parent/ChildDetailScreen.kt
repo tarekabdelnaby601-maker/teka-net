@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
@@ -73,6 +74,7 @@ data class ChildDetailActions(
     /** Removes this phone from the family, for good. */
     val onRemove: () -> Unit = {},
     val onBlockUpdates: (Boolean) -> Unit = {},
+    val onRename: (String) -> Unit = {},
 )
 
 private const val TAB_OVERVIEW = 0
@@ -103,6 +105,10 @@ fun ChildDetailScreen(
             onSetCutInternet = viewModel::setCutInternet,
             onRemove = viewModel::removeDevice,
             onBlockUpdates = viewModel::setBlockUpdates,
+            onRename = {
+                viewModel.setRenameDraft(it)
+                viewModel.rename()
+            },
         ),
     )
 }
@@ -169,6 +175,18 @@ fun ChildDetailContent(
                         }
                     },
                 )
+                state.delivery?.let { delivery ->
+                    NoticeCard(
+                        stringResource(
+                            when (delivery) {
+                                0 -> R.string.cmd_waiting
+                                1 -> R.string.cmd_arrived
+                                else -> R.string.cmd_pending
+                            },
+                        ),
+                        if (delivery == 2) NoticeTone.Warning else NoticeTone.Info,
+                    )
+                }
                 SecondaryButton(
                     text = stringResource(R.string.ds_set_package),
                     onClick = { actions.onOpenSection(DeviceSection.QUOTA) },
@@ -324,6 +342,47 @@ fun ChildDetailContent(
                             configured = device?.usageAccessGranted == true,
                             onClick = { actions.onOpenSection(DeviceSection.PERMISSIONS) },
                             palette = palette,
+                        )
+                    }
+                }
+                Panel(palette = palette) {
+                    var renaming by remember { mutableStateOf(false) }
+                    var newName by remember { mutableStateOf("") }
+                    ListRow(
+                        icon = Icons.Filled.Edit,
+                        title = stringResource(R.string.child_rename),
+                        meta = device?.displayName.orEmpty(),
+                        onClick = {
+                            newName = device?.displayName.orEmpty()
+                            renaming = true
+                        },
+                        palette = palette,
+                    )
+                    if (renaming) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { renaming = false },
+                            title = { Text(stringResource(R.string.child_rename)) },
+                            text = {
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = newName,
+                                    onValueChange = { newName = it.take(40) },
+                                    singleLine = true,
+                                )
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(
+                                    enabled = newName.isNotBlank(),
+                                    onClick = {
+                                        renaming = false
+                                        actions.onRename(newName)
+                                    },
+                                ) { Text(stringResource(R.string.child_rename_save)) }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { renaming = false }) {
+                                    Text(stringResource(R.string.hub_remove_cancel))
+                                }
+                            },
                         )
                     }
                 }

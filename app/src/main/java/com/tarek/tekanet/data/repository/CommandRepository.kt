@@ -12,6 +12,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 
@@ -21,6 +23,8 @@ class CommandRepository @Inject constructor(
     private val firebase: FirebaseProvider,
     private val auth: AuthRepository,
 ) {
+
+    private val CONFIRM_TIMEOUT_MILLIS = 20_000L
 
     private fun collection(familyId: String, deviceId: String) = firebase.firestore()
         .collection(FirestorePaths.FAMILIES).document(familyId)
@@ -42,6 +46,38 @@ class CommandRepository @Inject constructor(
                 "createdAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+    }
+
+    /**
+     * Sends, then waits for the device to tick the command off (or delete it, which the
+     * rules allow only once ticked). False means not confirmed in time, not lost: the
+     * command stays pending until the device reads it.
+     */
+    suspend fun sendAndConfirm(familyId: String, deviceId: String, type: CommandType): Boolean {
+        auth.ensureSignedIn()
+        val document = collection(familyId, deviceId).document()
+        document.set(
+            mapOf(
+                "type" to type.wire,
+                "payload" to emptyMap<String, Any?>(),
+                "consumed" to false,
+                "createdAt" to FieldValue.serverTimestamp(),
+            ),
+        ).await()
+        return withTimeoutOrNull(CONFIRM_TIMEOUT_MILLIS) {
+            callbackFlow {
+                val registration = document.addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        close(error)
+                    } else if (snapshot != null &&
+                        (!snapshot.exists() || snapshot.getBoolean("consumed") == true)
+                    ) {
+                        trySend(true)
+                    }
+                }
+                awaitClose { registration.remove() }
+            }.first()
+        } ?: false
     }
 
     /** Device side: only the commands still waiting for it. */

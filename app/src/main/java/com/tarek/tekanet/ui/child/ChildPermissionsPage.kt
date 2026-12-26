@@ -108,10 +108,32 @@ fun ChildPermissionsPage(
             }
         }
 
+        if (!state.loading) {
+            // The whole picture first: how much is ready, and the two things that are not
+            // permissions but stop the cut all the same.
+            SectionCard(title = stringResource(R.string.setup_progress, state.present.size, state.present.size + state.missing.size)) {
+                val wifi = remember(state) { permissions.isOnWifi() }
+                Text(
+                    text = stringResource(if (wifi) R.string.setup_wifi_on else R.string.setup_wifi_off),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.setup_autostart_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.setup_autostart),
+                    onClick = { permissions.openAutostartSettings(context) },
+                )
+            }
+        }
+
         if (state.missing.isNotEmpty()) {
             SectionCard(title = stringResource(R.string.permissions_step_title, state.missing.size)) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    state.missing.take(1).forEach { key ->
+                    state.missing.forEach { key ->
                         PermissionRow(
                             key = key,
                             granted = false,

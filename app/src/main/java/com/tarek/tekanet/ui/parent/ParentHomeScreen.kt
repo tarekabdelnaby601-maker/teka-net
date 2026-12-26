@@ -89,6 +89,7 @@ data class ParentHomeActions(
     val onOpenDevice: (String) -> Unit = {},
     val onOpenFeatures: (String) -> Unit = {},
     val onOpenReport: () -> Unit = {},
+    val onCutAll: (Boolean) -> Unit = {},
     val onOpenSpeedPanel: () -> Unit = {},
     val onOpenSummary: () -> Unit = {},
     val onOpenPackage: () -> Unit = {},
@@ -187,6 +188,7 @@ fun ParentHomeScreen(
             onOpenDevice = onOpenDevice,
             onOpenFeatures = onOpenFeatures,
             onOpenReport = onOpenReport,
+            onCutAll = viewModel::setAllCut,
             onOpenSpeedPanel = onOpenSpeedPanel,
             onOpenSummary = onOpenSummary,
             onOpenPackage = onOpenPackage,
@@ -423,6 +425,49 @@ fun ParentHomeContent(
                     }
                 }
                 RouterCard(packageMb = state.packageMb, measuredBytes = state.measuredBytes)
+                if (state.devices.isNotEmpty()) {
+                    var confirmCut by remember { mutableStateOf(false) }
+                    PrimaryButton(
+                        text = stringResource(R.string.all_cut),
+                        onClick = { confirmCut = true },
+                    )
+                    SecondaryButton(
+                        text = stringResource(R.string.all_restore),
+                        onClick = { actions.onCutAll(false) },
+                    )
+                    state.allCutResult?.let { (done, total) ->
+                        NoticeCard(
+                            stringResource(R.string.all_cut_result, done, total),
+                            if (done == total) NoticeTone.Info else NoticeTone.Warning,
+                        )
+                        state.allCutArrived?.let { arrived ->
+                            NoticeCard(
+                                stringResource(R.string.all_cut_arrived, arrived, done),
+                                if (arrived == done) NoticeTone.Info else NoticeTone.Warning,
+                            )
+                        }
+                    }
+                    if (confirmCut) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { confirmCut = false },
+                            title = { Text(stringResource(R.string.all_cut)) },
+                            text = { Text(stringResource(R.string.all_cut_confirm)) },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        confirmCut = false
+                                        actions.onCutAll(true)
+                                    },
+                                ) { Text(stringResource(R.string.all_cut)) }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { confirmCut = false }) {
+                                    Text(stringResource(R.string.hub_remove_cancel))
+                                }
+                            },
+                        )
+                    }
+                }
                 PrimaryButton(
                     text = stringResource(R.string.parent_add_device),
                     onClick = actions.onAddDevice,

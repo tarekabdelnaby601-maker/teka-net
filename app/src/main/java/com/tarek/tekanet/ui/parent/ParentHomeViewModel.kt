@@ -29,6 +29,8 @@ import com.tarek.tekanet.ui.components.Bar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +51,54 @@ class ParentHomeViewModel @Inject constructor(
     private val appUpdater: com.tarek.tekanet.domain.AppUpdater,
     private val pickerHold: com.tarek.tekanet.data.repository.PickerHold,
     private val publishRunner: com.tarek.tekanet.data.repository.PublishRunner,
+    private val deviceSettings: com.tarek.tekanet.data.repository.SettingsRepository,
 ) : ViewModel() {
+
+    /** Cuts or restores the Wi-Fi of every child phone. The answer is how many were written. */
+    fun setAllCut(cut: Boolean) {
+        val family = familyId ?: return
+        val children = devices.filter { it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD }
+        viewModelScope.launch {
+            var done = 0
+            val written = mutableListOf<String>()
+            _state.update { it.copy(allCutResult = null, allCutArrived = null) }
+            children.forEach { child ->
+                runCatching {
+                    val old = deviceSettings.read(family, child.deviceId) ?: return@runCatching
+                    val next = if (cut) {
+                        old.copy(cutMode = com.tarek.tekanet.data.model.CutMode.MANUAL, cutInternet = true)
+                    } else {
+                        old.copy(cutMode = com.tarek.tekanet.data.model.CutMode.AUTO, cutInternet = false)
+                    }
+                    deviceSettings.write(
+                        family,
+                        child.deviceId,
+                        next,
+                        changedKeys = setOf("cutMode", "cutInternet"),
+                    )
+                    done++
+                    written += child.deviceId
+                }
+            }
+            _state.update { it.copy(allCutResult = done to children.size) }
+            refresh()
+            // Together, not one after another: one phone that is off must not hold the rest.
+            val arrived = kotlinx.coroutines.coroutineScope {
+                written.map { id ->
+                    async {
+                        runCatching {
+                            commandRepository.sendAndConfirm(
+                                family,
+                                id,
+                                com.tarek.tekanet.data.model.CommandType.RELOAD_SETTINGS,
+                            )
+                        }.getOrDefault(false)
+                    }
+                }.awaitAll().count { it }
+            }
+            _state.update { it.copy(allCutArrived = arrived) }
+        }
+    }
 
 
     /** A publish picker is open: the code lock waits until the app resumes. */
@@ -113,6 +162,10 @@ class ParentHomeViewModel @Inject constructor(
         val previewChild: Boolean = false,
         /** The last code that was refused, so the dialog can say why it stayed open. */
         val previewCodeRejected: Boolean = false,
+        /** Devices written by the last cut-all or restore-all, out of how many. */
+        val allCutResult: Pair<Int, Int>? = null,
+        /** How many of those confirmed, or null while still waiting. */
+        val allCutArrived: Int? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
