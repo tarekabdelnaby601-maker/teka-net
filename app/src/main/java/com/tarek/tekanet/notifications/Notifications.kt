@@ -80,6 +80,14 @@ class Notifications @Inject constructor(
     }
 
     /** Child phone: an app hit its own data cap, with the reason. */
+    fun showAppNearLimit(appLabel: String) {
+        showAlert(
+            title = context.getString(R.string.notif_app_near_title),
+            text = context.getString(R.string.notif_app_near_text, appLabel),
+            id = NOTIFICATION_APP_BLOCKED + 256 + (appLabel.hashCode() and 0xFF),
+        )
+    }
+
     fun showAppBlocked(appLabel: String, reason: String) {
         showAlert(
             title = context.getString(R.string.notif_app_blocked_title),

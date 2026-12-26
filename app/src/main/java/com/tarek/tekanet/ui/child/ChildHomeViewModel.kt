@@ -497,6 +497,8 @@ class ChildHomeViewModel @Inject constructor(
             // Through the sync manager, which holds the collection mutex: reading the
             // counters directly let a screen refresh and a sync write the same day
             // backwards. It caches the row itself, and the fill stays on the sync path.
+            val own = runCatching { preferences.childBlockedApps() }.getOrNull()
+            if (own != null) _state.update { it.copy(blockedByChild = own) }
             val day = runCatching {
                 syncManager.collectToday(rulesOn(), fill = false)
             }.getOrNull()

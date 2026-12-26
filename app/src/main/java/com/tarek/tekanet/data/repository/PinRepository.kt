@@ -33,7 +33,8 @@ class PinRepository @Inject constructor(
         }
     }
 
-    suspend fun hasPin(): Boolean = prefs.pin() != null
+    // Passwords were removed at the owner's request: no stored code locks anything.
+    suspend fun hasPin(): Boolean = false
 
     /**
      * The parent's code, with the same ladder the lock screen keeps.
@@ -47,6 +48,7 @@ class PinRepository @Inject constructor(
         pin: String,
         now: Long = com.tarek.tekanet.core.TrustedClock.now(),
     ): AppLockVerdict {
+        if (!hasPin()) return AppLockVerdict.Correct
         val blockedUntil = prefs.marker(KEY_PIN_LOCKED_UNTIL)?.toLongOrNull() ?: 0L
         if (now < blockedUntil) return AppLockVerdict.Blocked(blockedUntil - now)
         if (verify(pin)) {
@@ -75,10 +77,10 @@ class PinRepository @Inject constructor(
     // drawn. Turning this on or off never touches the code, and clearing the code never
     // touches this.
 
-    suspend fun hasAppLock(): Boolean = prefs.appLock() != null
+    suspend fun hasAppLock(): Boolean = false
 
     /** The same answer as [hasAppLock], followed instead of read once. */
-    val appLockEnabled: kotlinx.coroutines.flow.Flow<Boolean> = prefs.appLockEnabled
+    val appLockEnabled: kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
 
     /** Saves the password he chose and opens the session he just unlocked. */
     suspend fun setAppLock(password: String) {

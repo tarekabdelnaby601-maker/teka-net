@@ -109,9 +109,9 @@ fun ChildPermissionsPage(
         }
 
         if (state.missing.isNotEmpty()) {
-            SectionCard(title = stringResource(R.string.permissions_missing_section)) {
+            SectionCard(title = stringResource(R.string.permissions_step_title, state.missing.size)) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    state.missing.forEach { key ->
+                    state.missing.take(1).forEach { key ->
                         PermissionRow(
                             key = key,
                             granted = false,

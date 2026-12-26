@@ -1098,6 +1098,20 @@ class MonitoringService : Service() {
         }
         val bytes = apps.associate { it.packageName to it.wifiBytes }
         val blocked = AppLimits.blocked(settings = settings, bytesByPackage = bytes)
+        if (settings.perAppDataLimitsEnabled &&
+            com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.APP_CAP) &&
+            runCatching { preferences.dataNoticesEnabled() }.getOrDefault(true)
+        ) {
+            settings.perAppDataLimitsMb.forEach { (packageName, limitMb) ->
+                val used = bytes[packageName] ?: 0L
+                if (limitMb > 0 && packageName !in blocked.keys && used >= limitMb * 800_000L) {
+                    reportOnce("appNear:$date:$packageName") {
+                        notifications.showAppNearLimit(catalog.label(packageName))
+                    }
+                }
+            }
+        }
 
         // The block set is persisted before anything tells anyone: a Firestore add that
         // outlived the fifteen-second step used to abort this loop, so the child was told,

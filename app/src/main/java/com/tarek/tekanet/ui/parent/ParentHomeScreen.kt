@@ -50,6 +50,7 @@ import com.tarek.tekanet.core.asString
 import com.tarek.tekanet.domain.Size
 import com.tarek.tekanet.ui.components.ActionTile
 import com.tarek.tekanet.ui.components.AskForNotificationPermission
+import androidx.compose.material.icons.filled.Favorite
 import com.tarek.tekanet.ui.components.BarItem
 import com.tarek.tekanet.ui.components.BottomBar
 import com.tarek.tekanet.ui.components.ChildCard
@@ -106,8 +107,9 @@ data class ParentHomeActions(
 
 /** The three panels the bar switches between. Settings is a screen of its own. */
 private const val TAB_FAMILY = 0
-private const val TAB_ALERTS = 1
-private const val TAB_INDEX = 2
+private const val TAB_HEALTH = 1
+private const val TAB_ALERTS = 2
+private const val TAB_INDEX = 3
 
 /**
  * The one screen that turns on the parent phone's own usage access.
@@ -291,8 +293,6 @@ fun ParentHomeContent(
     val running = state.devices.any { it.device.monitoringActive || it.device.vpnActive }
     val missing = state.devices.mapNotNull { card ->
         when {
-            !card.device.usageAccessGranted ->
-                context.getString(R.string.status_missing_usage, card.device.displayName)
             !card.device.onWifi ->
                 context.getString(R.string.status_missing_off_wifi, card.device.displayName)
             card.cut -> context.getString(R.string.status_missing_cut, card.device.displayName)
@@ -312,6 +312,7 @@ fun ParentHomeContent(
             BottomBar(
                 items = listOf(
                     BarItem(stringResource(R.string.tab_family), Icons.Filled.Home),
+                    BarItem(stringResource(R.string.tab_health), Icons.Filled.Favorite),
                     BarItem(stringResource(R.string.tab_alerts), Icons.Filled.Notifications),
                     BarItem(stringResource(R.string.tab_settings), Icons.Filled.Settings),
                 ),
@@ -361,6 +362,84 @@ fun ParentHomeContent(
                 // said nothing about the week behind today's number.
                 // The chart and the week's total follow this choice; without it the page
                 // was fixed at seven days and the selector had nothing to select.
+                if (state.packageMb > 0 && state.monthMeasured) {
+                    val left = (state.packageMb * 1_000_000L - state.measuredBytes).coerceAtLeast(0L)
+                    Panel(palette = palette) {
+                        Text(
+                            text = stringResource(R.string.home_quota_left),
+                            style = TekText.label,
+                            color = palette.textSecondary,
+                        )
+                        Text(
+                            text = Size.format(left).asString(),
+                            style = TekText.display,
+                            color = palette.textPrimary,
+                        )
+                    }
+                }
+                if (state.forecastDate != null) {
+                    NoticeCard(
+                        text = stringResource(R.string.dash_forecast, state.forecastDate),
+                        tone = NoticeTone.Warning,
+                    )
+                }
+                DashSection(
+                    title = stringResource(R.string.parent_devices_title),
+                    accent = palette.tileDevices,
+                ) {
+                // One card per child: who, today, and whether they are protected.
+                if (state.devices.isNotEmpty()) {
+                    Panel(palette = palette) {
+                        state.devices.forEach { card ->
+                            val today = if (card.todayMeasured) {
+                                stringResource(R.string.child_today, Size.format(card.todayBytes).asString())
+                            } else {
+                                stringResource(R.string.child_today_unmeasured)
+                            }
+                            val protectedNow = card.device.monitoringActive || card.device.vpnActive
+                            ListRow(
+                                icon = Icons.Filled.Devices,
+                                title = card.device.displayName + " · " + card.device.deviceId.takeLast(4).uppercase(),
+                                meta = listOfNotNull(today, deviceDetail(card.device)).joinToString("، "),
+                                pill = when {
+                                    card.cut -> stringResource(R.string.child_state_cut) to PillTone.Blocked
+                                    protectedNow -> stringResource(R.string.child_state_protected) to PillTone.Allowed
+                                    else -> stringResource(R.string.child_state_off) to PillTone.Warning
+                                },
+                                onClick = { actions.onOpenDevice(card.device.deviceId) },
+                                palette = palette,
+                            )
+                        }
+                    }
+                }
+                if (state.devices.isEmpty() && !state.loading) {
+                    EmptyPanel(
+                        palette = palette,
+                        icon = Icons.Filled.Devices,
+                        title = stringResource(R.string.parent_devices_title),
+                        body = stringResource(R.string.parent_empty_body),
+                        actionLabel = stringResource(R.string.parent_add_device),
+                        onAction = actions.onAddDevice,
+                    )
+                } else {
+                    ActionTile(
+                        label = stringResource(R.string.parent_add_device),
+                        icon = Icons.Filled.Add,
+                        onClick = actions.onAddDevice,
+                        // The one primary action on this page wears the accent. A tile
+                        // colour here put the loudest blue on the screen around it.
+                        accent = palette.accent,
+                    )
+                }
+
+                // The alerts entry is part of the essentials, so it is drawn whether or
+                // not there is an alert: an empty slot at the foot of the page was the dead
+                // zone on a family with two phones.
+                }
+                DashSection(
+                    title = stringResource(R.string.child_home_usage_card),
+                    accent = palette.tileDevices,
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Space.x2),
@@ -433,110 +512,41 @@ fun ParentHomeContent(
                     }
                 }
 
-                // One card per child: who, today, and whether they are protected.
-                state.devices.forEach { card ->
-                    ChildCard(
-                        // The child's own initial: "تليفون يوسف" gives ي, not ت.
-                        initial = card.device.displayName.trim().split(" ").lastOrNull()
-                            ?.take(1)?.ifBlank { "؟" } ?: "؟",
-                        name = card.device.displayName,
-                        today = if (card.todayMeasured) {
-                            stringResource(R.string.child_today, Size.format(card.todayBytes).asString())
-                        } else {
-                            stringResource(R.string.child_today_unmeasured)
-                        },
-                        state = when {
-                            card.cut -> stringResource(R.string.child_state_cut)
-                            card.device.monitoringActive || card.device.vpnActive ->
-                                stringResource(R.string.child_state_protected)
-                            else -> stringResource(R.string.child_state_off)
-                        },
-                        stateTone = when {
-                            card.cut -> PillTone.Blocked
-                            card.device.monitoringActive || card.device.vpnActive -> PillTone.Allowed
-                            else -> PillTone.Warning
-                        },
-                        online = card.device.online,
-                        accent = palette.accent,
-                        // Three phones in his family are all called 2510ERA8BG. The tail of
-                        // the id is what tells them apart without opening each one.
-                        tag = card.device.deviceId.takeLast(4).uppercase(),
-                        detail = deviceDetail(card.device),
-                        onClick = { actions.onOpenDevice(card.device.deviceId) },
-                    )
                 }
+            }
 
-                if (state.devices.isEmpty() && !state.loading) {
+            TAB_HEALTH -> {
+                // Device health: only the phones that need something done.
+                val unhealthy = state.devices.mapNotNull { card ->
+                    val d = card.device
+                    val issues = listOfNotNull(
+                        context.getString(R.string.health_usage).takeIf { !d.usageAccessGranted },
+                        context.getString(R.string.health_vpn).takeIf { !d.vpnConsent },
+                        context.getString(R.string.health_notifications).takeIf { !d.notificationsGranted },
+                    )
+                    if (issues.isEmpty()) null else Triple(d.deviceId, d.displayName, issues.joinToString("، "))
+                }
+                if (unhealthy.isEmpty()) {
                     EmptyPanel(
                         palette = palette,
-                        icon = Icons.Filled.Devices,
-                        title = stringResource(R.string.parent_devices_title),
-                        body = stringResource(R.string.parent_empty_body),
-                        actionLabel = stringResource(R.string.parent_add_device),
-                        onAction = actions.onAddDevice,
+                        icon = Icons.Filled.Favorite,
+                        title = stringResource(R.string.health_title),
+                        body = stringResource(if (state.devices.isEmpty()) R.string.parent_empty_body else R.string.health_ok),
                     )
                 } else {
-                    ActionTile(
-                        label = stringResource(R.string.parent_add_device),
-                        icon = Icons.Filled.Add,
-                        onClick = actions.onAddDevice,
-                        // The one primary action on this page wears the accent. A tile
-                        // colour here put the loudest blue on the screen around it.
-                        accent = palette.accent,
-                    )
-                }
-
-                // The alerts entry is part of the essentials, so it is drawn whether or
-                // not there is an alert: an empty slot at the foot of the page was the dead
-                // zone on a family with two phones.
-                DashSection(
-                    title = stringResource(R.string.dash_alerts),
-                    // Amber means "something is wrong": an empty section is neutral.
-                    accent = if (state.alerts.isEmpty()) palette.tileTools else palette.tileAlerts,
-                ) {
-                    Panel(palette = palette, onClick = { tab = TAB_ALERTS }) {
-                        if (state.alerts.isEmpty()) {
+                    Panel(palette = palette) {
+                        unhealthy.forEach { (id, name, issues) ->
                             ListRow(
-                                icon = Icons.Filled.Notifications,
-                                title = stringResource(R.string.alerts_empty_title),
-                                meta = stringResource(R.string.alerts_empty_body),
-                                iconTint = palette.textSecondary,
-                                palette = palette,
-                            )
-                        } else {
-                            ListRow(
-                                icon = Icons.Filled.Notifications,
-                                title = com.tarek.tekanet.notifications.AlertText.describe(
-                                    context,
-                                    state.alerts.first(),
-                                ),
-                                meta = stringResource(R.string.alerts_more, state.alerts.size),
-                                iconTint = palette.warning,
+                                icon = Icons.Filled.Devices,
+                                title = name,
+                                meta = issues,
+                                onClick = { actions.onOpenDevice(id) },
                                 palette = palette,
                             )
                         }
                     }
                 }
-
-                // The last essentials-adjacent row: the whole index is one tap from the
-                // page itself, not only from the bar.
-                Panel(palette = palette, onClick = { tab = TAB_INDEX }) {
-                    ListRow(
-                        icon = Icons.Filled.Settings,
-                        title = stringResource(R.string.index_title),
-                        meta = stringResource(R.string.index_meta),
-                        palette = palette,
-                    )
-                }
-
-                if (state.forecastDate != null) {
-                    NoticeCard(
-                        text = stringResource(R.string.dash_forecast, state.forecastDate),
-                        tone = NoticeTone.Warning,
-                    )
-                }
             }
-
             TAB_ALERTS -> {
                 DashSection(
                     title = stringResource(R.string.dash_alerts),

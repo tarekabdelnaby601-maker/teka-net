@@ -1,5 +1,9 @@
 package com.tarek.tekanet.ui.child
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.tarek.tekanet.domain.enforcedBlocks
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -161,7 +165,16 @@ class ChildAppsViewModel @Inject constructor(
                     }
             }
             viewModelScope.launch {
-                usageRepository.observeCachedApps(deviceId, usageCollector.todayKey())
+                // Re-keyed every minute, so an open page moves to the new day after midnight.
+                flow {
+                    while (true) {
+                        emit(Unit)
+                        kotlinx.coroutines.delay(60_000)
+                    }
+                }
+                    .map { usageCollector.todayKey() }
+                    .distinctUntilChanged()
+                    .flatMapLatest { key -> usageRepository.observeCachedApps(deviceId, key) }
                     .retryWithBackoff()
                     // The list must never sit on its loading line for ever: if the day
                     // collector ends, the rows are drawn from what the phone already knows.

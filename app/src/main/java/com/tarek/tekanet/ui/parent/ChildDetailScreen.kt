@@ -150,6 +150,48 @@ fun ChildDetailContent(
 
         when (tab) {
             TAB_OVERVIEW -> {
+                Panel(palette = palette) {
+                    // The cut, where it belongs: a rule the parent can act on, written the
+                    // moment it is touched because it is an instruction to a phone.
+                    val manualCut = settings.cutMode == com.tarek.tekanet.data.model.CutMode.MANUAL
+                    SwitchRow(
+                        title = stringResource(R.string.hub_cut_manual),
+                        subtitle = stringResource(
+                            if (manualCut) R.string.hub_cut_manual_hint else R.string.hub_cut_auto_hint,
+                        ),
+                        checked = manualCut,
+                        enabled = state.settingsLoaded,
+                        onCheckedChange = { on ->
+                            actions.onSetCutMode(
+                                if (on) {
+                                    com.tarek.tekanet.data.model.CutMode.MANUAL
+                                } else {
+                                    com.tarek.tekanet.data.model.CutMode.AUTO
+                                },
+                            )
+                        },
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.hub_cut_switch),
+                        subtitle = stringResource(
+                            when {
+                                // Automatic first: every execution path cuts only on
+                                // MANUAL && cutInternet, so a document left with the switch
+                                // on by another build is not a cut, and the screen must not
+                                // say it is.
+                                !manualCut -> R.string.hub_cut_auto_disabled
+                                settings.cutInternet -> R.string.hub_cut_on
+                                else -> R.string.hub_cut_internet_on
+                            },
+                        ),
+                        // What the tunnel really does, not what the document stores: every
+                        // path cuts on MANUAL && cutInternet, so a leftover switch with the
+                        // mode on automatic is not a cut and must not look like one.
+                        checked = manualCut && settings.cutInternet,
+                        enabled = state.settingsLoaded && manualCut,
+                        onCheckedChange = { on -> actions.onSetCutInternet(on) },
+                    )
+                }
                 // One number, and it is the point of the screen.
                 Panel(palette = palette) {
                     Text(
@@ -327,48 +369,6 @@ fun ChildDetailContent(
                             palette = palette,
                         )
                     }
-                }
-                Panel(palette = palette) {
-                    // The cut, where it belongs: a rule the parent can act on, written the
-                    // moment it is touched because it is an instruction to a phone.
-                    val manualCut = settings.cutMode == com.tarek.tekanet.data.model.CutMode.MANUAL
-                    SwitchRow(
-                        title = stringResource(R.string.hub_cut_manual),
-                        subtitle = stringResource(
-                            if (manualCut) R.string.hub_cut_manual_hint else R.string.hub_cut_auto_hint,
-                        ),
-                        checked = manualCut,
-                        enabled = state.settingsLoaded,
-                        onCheckedChange = { on ->
-                            actions.onSetCutMode(
-                                if (on) {
-                                    com.tarek.tekanet.data.model.CutMode.MANUAL
-                                } else {
-                                    com.tarek.tekanet.data.model.CutMode.AUTO
-                                },
-                            )
-                        },
-                    )
-                    SwitchRow(
-                        title = stringResource(R.string.hub_cut_switch),
-                        subtitle = stringResource(
-                            when {
-                                // Automatic first: every execution path cuts only on
-                                // MANUAL && cutInternet, so a document left with the switch
-                                // on by another build is not a cut, and the screen must not
-                                // say it is.
-                                !manualCut -> R.string.hub_cut_auto_disabled
-                                settings.cutInternet -> R.string.hub_cut_on
-                                else -> R.string.hub_cut_internet_on
-                            },
-                        ),
-                        // What the tunnel really does, not what the document stores: every
-                        // path cuts on MANUAL && cutInternet, so a leftover switch with the
-                        // mode on automatic is not a cut and must not look like one.
-                        checked = manualCut && settings.cutInternet,
-                        enabled = state.settingsLoaded && manualCut,
-                        onCheckedChange = { on -> actions.onSetCutInternet(on) },
-                    )
                 }
                 Panel(palette = palette) {
                     var confirmRemove by remember { mutableStateOf(false) }

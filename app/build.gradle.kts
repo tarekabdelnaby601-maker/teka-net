@@ -58,8 +58,8 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 988
-        versionName = "0.9.88"
+        versionCode = 992
+        versionName = "0.9.92"
 
         // The email-link mails come back into the app on the project's own hosting domain,
         // which is only known once the Firebase config exists. Read from
@@ -71,7 +71,7 @@ android {
         manifestPlaceholders["emailLinkHost"] = firebaseProjectId().let { project ->
             if (project.isBlank()) "email-link.invalid" else "$project.firebaseapp.com"
         }
-        manifestPlaceholders["appLabel"] = "تكا نت"
+        manifestPlaceholders["appLabel"] = "Teka net"
 
     }
 
@@ -86,7 +86,7 @@ android {
         create("parent") {
             dimension = "app"
             applicationId = "com.tarek.tekanet"
-            manifestPlaceholders["appLabel"] = "تكا نت"
+            manifestPlaceholders["appLabel"] = "Teka net"
             // The other app in this family, which the parent's phone also publishes: the
             // update document is keyed by package, and the publisher has to know which
             // package an APK it picked is allowed to be.
@@ -95,7 +95,7 @@ android {
         create("child") {
             dimension = "app"
             applicationId = "com.tarek.tekanet.child"
-            manifestPlaceholders["appLabel"] = "تكا نت - الطفل"
+            manifestPlaceholders["appLabel"] = "Teka net - الطفل"
             buildConfigField("String", "SIBLING_PACKAGE", "\"com.tarek.tekanet\"")
         }
     }

@@ -120,13 +120,6 @@ fun SettingsIndexContent(
 
         DashSection(title = stringResource(R.string.index_group_device), accent = palette.tileDevices) {
             Panel(palette = palette) {
-                ListRow(
-                    icon = Icons.Filled.Password,
-                    title = stringResource(R.string.pin_card_title),
-                    meta = stringResource(R.string.index_code_meta),
-                    onClick = actions.onOpenControlCode,
-                    palette = palette,
-                )
                 // Trying the child side on this phone, without a second device and without
                 // a second account. Behind the control code, and it changes nothing outside
                 // this phone: the family, the stored role and the account stay put.

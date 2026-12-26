@@ -63,7 +63,7 @@
     <string name="join_blocked">التليفون ده مربوط بالفعل.</string>
 
     <!-- Parent home -->
-    <string name="parent_title">لوحة التحكم</string>
+    <string name="parent_title">Teka net</string>
     <string name="parent_family">%1$s</string>
     <string name="parent_devices_title">الأجهزة</string>
     <string name="parent_add_device">كود ربط جديد</string>
@@ -1037,9 +1037,9 @@
     <string name="device_missing_notifications">التنبيهات مقفولة</string>
     <string name="device_last_seen">آخر مرة %1$s</string>
     <string name="device_never_seen">لسه ما اتصلش</string>
-    <string name="monitoring_protection_down">الحماية متوقفة: الفلتر مش شغال. افتح تطبيق تكا نت وشغّله.</string>
+    <string name="monitoring_protection_down">الحماية متوقفة: الفلتر مش شغال. افتح تطبيق Teka net وشغّله.</string>
     <string name="child_status_battery_missing">النظام ممكن يوقف الحماية عشان البطارية. خلي التطبيق يشتغل من غير ما يتوقف.</string>
-    <string name="child_home_title">تكا نت</string>
+    <string name="child_home_title">Teka net</string>
     <string name="speed_test_start">ابدأ القياس</string>
     <string name="preview_child_title">وضع الطفل للتجربة</string>
     <string name="preview_child_meta_off">جرب التطبيق زي ما الولد هيشوفه، من غير تليفون تاني</string>
@@ -1092,7 +1092,7 @@
     <string name="settings_parent_only">الحاجة دي على تليفون الأب بس.</string>
     <string name="dash_range_week">7 أيام</string>
     <string name="dash_range_month">30 يوم</string>
-    <string name="notif_title">تكا نت</string>
+    <string name="notif_title">Teka net</string>
 <string name="app_lock_link_label">الصق الرابط من الرسالة</string>
     <string name="app_lock_link_use">افتح الرابط</string>
     <string name="app_lock_link_rejected">الرابط مش مقبول. اطلب واحد جديد.</string>
@@ -1145,4 +1145,14 @@
     <string name="st_x_tunnel_decision_stale">— القرار ده أقدم من حالة النفق دلوقتي</string>
     <string name="st_x_tunnel_decision_none">النفق دلوقتي=%1$s · لسه مفيش قرار محسوب على الجهاز ده.</string>
 
+    <string name="notif_app_near_title">قربت من الحد</string>
+    <string name="notif_app_near_text">%1$s وصل 80%% من حده النهارده.</string>
+    <string name="permissions_step_title">فعّل الإذن ده (فاضل %1$d)</string>
+    <string name="health_title">صحة الأجهزة</string>
+    <string name="health_usage">إذن الاستخدام مقفول</string>
+    <string name="health_vpn">إذن الـ VPN مش متوافق عليه</string>
+    <string name="health_notifications">الإشعارات مقفولة</string>
+    <string name="tab_health">الصحة</string>
+    <string name="health_ok">كل الأجهزة سليمة.</string>
+    <string name="home_quota_left">فاضل من باقة الشهر</string>
 </resources>
