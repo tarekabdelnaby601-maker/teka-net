@@ -177,17 +177,6 @@ fun SettingsScreen(
             )
         }
 
-        // ---- the way into the rest
-        SecondaryButton(
-            text = stringResource(R.string.settings_diagnostics),
-            onClick = onOpenDiagnostics,
-        )
-        onOpenFeatures?.let { open ->
-            SecondaryButton(
-                text = stringResource(R.string.settings_features),
-                onClick = open,
-            )
-        }
         Spacer(Modifier.height(8.dp))
     }
 

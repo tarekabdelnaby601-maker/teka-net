@@ -154,6 +154,8 @@ class ParentHomeViewModel @Inject constructor(
         val readFailed: Boolean = false,
         val forecastDate: String? = null,
         val topApps: List<AppUsage> = emptyList(),
+        /** Heaviest apps this week, each with the name of the phone it ran on. */
+        val homeApps: List<Pair<AppUsage, String>> = emptyList(),
         val alerts: List<DeviceAlert> = emptyList(),
         val error: UiText? = null,
         val publishingUpdate: Boolean = false,
@@ -424,6 +426,10 @@ class ParentHomeViewModel @Inject constructor(
                 parentUsageGranted = parentDevice?.usageAccessGranted ?: false,
                 forecastDate = Limits.forecastDate(packageMb, measuredMb, dailyAverage),
                 topApps = AppRollup.topApps(rangeDaysList, 5),
+                homeApps = monitored.flatMap { device ->
+                    AppRollup.topApps(rangeDaysList.filter { it.deviceId == device.deviceId }, 5)
+                        .map { it to device.displayName }
+                }.sortedByDescending { it.first.totalBytes }.take(6),
             )
         }
     }

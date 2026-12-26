@@ -42,7 +42,8 @@ fun AppAvatar(
     size: Dp = 44.dp,
 ) {
     val shape = RoundedCornerShape(size / 4)
-    val bitmap = remember(png) { decode(png) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bitmap = remember(png, packageName) { decode(png) ?: installedIcon(context, packageName) }
 
     Box(
         modifier = modifier
@@ -72,6 +73,15 @@ fun AppAvatar(
         }
     }
 }
+
+private fun installedIcon(context: android.content.Context, packageName: String): ImageBitmap? =
+    runCatching {
+        val drawable = context.packageManager.getApplicationIcon(packageName)
+        val bitmap = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, 96, 96)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        bitmap.asImageBitmap()
+    }.getOrNull()
 
 private fun decode(png: String?): ImageBitmap? {
     if (png.isNullOrBlank()) return null

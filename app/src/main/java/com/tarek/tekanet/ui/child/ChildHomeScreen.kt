@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.tarek.tekanet.ui.theme.Space
@@ -246,6 +247,7 @@ fun ChildHomeContent(
     // cannot reach, so without this row the phone would be stuck in the child's side.
     var exitDialog by remember { mutableStateOf(false) }
     ScreenScaffold(
+        onRefresh = actions.onRefresh,
         title = stringResource(R.string.child_home_title),
         subtitle = state.familyName.takeIf { it.isNotBlank() },
         // The chosen design has two destinations on the child's side, home and apps,
@@ -317,7 +319,12 @@ fun ChildHomeContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(Radius.lg))
-                .background(Brush.linearGradient(listOf(Color(0xFF0E5F52), Color(0xFF1546B0))))
+                .background(
+                    com.tarek.tekanet.ui.components.heroBrush(
+                        state.monthBytes,
+                        if (state.quotaEnabled) state.quotaBytes else 0L,
+                    ),
+                )
                 .padding(20.dp),
         ) {
             if (state.loading) {
@@ -339,12 +346,7 @@ fun ChildHomeContent(
                 val rangeQuota = rangeQuotaBytes(state)
                 // Colour is the month against the month's quota, whatever the selector
                 // shows: a quiet day inside a month that is nearly gone is still a warning.
-                val warn = com.tarek.tekanet.domain.RangeMath.warning(state.monthBytes, state.quotaBytes)
-                val ringColor = if (warn == com.tarek.tekanet.domain.RangeMath.Warning.NONE) {
-                    Color.White
-                } else {
-                    warningColor(state.monthBytes, state.quotaBytes)
-                }
+                val ringColor = Color.White
                 RingGauge(
                     progress = if (rangeQuota > 0L) {
                         state.rangeBytes.toFloat() / rangeQuota.toFloat()
@@ -506,7 +508,7 @@ fun ChildHomeContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                state.topApps.forEach { app ->
+                state.topApps.take(5).forEach { app ->
                     TopAppRow(app = app)
                 }
             }
@@ -735,6 +737,26 @@ private fun ExitPreviewDialog(
 
 @Composable
 internal fun ChildSpeedTestCard(
+    state: ChildHomeViewModel.SpeedTestState,
+    onWifi: Boolean,
+    onRun: () -> Unit,
+) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (open || state == ChildHomeViewModel.SpeedTestState.Running) {
+        SpeedTestBody(state, onWifi, onRun)
+    } else {
+        SectionCard {
+            com.tarek.tekanet.ui.components.ListRow(
+                icon = Icons.Filled.Speed,
+                title = stringResource(R.string.speed_test_title),
+                onClick = { open = true },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpeedTestBody(
     state: ChildHomeViewModel.SpeedTestState,
     onWifi: Boolean,
     onRun: () -> Unit,

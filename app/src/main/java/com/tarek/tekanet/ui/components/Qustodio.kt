@@ -1,5 +1,10 @@
 package com.tarek.tekanet.ui.components
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -126,7 +131,7 @@ fun ListRow(
                     Modifier
                 },
             )
-            .padding(horizontal = Space.x2, vertical = Space.x2),
+            .padding(horizontal = Space.x1, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconTile(icon = icon, tint = iconTint ?: palette.accent)
@@ -159,7 +164,7 @@ fun IconTile(
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
-    size: Int = 40,
+    size: Int = 32,
 ) {
     Box(
         modifier = modifier
@@ -246,8 +251,16 @@ fun ChildCard(
     /** What is wrong with this phone, in the parent's words, or null when nothing is. */
     detail: String? = null,
     palette: Palette = LocalPalette.current,
+    cut: Boolean = false,
+    /** Present: a round button that cuts or restores this phone's internet. */
+    onToggleCut: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Panel(palette = palette, onClick = onClick) {
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    val press = Modifier
+        .clip(RoundedCornerShape(Radius.md))
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    Panel(palette = palette, modifier = press) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -285,6 +298,25 @@ fun ChildCard(
                 }
             }
             StatePill(text = state, tone = stateTone, palette = palette)
+            if (onToggleCut != null) {
+                Spacer(Modifier.width(Space.x3))
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(if (cut) palette.danger else palette.positive)
+                        .clickable(onClick = onToggleCut),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (cut) Icons.Filled.WifiOff else Icons.Filled.Wifi,
+                        contentDescription = androidx.compose.ui.res.stringResource(
+                            if (cut) com.tarek.tekanet.R.string.ds_restore else com.tarek.tekanet.R.string.ds_cut,
+                        ),
+                        tint = Color.White,
+                    )
+                }
+            }
         }
     }
 }
@@ -398,18 +430,47 @@ fun BottomBar(
     selected: Int,
     onSelect: (Int) -> Unit,
     palette: Palette = LocalPalette.current,
+    /** The item drawn as a round raised button, or -1 for none. */
+    center: Int = -1,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(palette.raised)
-            .border(1.dp, palette.hairline)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .shadow(8.dp, RoundedCornerShape(28.dp), clip = false)
+            .background(palette.raised, RoundedCornerShape(28.dp))
+            .border(1.dp, palette.hairline, RoundedCornerShape(28.dp))
             .padding(vertical = Space.x2),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { index, item ->
             val active = index == selected
+            if (index == center) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .offset(y = (-14).dp)
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(Color(0xFF0E5F52), Color(0xFF1546B0)),
+                                ),
+                            )
+                            .border(
+                                if (active) 3.dp else 0.dp,
+                                if (active) palette.accent.copy(alpha = 0.35f) else Color.Transparent,
+                                CircleShape,
+                            )
+                            .clickable { onSelect(index) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(item.icon, item.label, tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
+                }
+                return@forEachIndexed
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)

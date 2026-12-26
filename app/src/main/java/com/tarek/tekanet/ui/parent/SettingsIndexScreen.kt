@@ -83,13 +83,6 @@ fun SettingsIndexContent(
                     onClick = actions.onOpenSettings,
                     palette = palette,
                 )
-                ListRow(
-                    icon = Icons.Filled.Lock,
-                    title = stringResource(R.string.index_app_lock),
-                    meta = stringResource(R.string.index_app_lock_meta),
-                    onClick = actions.onOpenSettings,
-                    palette = palette,
-                )
             }
         }
 
@@ -100,13 +93,6 @@ fun SettingsIndexContent(
                     title = stringResource(R.string.reports_hub),
                     meta = stringResource(R.string.index_report_meta),
                     onClick = actions.onOpenReport,
-                    palette = palette,
-                )
-                ListRow(
-                    icon = Icons.Filled.DataUsage,
-                    title = stringResource(R.string.package_title),
-                    meta = stringResource(R.string.index_package_meta),
-                    onClick = actions.onOpenPackage,
                     palette = palette,
                 )
             }
@@ -165,13 +151,6 @@ fun SettingsIndexContent(
         DashSection(title = stringResource(R.string.index_group_diagnostics), accent = palette.tileChart) {
             Panel(palette = palette) {
                 ListRow(
-                    icon = Icons.Filled.BugReport,
-                    title = stringResource(R.string.index_diagnostics_row),
-                    meta = stringResource(R.string.index_diagnostics_meta),
-                    onClick = actions.onOpenSelfTest,
-                    palette = palette,
-                )
-                ListRow(
                     icon = Icons.Filled.Security,
                     title = stringResource(R.string.self_test_entry),
                     meta = stringResource(R.string.index_self_test_meta),
@@ -216,11 +195,6 @@ fun SettingsIndexContent(
             )
         }
 
-        Text(
-            text = stringResource(R.string.index_footer),
-            style = TekText.micro,
-            color = palette.textTertiary,
-        )
         Spacer(Modifier.height(Space.x2))
     }
 }

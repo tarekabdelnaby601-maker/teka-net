@@ -25,6 +25,12 @@ class WifiTimeTracker @Inject constructor(
 ) {
     private val mutex = Mutex()
 
+    private companion object {
+        const val SINCE = "wifiSince"
+        /** Longest silence still counted as one stretch: two missed 15-minute syncs. */
+        const val MAX_GAP_MILLIS = 30L * 60L * 1000L
+    }
+
     /** When the current Wi-Fi stretch began, or 0 when the phone is not on Wi-Fi. */
     @Volatile
     private var connectedSince: Long = 0L
@@ -44,12 +50,21 @@ class WifiTimeTracker @Inject constructor(
     }
 
     suspend fun onConnected(now: Long = com.tarek.tekanet.core.TrustedClock.now()) = mutex.withLock {
-        if (connectedSince == 0L) connectedSince = now
+        if (connectedSince == 0L) {
+            // The process is often killed between two syncs, and a stretch held only in
+            // memory started again from zero each time. A recent stamp is picked up.
+            val saved = preferences.marker(SINCE)?.toLongOrNull() ?: 0L
+            connectedSince = if (saved in 1..now && now - saved <= MAX_GAP_MILLIS) saved else now
+        }
+        // Saves what has run so far and stamps this instant.
+        flushLocked(now)
+        preferences.setMarker(SINCE, connectedSince.toString())
     }
 
     suspend fun onDisconnected(now: Long = com.tarek.tekanet.core.TrustedClock.now()) = mutex.withLock {
         flushLocked(now)
         connectedSince = 0L
+        preferences.setMarker(SINCE, "0")
     }
 
     /** Adds the stretch so far to its days and keeps counting from now. */
@@ -86,6 +101,7 @@ class WifiTimeTracker @Inject constructor(
             from = end
         }
         connectedSince = now
+        preferences.setMarker(SINCE, now.toString())
     }
 
     private fun dateKey(millis: Long): String {

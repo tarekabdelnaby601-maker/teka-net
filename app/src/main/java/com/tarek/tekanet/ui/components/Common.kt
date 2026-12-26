@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.components
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TextButton
 import com.tarek.tekanet.ui.theme.LocalPalette
 import androidx.compose.ui.text.font.FontWeight
@@ -148,8 +149,47 @@ fun ScreenScaffold(
     scrollable: Boolean = true,
     /** Chrome pinned under the scrolling area: the app's one bottom bar lives here. */
     bottomBar: (@Composable () -> Unit)? = null,
+    /** Present: pulling down from the top re-reads the screen. */
+    onRefresh: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val refresh by androidx.compose.runtime.rememberUpdatedState(onRefresh)
+    var pulled by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var refreshing by remember { mutableStateOf(false) }
+    val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 90.dp.toPx() }
+    androidx.compose.runtime.LaunchedEffect(refreshing) {
+        if (refreshing) {
+            kotlinx.coroutines.delay(1200)
+            refreshing = false
+        }
+    }
+    val pull = remember(threshold) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): Offset {
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.Drag) {
+                    pulled = if (available.y > 0f) pulled + available.y else 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(
+                available: androidx.compose.ui.unit.Velocity,
+            ): androidx.compose.ui.unit.Velocity {
+                if (pulled > threshold && !refreshing) {
+                    refresh?.let {
+                        refreshing = true
+                        it()
+                    }
+                }
+                pulled = 0f
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
     val reduceMotion = rememberReduceMotion()
     val stagger = remember { CardStaggerState() }
     val dark = LocalDarkTheme.current
@@ -172,8 +212,8 @@ fun ScreenScaffold(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                 ) {
                     var showHelp by remember { mutableStateOf(false) }
                     if (title == null && onBack != null) {
@@ -196,8 +236,8 @@ fun ScreenScaffold(
                             modifier = Modifier.weight(1f),
                             text = title,
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                fontSize = 20.sp,
-                                lineHeight = 30.sp,
+                                fontSize = 18.sp,
+                                lineHeight = 26.sp,
                                 fontWeight = FontWeight.ExtraBold,
                             ),
                             color = MaterialTheme.colorScheme.onBackground,
@@ -219,13 +259,16 @@ fun ScreenScaffold(
                     }
                 }
                 LocalHeaderTabs.current?.invoke()
-                DividerLine()
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(6.dp))
 
+                if (onRefresh != null && (refreshing || pulled > threshold / 3)) {
+                    androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        .then(if (onRefresh != null) Modifier.nestedScroll(pull) else Modifier)
                         .padding(horizontal = 16.dp)
                         .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -309,7 +352,7 @@ fun SectionCard(
             .fillMaxWidth()
             .cardEntrance(index)
             .clip(shape)
-            .drawBehind { drawCardSurface(dark, small = false) }
+            .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, if (dark) Hairline else MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -391,8 +434,8 @@ fun SecondaryButton(
             .heightIn(min = 44.dp)
             .pressScale(interaction)
             .clip(shape)
-            .drawBehind { drawCardSurface(dark, small = true) }
-            .border(1.dp, Color(0xFFC5CDDD), shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -662,4 +705,15 @@ fun NumberStepper(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         ) { Text("+") }
     }
+}
+
+/** The big card's colour: calm, orange from 80% of the quota, red once it is used up. */
+fun heroBrush(used: Long, total: Long): androidx.compose.ui.graphics.Brush {
+    val fraction = if (total > 0L) used.toDouble() / total else 0.0
+    val colors = when {
+        fraction >= 1.0 -> listOf(0xFFA3201D, 0xFF6E1210)
+        fraction >= 0.8 -> listOf(0xFF8A4B00, 0xFFB45F06)
+        else -> listOf(0xFF0E5F52, 0xFF1546B0)
+    }.map { androidx.compose.ui.graphics.Color(it) }
+    return androidx.compose.ui.graphics.Brush.linearGradient(colors)
 }

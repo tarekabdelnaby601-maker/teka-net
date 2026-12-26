@@ -207,13 +207,14 @@ fun ProgressBar(
     LaunchedEffect(safe, reduce) {
         if (reduce) animated.snapTo(safe) else animated.animateTo(safe, tween(500, easing = FastOutSlowInEasing))
     }
+    val track = LocalPalette.current.track
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(8.dp),
     ) {
         drawRoundRect(
-            color = Color(0xFFE6E9F0),
+            color = track,
             size = size,
             cornerRadius = CornerRadius(size.height / 2f),
         )

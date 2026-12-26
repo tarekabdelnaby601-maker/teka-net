@@ -211,7 +211,32 @@ val LightPalette = Palette(
 )
 
 /** The approved design is light only, so both names are the same palette. */
-val DarkPalette = LightPalette
+val DarkPalette = LightPalette.copy(
+    base = Color(0xFF0F1417),
+    raised = Color(0xFF192024),
+    raisedHigh = Color(0xFF212A2F),
+    sunken = Color(0xFF273136),
+    hairline = Color(0xFF2E393F),
+    textPrimary = Color(0xFFE8EEF0),
+    textSecondary = Color(0xFFB4C0C6),
+    textTertiary = Color(0xFF8C9AA2),
+    accent = Color(0xFF5CCBB0),
+    onAccent = Color(0xFF00201A),
+    accentAlt = Color(0xFF8FB0FF),
+    positive = Color(0xFF2E9B68),
+    warning = Color(0xFFF0A855),
+    danger = Color(0xFFE0605C),
+    tileData = Color(0xFF8FB0FF),
+    tilePackage = Color(0xFF5CCBB0),
+    tileDevices = Color(0xFF8FB0FF),
+    tileAlerts = Color(0xFFF0A855),
+    tileChart = Color(0xFF5CCBB0),
+    tileTools = Color(0xFFB4C0C6),
+    tileLock = Color(0xFFE0605C),
+    glowTop = Color(0xFF0F1417),
+    glowBottom = Color(0xFF0F1417),
+    track = Color(0xFF273136),
+)
 
 /**
  * The palette in force. Read it, never a literal: a screen that names a colour is a screen
@@ -308,23 +333,22 @@ fun EmptyPanel(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Panel(palette = palette, level = Surface.Flat) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .background(palette.accent.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(Space.x3))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = TekText.label, color = palette.textPrimary)
-                Text(body, style = TekText.micro, color = palette.textTertiary)
-            }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = Space.x6),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.x3),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .clip(RoundedCornerShape(Radius.pill))
+                .background(palette.accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(40.dp))
         }
+        Text(title, style = TekText.title, color = palette.textPrimary, textAlign = TextAlign.Center)
+        Text(body, style = TekText.body, color = palette.textTertiary, textAlign = TextAlign.Center)
         if (actionLabel != null && onAction != null) {
             androidx.compose.material3.TextButton(onClick = onAction) {
                 Text(actionLabel, style = TekText.label, color = palette.accent)
@@ -336,15 +360,15 @@ fun EmptyPanel(
 /** A screen that is still reading says so in the same place its content will appear. */
 @Composable
 fun LoadingPanel(palette: Palette, label: String, lines: Int = 3) {
-    Panel(palette = palette, level = Surface.Flat) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.x3)) {
         Text(label, style = TekText.label, color = palette.textSecondary)
         repeat(lines) { index ->
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(if (index == lines - 1) 0.6f else 1f)
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .background(palette.textPrimary.copy(alpha = 0.06f)),
+                    .fillMaxWidth()
+                    .height(if (index == 0) 140.dp else 72.dp)
+                    .clip(RoundedCornerShape(Radius.md))
+                    .background(palette.textPrimary.copy(alpha = 0.07f)),
             )
         }
     }

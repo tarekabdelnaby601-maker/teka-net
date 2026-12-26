@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 private val DarkColors = darkColorScheme(
     primary = DarkPalette.accent,
     onPrimary = DarkPalette.onAccent,
-    primaryContainer = DarkPalette.tileDevices,
+    primaryContainer = DarkPalette.sunken,
     onPrimaryContainer = DarkPalette.textPrimary,
     secondary = DarkPalette.accentAlt,
     onSecondary = DarkPalette.onAccent,
@@ -40,10 +40,10 @@ private val DarkColors = darkColorScheme(
     surfaceVariant = DarkPalette.raisedHigh,
     onSurfaceVariant = DarkPalette.textSecondary,
     surfaceContainer = DarkPalette.raised,
-    surfaceContainerHigh = InkCardSmallTop,
-    outline = TextFaint,
-    outlineVariant = Hairline,
-    error = Danger,
+    surfaceContainerHigh = DarkPalette.raisedHigh,
+    outline = DarkPalette.textTertiary,
+    outlineVariant = DarkPalette.hairline,
+    error = DarkPalette.danger,
     onError = Color(0xFF2A0505),
     errorContainer = Color(0xFF3A1111),
     onErrorContainer = Color(0xFFFFD9D9),
@@ -94,13 +94,13 @@ val TekaNetShapes = Shapes(
  */
 @Composable
 fun TekaNetTheme(
-    darkTheme: Boolean = false,
+    darkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkColors else LightColors
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
-        LocalDarkTheme provides darkTheme,
+        LocalDarkTheme provides false,
         LocalPalette provides if (darkTheme) DarkPalette else LightPalette,
     ) {
         MaterialTheme(

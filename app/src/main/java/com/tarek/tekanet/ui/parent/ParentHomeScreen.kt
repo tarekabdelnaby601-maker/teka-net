@@ -1,5 +1,8 @@
 package com.tarek.tekanet.ui.parent
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.sp
@@ -83,6 +86,7 @@ import com.tarek.tekanet.ui.theme.TekText
  * and looked at without a phone, a Hilt graph or a family behind it.
  */
 data class ParentHomeActions(
+    val onRefresh: () -> Unit = {},
     val onAddDevice: () -> Unit = {},
     /** Opens the control-code dialog that flips this phone to the child's side. */
     val onTogglePreview: () -> Unit = {},
@@ -115,6 +119,10 @@ private const val TAB_FAMILY = 0
 private const val TAB_HEALTH = 1
 private const val TAB_ALERTS = 2
 private const val TAB_INDEX = 3
+private const val TAB_HOME = 4
+
+/** Left to right in code order; the middle one is the round home button. */
+private val BAR_ORDER = listOf(TAB_FAMILY, TAB_HEALTH, TAB_HOME, TAB_ALERTS, TAB_INDEX)
 
 /**
  * The one screen that turns on the parent phone's own usage access.
@@ -185,6 +193,7 @@ fun ParentHomeScreen(
         state = state,
         ownUpdate = ownUpdate,
         actions = ParentHomeActions(
+            onRefresh = { viewModel.refresh() },
             onAddDevice = onAddDevice,
             onOpenSettings = onOpenSettings,
             onLock = { viewModel.lock(); onLock() },
@@ -294,11 +303,14 @@ fun ParentHomeContent(
 ) {
     val palette = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    var tab by remember { mutableIntStateOf(TAB_FAMILY) }
+    // Saveable: coming back from a screen opened here lands on the same tab.
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(TAB_HOME) }
+    androidx.activity.compose.BackHandler(enabled = tab != TAB_HOME) { tab = TAB_HOME }
     var logged by remember { mutableIntStateOf(0) }
     val everyone = stringResource(R.string.log_everyone)
 
     ScreenScaffold(
+        onRefresh = actions.onRefresh,
         title = stringResource(R.string.parent_title),
         subtitle = if (tab == TAB_INDEX && state.familyName.isNotBlank()) {
             stringResource(R.string.parent_family, state.familyName)
@@ -308,13 +320,15 @@ fun ParentHomeContent(
         bottomBar = {
             BottomBar(
                 items = listOf(
-                    BarItem(stringResource(R.string.tab_family), Icons.Filled.Home),
+                    BarItem(stringResource(R.string.tab_family), Icons.Filled.Devices),
                     BarItem(stringResource(R.string.tab_health), Icons.Filled.Favorite),
+                    BarItem(stringResource(R.string.tab_home), Icons.Filled.Home),
                     BarItem(stringResource(R.string.tab_alerts), Icons.Filled.Notifications),
                     BarItem(stringResource(R.string.tab_settings), Icons.Filled.Settings),
                 ),
-                selected = tab,
-                onSelect = { tab = it },
+                selected = BAR_ORDER.indexOf(tab),
+                onSelect = { tab = BAR_ORDER[it] },
+                center = BAR_ORDER.indexOf(TAB_HOME),
             )
         },
     ) {
@@ -330,42 +344,118 @@ fun ParentHomeContent(
         }
 
         when (tab) {
-            TAB_FAMILY -> {
+            TAB_HOME -> {
                 if (state.loading && state.devices.isEmpty()) {
                     LoadingPanel(palette = palette, label = stringResource(R.string.dash_loading))
                 }
-                if (state.packageMb > 0 && state.monthMeasured) {
-                    val total = state.packageMb * 1_000_000L
-                    val left = (total - state.measuredBytes).coerceAtLeast(0L)
-                    Panel(palette = palette, onClick = actions.onOpenPackage) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = stringResource(R.string.ds_month),
-                                modifier = Modifier.weight(1f),
-                                style = TekText.label,
-                                color = palette.textSecondary,
-                            )
-                            Text(
-                                text = stringResource(R.string.ds_of, Size.format(total).asString()),
-                                style = TekText.label,
-                                color = palette.textSecondary,
+                val total = state.packageMb * 1_000_000L
+                var appeared by remember { mutableStateOf(false) }
+                androidx.compose.runtime.LaunchedEffect(Unit) { appeared = true }
+                val grow by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (appeared) 1f else 0f,
+                    animationSpec = androidx.compose.animation.core.tween(800),
+                    label = "heroGrow",
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(com.tarek.tekanet.ui.components.heroBrush(state.measuredBytes, total))
+                        .clickable(onClick = actions.onOpenPackage)
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.x2),
+                ) {
+                    Text(stringResource(R.string.home_used), style = TekText.label, color = Color.White)
+                    Text(
+                        text = if (state.monthMeasured) Size.format((state.measuredBytes * grow.toDouble()).toLong()).asString() else "—",
+                        style = TekText.display,
+                        color = Color.White,
+                    )
+                    if (total > 0L) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.White.copy(alpha = 0.25f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth((state.measuredBytes.toFloat() / total).coerceIn(0f, 1f) * grow)
+                                    .background(Color.White),
                             )
                         }
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = stringResource(R.string.home_package, Size.format(total).asString()),
+                                modifier = Modifier.weight(1f),
+                                style = TekText.label,
+                                color = Color.White,
+                            )
+                            if (state.monthMeasured) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.ds_left,
+                                        Size.format((total - state.measuredBytes).coerceAtLeast(0L)).asString(),
+                                    ),
+                                    style = TekText.label,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    } else {
+                        Text(stringResource(R.string.ds_set_package), style = TekText.label, color = Color.White)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.x3)) {
+                    Panel(palette = palette, modifier = Modifier.weight(1f), onClick = { tab = TAB_FAMILY }) {
+                        Text(stringResource(R.string.home_online), style = TekText.micro, color = palette.textSecondary)
                         Text(
-                            text = stringResource(R.string.ds_left, Size.format(left).asString()),
-                            style = TekText.display,
+                            "${state.devices.count { it.device.online }} / ${state.devices.size}",
+                            style = TekText.title,
                             color = palette.textPrimary,
                         )
-                        ProgressBar(
-                            fraction = state.measuredBytes.toFloat() / total.toFloat(),
-                            color = palette.accent,
-                        )
                     }
-                } else {
-                    SecondaryButton(
-                        text = stringResource(R.string.ds_set_package),
-                        onClick = actions.onOpenPackage,
-                    )
+                    Panel(palette = palette, modifier = Modifier.weight(1f), onClick = { tab = TAB_ALERTS }) {
+                        Text(stringResource(R.string.tab_alerts), style = TekText.micro, color = palette.textSecondary)
+                        Text("${state.alerts.size}", style = TekText.title, color = palette.textPrimary)
+                    }
+                }
+                if (state.homeApps.isNotEmpty()) {
+                    Panel(palette = palette) {
+                        Text(stringResource(R.string.home_top_apps), style = TekText.title, color = palette.textPrimary)
+                        state.homeApps.forEach { (app, deviceName) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Space.x3),
+                            ) {
+                                com.tarek.tekanet.ui.components.AppAvatar(
+                                    packageName = app.packageName,
+                                    label = app.label,
+                                    png = null,
+                                    size = 36.dp,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(app.label, style = TekText.body, color = palette.textPrimary, maxLines = 1)
+                                    Text(deviceName, style = TekText.micro, color = palette.textTertiary, maxLines = 1)
+                                }
+                                Text(
+                                    Size.format(app.totalBytes).asString(),
+                                    style = TekText.label,
+                                    color = palette.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            TAB_FAMILY -> {
+                if (state.loading && state.devices.isEmpty()) {
+                    LoadingPanel(palette = palette, label = stringResource(R.string.dash_loading))
                 }
                 if (state.forecastDate != null) {
                     NoticeCard(
@@ -401,7 +491,9 @@ fun ParentHomeContent(
                         }
                         val protectedNow = card.device.monitoringActive || card.device.vpnActive
                         Column(verticalArrangement = Arrangement.spacedBy(Space.x2)) {
+                            var menu by remember { mutableStateOf(false) }
                             ChildCard(
+                                onLongClick = { menu = true },
                                 initial = card.device.displayName.take(1),
                                 name = card.device.displayName,
                                 today = today,
@@ -420,7 +512,32 @@ fun ParentHomeContent(
                                 onClick = { actions.onOpenDevice(card.device.deviceId) },
                                 detail = deviceDetail(card.device),
                                 palette = palette,
+                                cut = card.cut,
+                                onToggleCut = {
+                                    CutLog.add(context, card.device.displayName, !card.cut)
+                                    logged++
+                                    actions.onCutOne(card.device.deviceId, !card.cut)
+                                },
                             )
+                            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(if (card.cut) R.string.ds_restore else R.string.ds_cut)) },
+                                    onClick = {
+                                        menu = false
+                                        CutLog.add(context, card.device.displayName, !card.cut)
+                                        logged++
+                                        actions.onCutOne(card.device.deviceId, !card.cut)
+                                    },
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.menu_rename)) },
+                                    onClick = { menu = false; actions.onOpenDevice(card.device.deviceId) },
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.reports_hub)) },
+                                    onClick = { menu = false; actions.onOpenReport() },
+                                )
+                            }
                             val quota = card.device.settings.wifiQuotaMb * 1_000_000L
                             val used = card.monthBytes
                             if (quota > 0L && used != null) {
@@ -443,14 +560,6 @@ fun ParentHomeContent(
                                     },
                                 )
                             }
-                            androidx.compose.material3.FilledTonalButton(
-                                modifier = Modifier.align(Alignment.End),
-                                onClick = {
-                                    CutLog.add(context, card.device.displayName, !card.cut)
-                                    logged++
-                                    actions.onCutOne(card.device.deviceId, !card.cut)
-                                },
-                            ) { Text(stringResource(if (card.cut) R.string.ds_restore else R.string.ds_cut)) }
                         }
                     }
                 }
