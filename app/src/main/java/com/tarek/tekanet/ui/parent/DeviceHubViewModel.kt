@@ -71,6 +71,10 @@ class DeviceHubViewModel @Inject constructor(
         }
     }
 
+    fun setHomeSsid(name: String) {
+        viewModelScope.launch { updateSettings { it.copy(homeSsid = name.trim()) } }
+    }
+
     val deviceId: String = savedStateHandle.get<String>("deviceId").orEmpty()
 
     data class UiState(

@@ -72,6 +72,8 @@ fun ReportScreen(
         }
         Spacer(Modifier.height(8.dp))
 
+        PeriodCompareCard()
+
         StuckNotice(loading = state.loading, onRetry = viewModel::retry)
 
         if (state.readFailed) {
@@ -121,59 +123,31 @@ fun ReportScreen(
 
         state.reports.forEach { report ->
             SectionCard(title = report.device.displayName) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.report_this_week),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        text = if (report.thisWeekMeasured) {
-                            Size.format(report.thisWeekBytes).asString()
-                        } else {
-                            stringResource(R.string.report_not_measured)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                Text(
+                    text = if (report.thisWeekMeasured) {
+                        Size.format(report.thisWeekBytes).asString()
+                    } else {
+                        stringResource(R.string.report_not_measured)
+                    },
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (report.thisWeekMeasured && report.lastWeekMeasured && report.lastWeekBytes > 0L) {
+                    ChangeText(report.thisWeekBytes, report.lastWeekBytes)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.report_last_week),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = if (report.lastWeekMeasured) {
-                            Size.format(report.lastWeekBytes).asString()
-                        } else {
-                            stringResource(R.string.report_not_measured)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                val max = maxOf(report.thisWeekBytes, report.lastWeekBytes, 1L)
+                CompareBar(stringResource(R.string.report_this_week), report.thisWeekBytes, report.thisWeekMeasured, max)
+                CompareBar(stringResource(R.string.report_last_week), report.lastWeekBytes, report.lastWeekMeasured, max)
                 if (report.topApps.isNotEmpty()) {
                     Text(
                         text = stringResource(R.string.report_top_apps),
                         style = MaterialTheme.typography.labelMedium,
                     )
+                    val biggest = report.topApps.maxOf { it.totalBytes }.coerceAtLeast(1L)
                     report.topApps.forEach { app ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(app.label, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                text = Size.format(app.totalBytes).asString(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        com.tarek.tekanet.ui.components.AppUsageLine(
+                            app.packageName, app.label, app.totalBytes, app.totalBytes.toFloat() / biggest,
+                        )
                     }
                 }
             }

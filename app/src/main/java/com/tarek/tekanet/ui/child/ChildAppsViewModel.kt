@@ -66,10 +66,13 @@ class ChildAppsViewModel @Inject constructor(
         val lockedByParent: Boolean,
     )
 
+    enum class Filter { ALL, BLOCKED, OPEN }
+
     data class UiState(
         val loading: Boolean = true,
         val tiles: List<Tile> = emptyList(),
         val query: String = "",
+        val filter: Filter = Filter.ALL,
         val blockedCount: Int = 0,
         /** The package list could not be read: not the same as a phone with no apps. */
         val appsReadFailed: Boolean = false,
@@ -337,6 +340,11 @@ class ChildAppsViewModel @Inject constructor(
         rebuild()
     }
 
+    fun setFilter(value: Filter) {
+        _state.update { it.copy(filter = value) }
+        rebuild()
+    }
+
     private fun rebuild() {
         val query = _state.value.query.trim()
         // The phone's own per-app cap, from the same pure rule the service cuts on, so the
@@ -344,9 +352,14 @@ class ChildAppsViewModel @Inject constructor(
         val capBlocked = com.tarek.tekanet.domain.AppLimits.blocked(settings, bytesToday).keys
         val tiles = installed
             .filter { app ->
-                query.isBlank() ||
-                    app.label.contains(query, ignoreCase = true) ||
-                    app.packageName.contains(query, ignoreCase = true)
+                com.tarek.tekanet.domain.SearchText.matches(query, app.label, app.packageName)
+            }
+            .filter { app ->
+                when (_state.value.filter) {
+                    Filter.ALL -> true
+                    Filter.BLOCKED -> blockState.isBlocked(app.packageName)
+                    Filter.OPEN -> !blockState.isBlocked(app.packageName)
+                }
             }
             .sortedWith(
                 compareByDescending<InstalledApp> { bytesToday[it.packageName] ?: 0L }

@@ -433,13 +433,19 @@ fun BottomBar(
     /** The item drawn as a round raised button, or -1 for none. */
     center: Int = -1,
 ) {
+    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    // The pill is a layer of its own: a border on the Row is painted over its children,
+    // which drew the line across the raised button.
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .shadow(8.dp, RoundedCornerShape(28.dp), clip = false)
+            .background(palette.raised, RoundedCornerShape(28.dp))
+            .border(1.dp, palette.hairline, RoundedCornerShape(28.dp)),
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .shadow(8.dp, RoundedCornerShape(28.dp), clip = false)
-            .background(palette.raised, RoundedCornerShape(28.dp))
-            .border(1.dp, palette.hairline, RoundedCornerShape(28.dp))
             .padding(vertical = Space.x2),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
@@ -492,5 +498,6 @@ fun BottomBar(
                 )
             }
         }
+    }
     }
 }

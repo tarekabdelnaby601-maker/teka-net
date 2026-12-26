@@ -107,7 +107,10 @@ fun DeviceAppsScreen(
             )
         } else {
             // Lazy: a device with 150 apps composes the rows on screen and no more.
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            com.tarek.tekanet.ui.components.KeepAtTop(listState, state.rows.firstOrNull()?.info?.packageName, state.query)
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),

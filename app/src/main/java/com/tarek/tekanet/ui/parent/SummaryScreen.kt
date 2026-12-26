@@ -230,7 +230,7 @@ fun SummaryScreen(
             if (state.topApps.isNotEmpty()) {
                 SectionCard(title = stringResource(R.string.summary_apps)) {
                     state.topApps.forEach { app ->
-                        KeyValueRow(label = app.label, value = Size.format(app.totalBytes).asString())
+                        com.tarek.tekanet.ui.components.AppUsageLine(app.packageName, app.label, app.totalBytes)
                     }
                 }
             }

@@ -38,11 +38,16 @@ fun ChildSettingsScreen(
     onOpenSelfTest: () -> Unit,
     onOpenApps: () -> Unit,
     versionName: String,
+    onHome: () -> Unit = onBack,
     viewModel: ChildHomeViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val speedTest by viewModel.speedTest.collectAsStateWithLifecycle()
-    ScreenScaffold(title = stringResource(R.string.child_bar_settings), onBack = onBack) {
+    ScreenScaffold(
+        title = stringResource(R.string.child_bar_settings),
+        onBack = onBack,
+        bottomBar = { ChildBar(selected = 2, onHome = onHome, onApps = onOpenApps, onSettings = {}) },
+    ) {
         Panel(palette = LocalPalette.current) {
             Box(Modifier.clickable(onClick = onOpenPermissions)) {
                 ListRow(
@@ -68,6 +73,7 @@ fun ChildSettingsScreen(
                 )
             }
         }
+        HomeNetworkCard()
         // Everything that used to sit under the ring lives here now, still on the same
         // view model, so each row reads and writes the same data the home used to.
         ChildSpeedTestCard(

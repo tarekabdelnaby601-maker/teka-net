@@ -428,7 +428,10 @@ fun AppNavHost(
                 onBack = { navController.popBackStack() },
                 onOpenPermissions = { navController.navigate(Routes.CHILD_PERMISSIONS) },
                 onOpenSelfTest = { navController.navigate(Routes.SELF_TEST) },
-                onOpenApps = { navController.navigate(Routes.CHILD_APPS) },
+                onOpenApps = {
+                    navController.navigate(Routes.CHILD_APPS) { popUpTo(Routes.CHILD_HOME) }
+                },
+                onHome = { navController.popBackStack(Routes.CHILD_HOME, inclusive = false) },
                 versionName = com.tarek.tekanet.BuildConfig.VERSION_NAME,
             )
         }
@@ -445,7 +448,10 @@ fun AppNavHost(
             ChildAppsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenApp = { packageName -> navController.navigate(Routes.childApp(packageName)) },
-                onOpenSettings = { navController.navigate(Routes.CHILD_SETTINGS) },
+                onOpenSettings = {
+                    navController.navigate(Routes.CHILD_SETTINGS) { popUpTo(Routes.CHILD_HOME) }
+                },
+                onHome = { navController.popBackStack(Routes.CHILD_HOME, inclusive = false) },
             )
         }
 

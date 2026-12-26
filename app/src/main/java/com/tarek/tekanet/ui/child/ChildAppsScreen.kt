@@ -63,6 +63,7 @@ fun ChildAppsScreen(
     onBack: () -> Unit,
     onOpenApp: (String) -> Unit,
     onOpenSettings: () -> Unit = {},
+    onHome: () -> Unit = onBack,
     viewModel: ChildAppsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -91,6 +92,8 @@ fun ChildAppsScreen(
         onOpenSettings = onOpenSettings,
         onOpenApp = onOpenApp,
         onQuery = viewModel::setQuery,
+        onFilter = viewModel::setFilter,
+        onHome = onHome,
         onStartTunnel = {
             // A preview of the child's screen on the parent's phone must never ask for a
             // child tunnel: the home screen has the same guard, and without it this button
@@ -111,6 +114,7 @@ fun ChildAppsScreen(
  * Split out so it can be drawn off-device with a state that has apps in it: the screen was
  * only ever reachable on a phone with apps installed, so its layout was never looked at.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ChildAppsContent(
     state: ChildAppsViewModel.UiState,
@@ -118,6 +122,8 @@ fun ChildAppsContent(
     onOpenSettings: () -> Unit = {},
     onOpenApp: (String) -> Unit,
     onQuery: (String) -> Unit,
+    onFilter: (ChildAppsViewModel.Filter) -> Unit = {},
+    onHome: () -> Unit = onBack,
     onStartTunnel: () -> Unit,
     onRetry: () -> Unit,
     onToggleBlock: (String, Boolean) -> Unit,
@@ -126,7 +132,7 @@ fun ChildAppsContent(
         bottomBar = {
             ChildBar(
                 selected = 1,
-                onHome = onBack,
+                onHome = onHome,
                 onApps = {},
                 onSettings = onOpenSettings,
             )
@@ -151,6 +157,20 @@ fun ChildAppsContent(
             singleLine = true,
             label = { Text(stringResource(R.string.child_apps_search)) },
         )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                ChildAppsViewModel.Filter.ALL to R.string.apps_filter_all,
+                ChildAppsViewModel.Filter.BLOCKED to R.string.apps_filter_blocked,
+                ChildAppsViewModel.Filter.OPEN to R.string.apps_filter_open,
+            ).forEach { (filter, title) ->
+                androidx.compose.material3.FilterChip(
+                    selected = state.filter == filter,
+                    onClick = { onFilter(filter) },
+                    label = { Text(stringResource(title)) },
+                )
+            }
+        }
 
         if (state.enforcing && !state.tunnelUp && !state.onWifi) {
             // Off Wi-Fi the tunnel cannot be up at all, so a button here would be a tap
@@ -203,7 +223,7 @@ fun ChildAppsContent(
                 text = stringResource(
                     when {
                         state.appsReadFailed -> R.string.child_apps_read_failed
-                        state.query.isBlank() -> R.string.child_no_apps
+                        state.query.isBlank() && state.filter == ChildAppsViewModel.Filter.ALL -> R.string.child_no_apps
                         else -> R.string.child_apps_no_match
                     },
                 ),
@@ -232,7 +252,14 @@ fun ChildAppsContent(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            com.tarek.tekanet.ui.components.KeepAtTop(
+                listState,
+                state.tiles.firstOrNull()?.packageName,
+                state.query + "|" + state.filter.name,
+            )
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),

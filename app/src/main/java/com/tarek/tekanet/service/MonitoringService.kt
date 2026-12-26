@@ -681,6 +681,7 @@ class MonitoringService : Service() {
             // the whole period: start a download, lock the screen, keep going.
             var wasScreenOn = true
             while (isActive) {
+                runCatching { com.tarek.tekanet.service.vpn.HomeNetwork.sample(applicationContext) }
                 // Only a change of the app in front can change what the tunnel allows, so
                 // the sample decides whether a re-derivation happens at all. Every tick
                 // used to re-derive: an events query, a Room read, two DataStore reads and

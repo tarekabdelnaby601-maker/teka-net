@@ -100,6 +100,8 @@ data class DeviceSettings(
      * fields, and a second source of truth for them is how two screens start disagreeing.
      */
     val disabledFeatures: List<String> = emptyList(),
+    /** Wi-Fi name the rules apply on; empty means every Wi-Fi. */
+    val homeSsid: String = "",
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "monitoringEnabled" to monitoringEnabled,
@@ -119,6 +121,7 @@ data class DeviceSettings(
         "perAppDataLimitsEnabled" to perAppDataLimitsEnabled,
         "perAppDataLimitsMb" to perAppDataLimitsMb,
         "disabledFeatures" to disabledFeatures,
+        "homeSsid" to homeSsid,
     )
 
     /**
@@ -154,6 +157,7 @@ data class DeviceSettings(
                 perAppDataLimitsEnabled = map.bool("perAppDataLimitsEnabled"),
                 perAppDataLimitsMb = map.intMap("perAppDataLimitsMb"),
                 disabledFeatures = map.stringList("disabledFeatures"),
+                homeSsid = map["homeSsid"] as? String ?: "",
             )
         }
     }

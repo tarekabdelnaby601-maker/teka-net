@@ -32,6 +32,7 @@ class UsageRepository @Inject constructor(
     private val auth: AuthRepository,
     private val usageDao: UsageDao,
     private val preferences: com.tarek.tekanet.data.local.AppPreferences,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) {
 
     fun observeCachedDay(deviceId: String, date: String): Flow<UsageDayEntity?> =
@@ -207,7 +208,11 @@ class UsageRepository @Inject constructor(
      */
     /** The bytes already stored for one day, or null when there is no row for it. */
     suspend fun storedDayBytes(deviceId: String, date: String): Long? =
-        runCatching { usageDao.day(deviceId, date)?.wifiBytes }.getOrNull()
+        runCatching { usageDao.day(deviceId, date)?.wifiBytes?.let { homeOnly(it, date) } }.getOrNull()
+
+    /** What the quota counts: traffic on other Wi-Fi networks than the home one is left out. */
+    private fun homeOnly(bytes: Long, period: String): Long =
+        (bytes - com.tarek.tekanet.service.vpn.HomeNetwork.awayBytes(context, period)).coerceAtLeast(0L)
 
     /**
      * Whether the stored row for [date] can still speak for today.
@@ -261,7 +266,7 @@ class UsageRepository @Inject constructor(
             java.time.LocalDate.parse(from).plusMonths(1).minusDays(1).toString()
         }.getOrNull() ?: nextMonth
         if (usageDao.daysBetween(deviceId, from, lastDay) == 0) return@runCatching null
-        usageDao.wifiBytesBetween(deviceId, from, nextMonth)
+        homeOnly(usageDao.wifiBytesBetween(deviceId, from, nextMonth), monthKey)
     }.getOrNull()
 
     /** How many days of [monthKey] this phone has a row for. */

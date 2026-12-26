@@ -116,6 +116,21 @@ fun SettingsScreen(
                 enabled = state.canSendLinks && state.emailDraft.contains('@') && !state.busy,
                 loading = state.busy,
             )
+            if (state.pendingAddress != null) {
+                var pasted by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = pasted,
+                    onValueChange = { pasted = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.settings_email_paste)) },
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.settings_email_paste_go),
+                    onClick = { viewModel.openPastedLink(pasted) },
+                    enabled = pasted.startsWith("http"),
+                )
+            }
             state.emailNotice?.let { notice -> NoticeCard(notice.asString(), NoticeTone.Info) }
             state.pendingAddress?.let { address ->
                 NoticeCard(
@@ -125,6 +140,27 @@ fun SettingsScreen(
                 TextButton(onClick = viewModel::forgetPendingEmail) {
                     Text(stringResource(R.string.settings_email_pending_cancel))
                 }
+            }
+        }
+
+        if (com.tarek.tekanet.ui.lock.BiometricLock.supported) {
+            SectionCard(title = stringResource(R.string.bio_title)) {
+                var on by remember { mutableStateOf(com.tarek.tekanet.ui.lock.BiometricLock.enabled(context)) }
+                val prompt = stringResource(R.string.bio_prompt)
+                com.tarek.tekanet.ui.components.SwitchRow(
+                    title = stringResource(R.string.bio_switch),
+                    subtitle = stringResource(R.string.bio_hint),
+                    checked = on,
+                    onCheckedChange = { want ->
+                        // Proven first, both ways: a phone with no lock cannot switch it on
+                        // and shut itself out, and only the owner can switch it off.
+                        com.tarek.tekanet.ui.lock.BiometricLock.prompt(context, prompt) {
+                            com.tarek.tekanet.ui.lock.BiometricLock.passed = true
+                            com.tarek.tekanet.ui.lock.BiometricLock.setEnabled(context, want)
+                            on = want
+                        }
+                    },
+                )
             }
         }
 

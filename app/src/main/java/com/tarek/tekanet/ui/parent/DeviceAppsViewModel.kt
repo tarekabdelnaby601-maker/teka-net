@@ -161,9 +161,7 @@ class DeviceAppsViewModel @Inject constructor(
             val rows = current.apps
                 .asSequence()
                 .filter { info ->
-                    query.isBlank() ||
-                        info.label.contains(query, ignoreCase = true) ||
-                        info.packageName.contains(query, ignoreCase = true)
+                    com.tarek.tekanet.domain.SearchText.matches(query, info.label, info.packageName)
                 }
                 .map { info ->
                     val usage = current.usage[info.packageName]

@@ -58,8 +58,8 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1019
-        versionName = "0.9.119"
+        versionCode = 1024
+        versionName = "0.9.124"
 
         // The email-link mails come back into the app on the project's own hosting domain,
         // which is only known once the Firebase config exists. Read from

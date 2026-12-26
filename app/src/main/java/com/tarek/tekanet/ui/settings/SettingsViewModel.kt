@@ -150,6 +150,20 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** A mail link pasted by hand, for phones that opened it in the browser. */
+    fun openPastedLink(link: String) {
+        viewModelScope.launch {
+            val intent = android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(link.trim()),
+            )
+            val ours = runCatching { emailLinks.handle(intent) }.getOrDefault(false)
+            if (!ours) {
+                _state.update { it.copy(emailNotice = UiText.Res(R.string.email_link_refused)) }
+            }
+        }
+    }
+
     /** Drops a waiting line he no longer wants to see. */
     fun forgetPendingEmail() {
         viewModelScope.launch {

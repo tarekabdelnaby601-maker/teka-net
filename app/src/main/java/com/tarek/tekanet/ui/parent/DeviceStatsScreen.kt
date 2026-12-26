@@ -189,17 +189,7 @@ fun DeviceStatsScreen(
         if (topApps.isNotEmpty()) {
             SectionCard(title = stringResource(R.string.dash_top_apps)) {
                 topApps.forEach { app ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(app.label, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = Size.format(app.totalBytes).asString(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    com.tarek.tekanet.ui.components.AppUsageLine(app.packageName, app.label, app.totalBytes)
                 }
             }
         }

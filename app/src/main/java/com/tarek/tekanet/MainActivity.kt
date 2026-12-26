@@ -238,6 +238,10 @@ class MainActivity : ComponentActivity() {
                                     com.tarek.tekanet.ui.lock.AppLockScreen()
                                 }
                             }
+                            val bio = com.tarek.tekanet.ui.lock.BiometricLock
+                            if (!bio.passed && bio.enabled(this@MainActivity)) {
+                                com.tarek.tekanet.ui.lock.BiometricGate()
+                            }
                         }
                     }
                 }
@@ -290,6 +294,16 @@ class MainActivity : ComponentActivity() {
      * The hold used to be cleared here and nothing else: the code was skipped for the
      * picker and never asked for again until the process died.
      */
+    override fun onStart() {
+        super.onStart()
+        com.tarek.tekanet.ui.lock.BiometricLock.onReturn()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) com.tarek.tekanet.ui.lock.BiometricLock.onLeave()
+    }
+
     override fun onResume() {
         super.onResume()
         if (pickerHold.open) {

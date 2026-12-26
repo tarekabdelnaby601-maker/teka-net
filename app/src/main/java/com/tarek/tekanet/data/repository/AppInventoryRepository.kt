@@ -82,6 +82,9 @@ class AppInventoryRepository @Inject constructor(
     /** The icons already on this phone, so a list can be drawn with no network. */
     fun observeIcons(deviceId: String): Flow<List<AppIconEntity>> = usageDao.observeIcons(deviceId)
 
+    /** Every cached icon, whichever phone sent it: a package's face is the same on all. */
+    fun observeAllIcons(): Flow<List<AppIconEntity>> = usageDao.observeAllIcons()
+
     /**
      * Fetches the icons this phone does not have yet, and only those.
      *

@@ -122,6 +122,9 @@ interface UsageDao {
     @Query("SELECT * FROM app_icons WHERE deviceId = :deviceId")
     suspend fun icons(deviceId: String): List<AppIconEntity>
 
+    @Query("SELECT * FROM app_icons")
+    fun observeAllIcons(): Flow<List<AppIconEntity>>
+
     @Upsert
     suspend fun upsertIcons(icons: List<AppIconEntity>)
 

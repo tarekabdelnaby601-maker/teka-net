@@ -663,8 +663,11 @@ class VpnController @Inject constructor(
             lastForeground = sampled
             lastForegroundAt = System.currentTimeMillis()
         }
+        runCatching { HomeNetwork.sample(context) }
         val base = VpnEnvironment(
-            onWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
+            // Another Wi-Fi than the home one counts as no Wi-Fi: nothing is enforced there.
+            onWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
+                HomeNetwork.applies(context, settings.homeSsid),
             // A stale sample is unknown, and unknown fails open, as the policy promises:
             // keeping it for ever meant one sample decided the cut for the whole process,
             // and with usage access gone every other app stayed offline.

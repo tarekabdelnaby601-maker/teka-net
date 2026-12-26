@@ -74,6 +74,7 @@ data class ChildDetailActions(
     /** Removes this phone from the family, for good. */
     val onRemove: () -> Unit = {},
     val onBlockUpdates: (Boolean) -> Unit = {},
+    val onHomeSsid: (String) -> Unit = {},
     val onParentBlock: (String, Boolean) -> Unit = { _, _ -> },
     val onRename: (String) -> Unit = {},
 )
@@ -106,6 +107,7 @@ fun ChildDetailScreen(
             onSetCutInternet = viewModel::setCutInternet,
             onRemove = viewModel::removeDevice,
             onBlockUpdates = viewModel::setBlockUpdates,
+            onHomeSsid = viewModel::setHomeSsid,
             onParentBlock = viewModel::setParentBlock,
             onRename = {
                 viewModel.setRenameDraft(it)
@@ -267,8 +269,8 @@ fun ChildDetailContent(
                                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(Space.x3),
                                 ) {
-                                    com.tarek.tekanet.ui.components.AppAvatar(
-                                        packageName = pkg, label = label, png = null, size = 36.dp,
+                                    com.tarek.tekanet.ui.components.RemoteAppAvatar(
+                                        packageName = pkg, label = label, size = 36.dp,
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(label, style = com.tarek.tekanet.ui.theme.TekText.body)
@@ -306,6 +308,26 @@ fun ChildDetailContent(
                         enabled = state.settingsLoaded,
                         onCheckedChange = actions.onBlockUpdates,
                     )
+                }
+                Panel(palette = palette) {
+                    var ssid by androidx.compose.runtime.remember(settings.homeSsid) {
+                        androidx.compose.runtime.mutableStateOf(settings.homeSsid)
+                    }
+                    Text(stringResource(R.string.home_net_title), style = com.tarek.tekanet.ui.theme.TekText.body)
+                    Text(stringResource(R.string.home_net_parent_hint), style = com.tarek.tekanet.ui.theme.TekText.micro)
+                    androidx.compose.material3.OutlinedTextField(
+                        value = ssid,
+                        onValueChange = { ssid = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.home_net_field)) },
+                    )
+                    androidx.compose.material3.FilledTonalButton(
+                        enabled = state.settingsLoaded && ssid.trim() != settings.homeSsid,
+                        onClick = { actions.onHomeSsid(ssid) },
+                    ) {
+                        Text(stringResource(R.string.device_rename_save))
+                    }
                 }
                 DashSection(title = stringResource(R.string.child_tab_rules), accent = palette.tilePackage) {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.x2)) {

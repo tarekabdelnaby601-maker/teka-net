@@ -432,10 +432,9 @@ fun ParentHomeContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(Space.x3),
                             ) {
-                                com.tarek.tekanet.ui.components.AppAvatar(
+                                com.tarek.tekanet.ui.components.RemoteAppAvatar(
                                     packageName = app.packageName,
                                     label = app.label,
-                                    png = null,
                                     size = 36.dp,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
