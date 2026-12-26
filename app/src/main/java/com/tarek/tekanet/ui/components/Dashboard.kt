@@ -46,10 +46,10 @@ import com.tarek.tekanet.ui.theme.InkCardTop
  */
 
 // One colour per tile, and the same colour means the same thing everywhere in the app.
-val TileGreen = Color(0xFF1546B0)
+val TileGreen = Color(0xFF0E5F52)
 val TileBlue = Color(0xFF1546B0)
-val TileTeal = Color(0xFF1546B0)
-val TileViolet = Color(0xFF0D2F7A)
+val TileTeal = Color(0xFF0E5F52)
+val TileViolet = Color(0xFF0A463C)
 val TileAmber = Color(0xFF8A4B00)
 val TileRose = Color(0xFFA3201D)
 val TileSlate = Color(0xFF44506B)

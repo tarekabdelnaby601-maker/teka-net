@@ -903,5 +903,5 @@ private fun warningColor(used: Long, quota: Long): Color =
     when (com.tarek.tekanet.domain.RangeMath.warning(used, quota)) {
         com.tarek.tekanet.domain.RangeMath.Warning.CRITICAL -> Color(0xFFC0563A)
         com.tarek.tekanet.domain.RangeMath.Warning.HIGH -> Color(0xFFE0913A)
-        com.tarek.tekanet.domain.RangeMath.Warning.NONE -> Color(0xFF0FA98F)
+        com.tarek.tekanet.domain.RangeMath.Warning.NONE -> Color(0xFF0E5F52)
     }

@@ -95,7 +95,7 @@ fun SpeedPanelScreen(
                                 R.string.speed_panel_device_avg,
                                 viewModel.format(device.mbps),
                             ),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     } else {
@@ -103,7 +103,7 @@ fun SpeedPanelScreen(
                         // infinity would be nonsense, so it says "—" and explains.
                         Text(
                             text = "—",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

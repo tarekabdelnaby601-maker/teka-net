@@ -103,6 +103,20 @@ fun DeviceSectionScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    NumberStepper(
+                        value = settings.wifiDailyQuotaMb,
+                        onValueChange = { mb -> viewModel.edit { it.copy(wifiDailyQuotaMb = mb) } },
+                        step = 100,
+                        max = 50_000,
+                        label = stringResource(R.string.quota_daily_mb),
+                    )
+                    if (settings.wifiDailyQuotaMb > 0) {
+                        SwitchRow(
+                            title = stringResource(R.string.quota_carry),
+                            checked = settings.wifiCarryOver,
+                            onCheckedChange = { on -> viewModel.edit { it.copy(wifiCarryOver = on) } },
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.features_quota_action),
                         style = MaterialTheme.typography.bodyMedium,

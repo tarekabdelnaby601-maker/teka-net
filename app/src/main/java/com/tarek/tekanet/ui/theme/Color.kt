@@ -10,9 +10,9 @@ internal val InkCardBottom = Color(0xFFFFFFFF)
 internal val InkCardSmallTop = Color(0xFFFFFFFF)
 internal val InkCardSmallBottom = Color(0xFFFFFFFF)
 
-internal val Mint = Color(0xFF1546B0)
-internal val MintBright = Color(0xFF1546B0)
-internal val MintDeep = Color(0xFF1546B0)
+internal val Mint = Color(0xFF0E5F52)
+internal val MintBright = Color(0xFF0E5F52)
+internal val MintDeep = Color(0xFF0E5F52)
 internal val Azure = Color(0xFF2EA8FF)
 
 internal val TextMain = Color(0xFFEAF5F2)

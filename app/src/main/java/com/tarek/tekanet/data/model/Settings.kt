@@ -71,6 +71,10 @@ data class DeviceSettings(
     val backgroundBlocked: List<String> = emptyList(),
     val wifiQuotaEnabled: Boolean = false,
     val wifiQuotaMb: Int = 0,
+    /** A share per day beside the monthly quota; 0 is none. */
+    val wifiDailyQuotaMb: Int = 0,
+    /** Add what yesterday left of the daily share to today. */
+    val wifiCarryOver: Boolean = false,
     val wifiQuotaAction: QuotaAction = QuotaAction.ALERT,
     /**
      * The internet package the family actually pays for, in MB. Set by the parent, on the
@@ -106,6 +110,8 @@ data class DeviceSettings(
         "backgroundBlocked" to backgroundBlocked,
         "wifiQuotaEnabled" to wifiQuotaEnabled,
         "wifiQuotaMb" to wifiQuotaMb,
+        "wifiDailyQuotaMb" to wifiDailyQuotaMb,
+        "wifiCarryOver" to wifiCarryOver,
         "wifiQuotaAction" to wifiQuotaAction.wire,
         "packageMb" to packageMb,
         "cutMode" to cutMode.wire,
@@ -139,6 +145,8 @@ data class DeviceSettings(
                 backgroundBlocked = map.stringList("backgroundBlocked"),
                 wifiQuotaEnabled = map.bool("wifiQuotaEnabled"),
                 wifiQuotaMb = map.int("wifiQuotaMb"),
+                wifiDailyQuotaMb = map.int("wifiDailyQuotaMb"),
+                wifiCarryOver = map.bool("wifiCarryOver"),
                 wifiQuotaAction = QuotaAction.fromWire(map["wifiQuotaAction"] as? String),
                 packageMb = map.int("packageMb"),
                 cutMode = CutMode.fromWire(map["cutMode"] as? String),

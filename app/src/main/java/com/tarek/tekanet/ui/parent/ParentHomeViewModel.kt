@@ -55,9 +55,12 @@ class ParentHomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** Cuts or restores the Wi-Fi of every child phone. The answer is how many were written. */
-    fun setAllCut(cut: Boolean) {
+    fun setAllCut(cut: Boolean, only: String? = null) {
         val family = familyId ?: return
-        val children = devices.filter { it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD }
+        val children = devices.filter {
+            it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD &&
+                (only == null || it.deviceId == only)
+        }
         viewModelScope.launch {
             var done = 0
             val written = mutableListOf<String>()
@@ -118,6 +121,8 @@ class ParentHomeViewModel @Inject constructor(
         val todayMeasured: Boolean = true,
         /** Cut off on purpose, which must never look like merely being offline. */
         val cut: Boolean = false,
+        /** This month's bytes, or null when the phone has not reported this month. */
+        val monthBytes: Long? = null,
     )
 
     data class UiState(
@@ -335,6 +340,13 @@ class ParentHomeViewModel @Inject constructor(
                 todayBytes = day?.totalBytes ?: 0L,
                 todayMeasured = day.isCurrentToday(),
                 cut = device.settings.cutMode == CutMode.MANUAL && device.settings.cutInternet,
+                monthBytes = device.monthBytes.takeIf {
+                    com.tarek.tekanet.domain.MonthCoverage.isShowable(
+                        device.monthKey,
+                        com.tarek.tekanet.core.TrustedClock.monthKey(),
+                        device.monthDays,
+                    )
+                },
             )
         }
 

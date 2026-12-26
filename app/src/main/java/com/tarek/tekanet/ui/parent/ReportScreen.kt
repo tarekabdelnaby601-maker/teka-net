@@ -2,7 +2,10 @@ package com.tarek.tekanet.ui.parent
 
 import com.tarek.tekanet.core.asString
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,6 +89,33 @@ fun ReportScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        // Comparison between kids: only measured weeks, and only with two or more.
+        val ranked = state.reports.filter { it.thisWeekMeasured }.sortedByDescending { it.thisWeekBytes }
+        if (ranked.size > 1) {
+            val max = ranked.first().thisWeekBytes.coerceAtLeast(1L)
+            SectionCard(title = stringResource(R.string.report_compare)) {
+                ranked.forEach { report ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(report.device.displayName, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = Size.format(report.thisWeekBytes).asString(),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((report.thisWeekBytes.toFloat() / max).coerceIn(0.02f, 1f))
+                            .height(8.dp)
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
             }
         }
 

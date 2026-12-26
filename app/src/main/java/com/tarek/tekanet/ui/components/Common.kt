@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.components
 
+import androidx.compose.material3.TextButton
 import com.tarek.tekanet.ui.theme.LocalPalette
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -180,8 +181,11 @@ fun ScreenScaffold(
                             )
                         }
                     }
+                    var showHelp by remember { mutableStateOf(false) }
                     if (title != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
+                            modifier = Modifier.weight(1f),
                             text = title,
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontSize = 20.sp,
@@ -190,15 +194,19 @@ fun ScreenScaffold(
                             ),
                             color = MaterialTheme.colorScheme.onBackground,
                         )
+                        if (subtitle != null) {
+                            TextButton(onClick = { showHelp = !showHelp }) {
+                                Text("؟", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        }
                     }
-                    if (subtitle != null) {
+                    if (subtitle != null && (showHelp || title == null)) {
                         Text(
                             text = subtitle,
                             modifier = Modifier.fillMaxWidth(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -294,7 +302,7 @@ fun SectionCard(
             .clip(shape)
             .drawBehind { drawCardSurface(dark, small = false) }
             .border(1.dp, if (dark) Hairline else MaterialTheme.colorScheme.outlineVariant, shape)
-            .padding(18.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (title != null) {

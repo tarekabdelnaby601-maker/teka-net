@@ -208,6 +208,7 @@
     <string name="dash_speed_panel">متوسط السرعة</string>
     <string name="report_title">التقرير الأسبوعي</string>
     <string name="report_subtitle">الأسبوع ده مقابل اللي فات، وأكثر 5 تطبيقات استخدامًا.</string>
+    <string name="report_compare">مقارنة بين الأولاد (الأسبوع ده)</string>
     <string name="report_this_week">الأسبوع ده</string>
     <string name="report_last_week">الأسبوع اللي فات</string>
     <string name="report_top_apps">أكثر التطبيقات استخدامًا</string>
@@ -1209,4 +1210,11 @@
     <string name="setup_wifi_off">✗ مش متوصل بالواي فاي</string>
     <string name="setup_autostart_hint">فعّل التشغيل التلقائي للتطبيق. التليفون مش بيقول هو مفعّل ولا لأ، فافتحه واتأكد بنفسك.</string>
     <string name="setup_autostart">افتح التشغيل التلقائي</string>
+    <string name="card_quota_left">فاضل %1$s من %2$s</string>
+    <string name="quota_daily_mb">حصة اليوم بالميجا (0 يعني مفيش)</string>
+    <string name="quota_carry">رحّل الباقي لبكرة</string>
+    <string name="log_title">آخر الأوامر</string>
+    <string name="log_cut">قطع النت</string>
+    <string name="log_restore">رجّع النت</string>
+    <string name="log_everyone">كل الأجهزة</string>
 </resources>

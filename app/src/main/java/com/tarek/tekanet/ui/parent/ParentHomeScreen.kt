@@ -90,6 +90,7 @@ data class ParentHomeActions(
     val onOpenFeatures: (String) -> Unit = {},
     val onOpenReport: () -> Unit = {},
     val onCutAll: (Boolean) -> Unit = {},
+    val onCutOne: (String, Boolean) -> Unit = { _, _ -> },
     val onOpenSpeedPanel: () -> Unit = {},
     val onOpenSummary: () -> Unit = {},
     val onOpenPackage: () -> Unit = {},
@@ -188,7 +189,8 @@ fun ParentHomeScreen(
             onOpenDevice = onOpenDevice,
             onOpenFeatures = onOpenFeatures,
             onOpenReport = onOpenReport,
-            onCutAll = viewModel::setAllCut,
+            onCutAll = { viewModel.setAllCut(it) },
+            onCutOne = { id, cut -> viewModel.setAllCut(cut, id) },
             onOpenSpeedPanel = onOpenSpeedPanel,
             onOpenSummary = onOpenSummary,
             onOpenPackage = onOpenPackage,
@@ -291,6 +293,8 @@ fun ParentHomeContent(
     val palette = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     var tab by remember { mutableIntStateOf(TAB_FAMILY) }
+    var logged by remember { mutableIntStateOf(0) }
+    val everyone = stringResource(R.string.log_everyone)
 
     ScreenScaffold(
         title = stringResource(R.string.parent_title),
@@ -347,7 +351,7 @@ fun ParentHomeContent(
                         }
                         Text(
                             text = stringResource(R.string.ds_left, Size.format(left).asString()),
-                            style = TekText.display.copy(fontSize = 28.sp),
+                            style = TekText.display,
                             color = palette.textPrimary,
                         )
                         ProgressBar(
@@ -380,35 +384,65 @@ fun ParentHomeContent(
                         style = TekText.label,
                         color = palette.textSecondary,
                     )
-                    val most = state.devices.maxOf { it.todayBytes }.coerceAtLeast(1L)
-                    Panel(palette = palette) {
-                        state.devices.forEach { card ->
-                            val today = if (card.todayMeasured) {
-                                stringResource(R.string.child_today, Size.format(card.todayBytes).asString())
-                            } else {
-                                stringResource(R.string.child_today_unmeasured)
-                            }
-                            val protectedNow = card.device.monitoringActive || card.device.vpnActive
-                            Column {
-                                ListRow(
-                                    icon = Icons.Filled.Devices,
-                                    title = card.device.displayName,
-                                    meta = listOfNotNull(today, deviceDetail(card.device)).joinToString("، "),
-                                    pill = when {
-                                        card.cut -> stringResource(R.string.child_state_cut) to PillTone.Blocked
-                                        protectedNow -> stringResource(R.string.child_state_protected) to PillTone.Allowed
-                                        else -> stringResource(R.string.child_state_off) to PillTone.Warning
-                                    },
-                                    onClick = { actions.onOpenDevice(card.device.deviceId) },
-                                    palette = palette,
+                    val accents = listOf(palette.accent, palette.accentAlt, palette.tileData, palette.tileDevices)
+                    state.devices.forEachIndexed { index, card ->
+                        val today = if (card.todayMeasured) {
+                            stringResource(R.string.child_today, Size.format(card.todayBytes).asString())
+                        } else {
+                            stringResource(R.string.child_today_unmeasured)
+                        }
+                        val protectedNow = card.device.monitoringActive || card.device.vpnActive
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.x2)) {
+                            ChildCard(
+                                initial = card.device.displayName.take(1),
+                                name = card.device.displayName,
+                                today = today,
+                                state = when {
+                                    card.cut -> stringResource(R.string.child_state_cut)
+                                    protectedNow -> stringResource(R.string.child_state_protected)
+                                    else -> stringResource(R.string.child_state_off)
+                                },
+                                stateTone = when {
+                                    card.cut -> PillTone.Blocked
+                                    protectedNow -> PillTone.Allowed
+                                    else -> PillTone.Warning
+                                },
+                                online = card.device.online,
+                                accent = accents[index % accents.size],
+                                onClick = { actions.onOpenDevice(card.device.deviceId) },
+                                detail = deviceDetail(card.device),
+                                palette = palette,
+                            )
+                            val quota = card.device.settings.wifiQuotaMb * 1_000_000L
+                            val used = card.monthBytes
+                            if (quota > 0L && used != null) {
+                                val fraction = used.toFloat() / quota.toFloat()
+                                Text(
+                                    text = stringResource(
+                                        R.string.card_quota_left,
+                                        Size.format((quota - used).coerceAtLeast(0L)).asString(),
+                                        Size.format(quota).asString(),
+                                    ),
+                                    style = TekText.label,
+                                    color = palette.textSecondary,
                                 )
-                                if (card.todayMeasured) {
-                                    ProgressBar(
-                                        fraction = card.todayBytes.toFloat() / most.toFloat(),
-                                        color = if (protectedNow) palette.positive else palette.warning,
-                                    )
-                                }
+                                ProgressBar(
+                                    fraction = fraction,
+                                    color = when {
+                                        fraction >= 0.9f -> palette.danger
+                                        fraction >= 0.7f -> palette.warning
+                                        else -> palette.positive
+                                    },
+                                )
                             }
+                            SecondaryButton(
+                                text = stringResource(if (card.cut) R.string.ds_restore else R.string.ds_cut),
+                                onClick = {
+                                    CutLog.add(context, card.device.displayName, !card.cut)
+                                    logged++
+                                    actions.onCutOne(card.device.deviceId, !card.cut)
+                                },
+                            )
                         }
                     }
                 }
@@ -433,7 +467,11 @@ fun ParentHomeContent(
                     )
                     SecondaryButton(
                         text = stringResource(R.string.all_restore),
-                        onClick = { actions.onCutAll(false) },
+                        onClick = {
+                            CutLog.add(context, everyone, false)
+                            logged++
+                            actions.onCutAll(false)
+                        },
                     )
                     state.allCutResult?.let { (done, total) ->
                         NoticeCard(
@@ -456,6 +494,8 @@ fun ParentHomeContent(
                                 androidx.compose.material3.TextButton(
                                     onClick = {
                                         confirmCut = false
+                                        CutLog.add(context, everyone, true)
+                                        logged++
                                         actions.onCutAll(true)
                                     },
                                 ) { Text(stringResource(R.string.all_cut)) }
@@ -468,6 +508,7 @@ fun ParentHomeContent(
                         )
                     }
                 }
+                CutLogCard(logged)
                 PrimaryButton(
                     text = stringResource(R.string.parent_add_device),
                     onClick = actions.onAddDevice,

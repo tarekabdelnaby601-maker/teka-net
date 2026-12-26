@@ -560,6 +560,8 @@ class MonitoringService : Service() {
         }
         return CheckFacts(
             monthBytes = monthRead ?: 0L,
+            todayBytes = usageRepository.storedDayBytes(deviceId, com.tarek.tekanet.core.TrustedClock.dayKey()),
+            yesterdayBytes = usageRepository.storedDayBytes(deviceId, com.tarek.tekanet.domain.Dates.daysAgoKey(1)),
             today = usageCollector.todayKey(),
             month = usageCollector.monthKey(),
             usageKnown = known,
@@ -568,6 +570,8 @@ class MonitoringService : Service() {
 
     private data class CheckFacts(
         val monthBytes: Long,
+        val todayBytes: Long?,
+        val yesterdayBytes: Long?,
         val today: String,
         val month: String,
         /** False when the counters cannot be read at all, so a quota must not be judged. */
@@ -747,7 +751,14 @@ class MonitoringService : Service() {
             // An unreadable month counts as spent here. This function only re-applies a cut
             // that should already be in force, and deciding "not spent" on a failed read
             // skipped that and left the child online.
-            (monthRead == null || monthRead >= settings.wifiQuotaMb.toLong() * BYTES_PER_MB)
+            (
+                monthRead == null || com.tarek.tekanet.domain.DailyQuota.spent(
+                    settings,
+                    monthRead,
+                    usageRepository.storedDayBytes(deviceId, com.tarek.tekanet.core.TrustedClock.dayKey()),
+                    usageRepository.storedDayBytes(deviceId, com.tarek.tekanet.domain.Dates.daysAgoKey(1)),
+                )
+                )
         if (!manual && !quota) return
         // Off Wi-Fi there is nothing to keep up: the controller takes the tunnel down.
         if (!onWifi()) return
@@ -890,8 +901,7 @@ class MonitoringService : Service() {
         if (!com.tarek.tekanet.domain.features.FeatureFlags
             .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)) return false
         if (settings.wifiQuotaAction != QuotaAction.BLOCK_ALL) return false
-        val quota = settings.wifiQuotaMb.toLong() * BYTES_PER_MB
-        return facts.monthBytes >= quota
+        return com.tarek.tekanet.domain.DailyQuota.spent(settings, facts.monthBytes, facts.todayBytes, facts.yesterdayBytes)
     }
 
     /**
@@ -968,6 +978,19 @@ class MonitoringService : Service() {
 
         val used = facts.monthBytes
         val quota = settings.wifiQuotaMb.toLong() * BYTES_PER_MB
+        if (preferences.dataNoticesEnabled()) {
+            val allowance = com.tarek.tekanet.domain.DailyQuota.allowance(settings, facts.yesterdayBytes)
+            val dayLow = settings.wifiDailyQuotaMb > 0 && (facts.todayBytes ?: 0L) >= allowance * 8 / 10
+            val key = when {
+                dayLow -> "low20:${facts.today}"
+                used >= quota * 8 / 10 -> "low20:${facts.month}"
+                else -> null
+            }
+            if (key != null && preferences.marker(key) != "1") {
+                preferences.setMarker(key, "1")
+                notifications.showQuotaStage(80)
+            }
+        }
         val stage = LimitMonitor.stageReached(used, quota) ?: return
 
         val marker = LimitMonitor.markerOf(stage, facts.month)

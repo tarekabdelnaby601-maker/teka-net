@@ -597,7 +597,12 @@ class VpnController @Inject constructor(
                 // unreadable month, the cut was lifted.
                 lastReason == CutReason.QUOTA
             }
-        return monthBytes >= settings.wifiQuotaMb.toLong() * MB
+        return com.tarek.tekanet.domain.DailyQuota.spent(
+            settings,
+            monthBytes,
+            usageRepository.storedDayBytes(deviceId, com.tarek.tekanet.core.TrustedClock.dayKey()),
+            usageRepository.storedDayBytes(deviceId, com.tarek.tekanet.domain.Dates.daysAgoKey(1)),
+        )
     }
 
     /**

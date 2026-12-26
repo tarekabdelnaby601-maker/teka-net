@@ -168,12 +168,26 @@ class ReportViewModel @Inject constructor(
             )
         }
 
+        val ranked = current.reports.filter { it.thisWeekMeasured }.sortedByDescending { it.thisWeekBytes }
+        val comparison = if (ranked.size > 1) {
+            listOf(
+                ReportBlock(
+                    title = context.getString(R.string.report_compare),
+                    rows = ranked.map { ReportRow(it.device.displayName, Size.format(context, it.thisWeekBytes)) },
+                    topAppsTitle = "",
+                    topApps = emptyList(),
+                ),
+            )
+        } else {
+            emptyList()
+        }
+
         viewModelScope.launch {
             runCatching {
                 exporter.export(
                     familyName = current.familyName,
                     rangeLabel = current.rangeLabel,
-                    blocks = blocks,
+                    blocks = comparison + blocks,
                 )
             }.onSuccess { intent ->
                 _state.update { it.copy(exporting = false, share = intent) }

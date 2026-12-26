@@ -162,10 +162,12 @@ fun ChildDetailContent(
             TAB_OVERVIEW -> {
                 val isCut = settings.cutMode == com.tarek.tekanet.data.model.CutMode.MANUAL &&
                     settings.cutInternet
+                val logContext = androidx.compose.ui.platform.LocalContext.current
                 PrimaryButton(
                     text = stringResource(if (isCut) R.string.ds_restore else R.string.ds_cut),
                     enabled = state.settingsLoaded,
                     onClick = {
+                        CutLog.add(logContext, device?.displayName.orEmpty(), !isCut)
                         if (isCut) {
                             // Back to automatic, so the quota lock works again.
                             actions.onSetCutMode(com.tarek.tekanet.data.model.CutMode.AUTO)
@@ -215,7 +217,7 @@ fun ChildDetailContent(
                 }
 
                 DashSection(title = stringResource(R.string.child_top_apps), accent = palette.tileData) {
-                    val apps = today?.apps.orEmpty().sortedByDescending { it.wifiBytes }.take(3)
+                    val apps = today?.apps.orEmpty().sortedByDescending { it.wifiBytes }.take(5)
                     if (apps.isEmpty()) {
                         EmptyPanel(
                             palette = palette,
