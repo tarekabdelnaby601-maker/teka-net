@@ -48,6 +48,18 @@ class TekaNetApp : Application() {
      */
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
+        // A crash copies its own cause to the clipboard: the owner has no debugger, only paste.
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val version = packageManager.getPackageInfo(packageName, 0).versionName
+                val report = "Teka net $version, Android ${android.os.Build.VERSION.SDK_INT}\n" +
+                    android.util.Log.getStackTraceString(error).take(6000)
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("crash", report))
+            }
+            previous?.uncaughtException(thread, error)
+        }
     }
 
     override fun onCreate() {
