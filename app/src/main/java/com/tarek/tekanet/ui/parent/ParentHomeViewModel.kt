@@ -51,38 +51,6 @@ class ParentHomeViewModel @Inject constructor(
     private val publishRunner: com.tarek.tekanet.data.repository.PublishRunner,
 ) : ViewModel() {
 
-    init {
-        // What the last publish did, followed rather than read once: the code lock may clear
-        // this view model before the upload finishes, and the next screen that opens takes
-        // the outcome from the runner and clears it as it shows it.
-        viewModelScope.launch {
-            publishRunner.publishing.collect { running ->
-                _state.update { it.copy(publishingUpdate = running) }
-            }
-        }
-        viewModelScope.launch {
-            publishRunner.outcome.collect { outcome ->
-                if (outcome == null) return@collect
-                // Only the screen that claimed it shows it: the dashboard and the update
-                // screen can both be alive when the answer lands.
-                if (!publishRunner.consume(outcome)) return@collect
-                _state.update {
-                    if (outcome.error == null) {
-                        it.copy(
-                            publishingUpdate = false,
-                            updatePublished = true,
-                            forceUpdate = false,
-                        )
-                    } else {
-                        it.copy(
-                            publishingUpdate = false,
-                            updateError = outcome.error.toUiText(),
-                        )
-                    }
-                }
-            }
-        }
-    }
 
     /** A publish picker is open: the code lock waits until the app resumes. */
     fun beginPick() {
@@ -158,6 +126,40 @@ class ParentHomeViewModel @Inject constructor(
     private var lastReconcile = 0L
     private var parentSettings: DeviceSettings = DeviceSettings()
     private var usageJob: Job? = null
+
+    // Below every property it reads: these collectors run at once, inside the constructor.
+    init {
+        // What the last publish did, followed rather than read once: the code lock may clear
+        // this view model before the upload finishes, and the next screen that opens takes
+        // the outcome from the runner and clears it as it shows it.
+        viewModelScope.launch {
+            publishRunner.publishing.collect { running ->
+                _state.update { it.copy(publishingUpdate = running) }
+            }
+        }
+        viewModelScope.launch {
+            publishRunner.outcome.collect { outcome ->
+                if (outcome == null) return@collect
+                // Only the screen that claimed it shows it: the dashboard and the update
+                // screen can both be alive when the answer lands.
+                if (!publishRunner.consume(outcome)) return@collect
+                _state.update {
+                    if (outcome.error == null) {
+                        it.copy(
+                            publishingUpdate = false,
+                            updatePublished = true,
+                            forceUpdate = false,
+                        )
+                    } else {
+                        it.copy(
+                            publishingUpdate = false,
+                            updateError = outcome.error.toUiText(),
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     init {
         viewModelScope.launch {

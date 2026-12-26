@@ -61,16 +61,6 @@ class SelfTestViewModel @Inject constructor(
     private val syncManager: com.tarek.tekanet.data.repository.SyncManager,
 ) : ViewModel() {
 
-    init {
-        // A run killed by the system never reaches its finally: the baseline it wrote down
-        // is applied here, before anything else, on the next launch.
-        viewModelScope.launch {
-            runCatching { liveRunner.restoreIfPending() }
-            // Filled on open, not only after a run: the card is the app's state, and it is
-            // worth reading before anything has been checked.
-            _settings.value = buildSettings()
-        }
-    }
 
     private val _rows = MutableStateFlow<List<SelfCheckRow>>(emptyList())
     val rows: StateFlow<List<SelfCheckRow>> = _rows.asStateFlow()
@@ -85,6 +75,17 @@ class SelfTestViewModel @Inject constructor(
 
     /** The general settings card: every setting in the app and its value now. */
     val settings: StateFlow<List<SettingRow>> = _settings.asStateFlow()
+
+    init {
+        // A run killed by the system never reaches its finally: the baseline it wrote down
+        // is applied here, before anything else, on the next launch.
+        viewModelScope.launch {
+            runCatching { liveRunner.restoreIfPending() }
+            // Filled on open, not only after a run: the card is the app's state, and it is
+            // worth reading before anything has been checked.
+            _settings.value = buildSettings()
+        }
+    }
 
     private val _report = MutableStateFlow<String?>(null)
 
