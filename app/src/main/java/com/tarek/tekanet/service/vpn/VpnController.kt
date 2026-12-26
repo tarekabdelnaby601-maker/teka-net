@@ -1,5 +1,6 @@
 package com.tarek.tekanet.service.vpn
 
+import com.tarek.tekanet.domain.watchesBackground
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -366,7 +367,20 @@ class VpnController @Inject constructor(
         // below cannot disagree about the same state.
         // The quota branch reads the counter itself: this used to read the cut reason the
         // tunnel had published, which is this very decision's output.
-        val plan = VpnPolicy(settings, localBlocks).plan(environment)
+        // Background-only apps: blocked unless in front. An unknown front app blocks
+        // nothing (fails open), except with the screen off, when nothing is in front.
+        val front = environment.foregroundPackage
+        val inBackground = if (settings.watchesBackground() &&
+            (environment.nothingInFront || front != null)
+        ) {
+            settings.backgroundBlocked.filter { environment.nothingInFront || it != front }
+        } else {
+            emptyList()
+        }
+        val plan = VpnPolicy(
+            settings.copy(blockedApps = (settings.blockedApps + inBackground).distinct()),
+            localBlocks,
+        ).plan(environment)
         // Published before anything acts on it: the decision is what the report needs, and
         // every branch below can return early.
         publishDecision(reason, plan, environment)
@@ -632,9 +646,9 @@ class VpnController @Inject constructor(
         // scans on the same beat.
         // The switch decides, not the stored field: a sample taken for a mode that is off
         // is a usage scan every five seconds for nothing.
-        val sampled = handed ?: if (settings.foregroundOnly &&
+        val sampled = handed ?: if (settings.watchesBackground() || (settings.foregroundOnly &&
             com.tarek.tekanet.domain.features.FeatureFlags
-                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.FOREGROUND_ONLY)
+                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.FOREGROUND_ONLY))
         ) {
             runCatching { usageCollector.foregroundPackage() }.getOrNull()
         } else {

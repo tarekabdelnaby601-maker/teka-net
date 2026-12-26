@@ -213,7 +213,7 @@ fun ProgressBar(
             .height(8.dp),
     ) {
         drawRoundRect(
-            color = Color(0x33FFFFFF),
+            color = Color(0xFFE6E9F0),
             size = size,
             cornerRadius = CornerRadius(size.height / 2f),
         )

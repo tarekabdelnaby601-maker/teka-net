@@ -46,7 +46,9 @@ object AlertText {
             AlertKind.MONITORING_REFUSED ->
                 context.getString(R.string.alert_monitoring_refused, name)
             AlertKind.WHITELIST_LOST -> context.getString(R.string.alert_whitelist_lost, name)
-            AlertKind.OTHER -> context.getString(R.string.alert_other, name)
+            AlertKind.OTHER ->
+                if (alert.detail == "adminOff") context.getString(R.string.alert_admin_off, name)
+                else context.getString(R.string.alert_other, name)
         }
     }
 

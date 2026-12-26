@@ -45,6 +45,7 @@ fun ChildBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = Space.x4, vertical = Space.x2),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -65,18 +66,19 @@ fun ChildBar(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
-                .clickable(onClick = onHome),
-            contentAlignment = Alignment.Center,
+        BarSlot(
+            label = stringResource(R.string.child_bar_home),
+            selected = selected == 0,
+            onClick = onHome,
         ) {
             Icon(
                 imageVector = Icons.Filled.Home,
-                contentDescription = stringResource(R.string.child_bar_home),
-                tint = MaterialTheme.colorScheme.onPrimary,
+                contentDescription = null,
+                tint = if (selected == 0) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
 

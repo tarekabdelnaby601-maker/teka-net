@@ -67,6 +67,8 @@ data class DeviceSettings(
     /** Apps the parent cut off completely, whatever else is on. */
     val blockedApps: List<String> = emptyList(),
     val foregroundOnly: Boolean = false,
+    /** Apps that get no network unless they are the app in front. */
+    val backgroundBlocked: List<String> = emptyList(),
     val wifiQuotaEnabled: Boolean = false,
     val wifiQuotaMb: Int = 0,
     val wifiQuotaAction: QuotaAction = QuotaAction.ALERT,
@@ -101,6 +103,7 @@ data class DeviceSettings(
         "whitelist" to whitelist,
         "blockedApps" to blockedApps,
         "foregroundOnly" to foregroundOnly,
+        "backgroundBlocked" to backgroundBlocked,
         "wifiQuotaEnabled" to wifiQuotaEnabled,
         "wifiQuotaMb" to wifiQuotaMb,
         "wifiQuotaAction" to wifiQuotaAction.wire,
@@ -133,6 +136,7 @@ data class DeviceSettings(
                 whitelist = map.stringList("whitelist"),
                 blockedApps = map.stringList("blockedApps"),
                 foregroundOnly = map.bool("foregroundOnly"),
+                backgroundBlocked = map.stringList("backgroundBlocked"),
                 wifiQuotaEnabled = map.bool("wifiQuotaEnabled"),
                 wifiQuotaMb = map.int("wifiQuotaMb"),
                 wifiQuotaAction = QuotaAction.fromWire(map["wifiQuotaAction"] as? String),

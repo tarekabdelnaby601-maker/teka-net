@@ -4,22 +4,22 @@ import androidx.compose.ui.graphics.Color
 
 // Teka net palette, taken from the mockup.
 internal val Ink = Color(0xFF050A0B)
-internal val InkCardTop = Color(0xFF122422)
-internal val InkCardMid = Color(0xFF0A1514)
-internal val InkCardBottom = Color(0xFF081110)
-internal val InkCardSmallTop = Color(0xFF11211F)
-internal val InkCardSmallBottom = Color(0xFF0A1413)
+internal val InkCardTop = Color(0xFFFFFFFF)
+internal val InkCardMid = Color(0xFFFFFFFF)
+internal val InkCardBottom = Color(0xFFFFFFFF)
+internal val InkCardSmallTop = Color(0xFFFFFFFF)
+internal val InkCardSmallBottom = Color(0xFFFFFFFF)
 
-internal val Mint = Color(0xFF3EE0BE)
-internal val MintBright = Color(0xFF57F0CD)
-internal val MintDeep = Color(0xFF1AA38A)
+internal val Mint = Color(0xFF1546B0)
+internal val MintBright = Color(0xFF1546B0)
+internal val MintDeep = Color(0xFF1546B0)
 internal val Azure = Color(0xFF2EA8FF)
 
 internal val TextMain = Color(0xFFEAF5F2)
 internal val TextMuted = Color(0xFF7FA39C)
 internal val TextFaint = Color(0xFF4D6A65)
 
-internal val Hairline = Color(0x17A0FFE1) // rgba(120,255,225,0.09)
+internal val Hairline = Color(0xFFDDE1E8)
 internal val Highlight = Color(0x08FFFFFF)
 
 // Light variant of the same language, for a phone set to light mode.

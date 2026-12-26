@@ -22,6 +22,11 @@ data class AppBlockState(
 }
 
 /** The parent's blocks that are really enforced: none while the blocking area is switched off. */
+fun com.tarek.tekanet.data.model.DeviceSettings.watchesBackground(): Boolean =
+    backgroundBlocked.isNotEmpty() &&
+        com.tarek.tekanet.domain.features.FeatureFlags
+            .isOn(this, com.tarek.tekanet.domain.features.FeatureId.BLOCKING)
+
 fun com.tarek.tekanet.data.model.DeviceSettings.enforcedBlocks(): Set<String> =
     if (com.tarek.tekanet.domain.features.FeatureFlags
             .isOn(this, com.tarek.tekanet.domain.features.FeatureId.BLOCKING)

@@ -40,7 +40,26 @@ class DeviceHubViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val commandRepository: CommandRepository,
     private val childBlockRepository: com.tarek.tekanet.data.repository.ChildBlockRepository,
+    private val inventoryRepository: com.tarek.tekanet.data.repository.AppInventoryRepository,
 ) : ViewModel() {
+
+    /** Stops the store and cloud backup apps, only those this phone actually has. */
+    fun setBlockUpdates(on: Boolean) {
+        viewModelScope.launch {
+            val installed = runCatching {
+                inventoryRepository.inventoryOnce(familyId, deviceId)?.apps.orEmpty()
+                    .map { it.packageName }.toSet()
+            }.getOrDefault(emptySet())
+            updateSettings {
+                val next = if (on) {
+                    (it.blockedApps + UPDATE_AND_BACKUP_APPS.filter(installed::contains)).distinct()
+                } else {
+                    it.blockedApps - UPDATE_AND_BACKUP_APPS
+                }
+                it.copy(blockedApps = next)
+            }
+        }
+    }
 
     val deviceId: String = savedStateHandle.get<String>("deviceId").orEmpty()
 
@@ -242,3 +261,13 @@ class DeviceHubViewModel @Inject constructor(
         }
     }
 }
+
+/** Store, GetApps, Photos, Drive and Xiaomi cloud: the usual quiet data eaters. */
+val UPDATE_AND_BACKUP_APPS = setOf(
+    "com.android.vending",
+    "com.xiaomi.mipicks",
+    "com.google.android.apps.photos",
+    "com.google.android.apps.docs",
+    "com.miui.cloudbackup",
+    "com.miui.cloudservice",
+)

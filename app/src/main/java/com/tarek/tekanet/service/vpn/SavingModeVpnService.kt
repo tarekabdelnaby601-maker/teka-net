@@ -49,6 +49,12 @@ class SavingModeVpnService : VpnService() {
     @Inject
     lateinit var controller: VpnController
 
+    @Inject
+    lateinit var alertRepository: com.tarek.tekanet.data.repository.AlertRepository
+
+    @Inject
+    lateinit var sessionRepository: com.tarek.tekanet.data.repository.SessionRepository
+
     /** Watches Wi-Fi come and go, so the filter does not depend on another service to notice. */
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
 
@@ -706,6 +712,20 @@ class SavingModeVpnService : VpnService() {
         destroyed = true
         // Another VPN took over, or the user revoked us: tell the app, do not crash.
         closeTunnel()
+        // Tell the parent now, not at the next periodic check. Its own scope: the
+        // service's scope is cancelled by the stopSelf below.
+        CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching {
+                val session = sessionRepository.current()
+                alertRepository.report(
+                    familyId = session.familyId.orEmpty(),
+                    deviceId = session.deviceId,
+                    deviceName = session.deviceLabel,
+                    kind = com.tarek.tekanet.data.model.AlertKind.VPN_STOPPED,
+                    detail = "revoked",
+                )
+            }
+        }
         stopSelf()
         super.onRevoke()
     }

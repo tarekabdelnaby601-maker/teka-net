@@ -402,7 +402,9 @@ fun BottomBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Space.x4, vertical = Space.x2),
+            .background(palette.raised)
+            .border(1.dp, palette.hairline)
+            .padding(vertical = Space.x2),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -410,9 +412,9 @@ fun BottomBar(
             val active = index == selected
             Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.md))
+                    .weight(1f)
                     .clickable { onSelect(index) }
-                    .padding(horizontal = Space.x3, vertical = Space.x1),
+                    .padding(vertical = Space.x1),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(

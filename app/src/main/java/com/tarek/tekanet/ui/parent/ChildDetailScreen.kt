@@ -1,5 +1,7 @@
 package com.tarek.tekanet.ui.parent
 
+import com.tarek.tekanet.ui.components.SecondaryButton
+import com.tarek.tekanet.ui.components.PrimaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,6 +72,7 @@ data class ChildDetailActions(
     val onSetCutInternet: (Boolean) -> Unit = {},
     /** Removes this phone from the family, for good. */
     val onRemove: () -> Unit = {},
+    val onBlockUpdates: (Boolean) -> Unit = {},
 )
 
 private const val TAB_OVERVIEW = 0
@@ -99,6 +102,7 @@ fun ChildDetailScreen(
             onSetCutMode = viewModel::setCutMode,
             onSetCutInternet = viewModel::setCutInternet,
             onRemove = viewModel::removeDevice,
+            onBlockUpdates = viewModel::setBlockUpdates,
         ),
     )
 }
@@ -150,48 +154,25 @@ fun ChildDetailContent(
 
         when (tab) {
             TAB_OVERVIEW -> {
-                Panel(palette = palette) {
-                    // The cut, where it belongs: a rule the parent can act on, written the
-                    // moment it is touched because it is an instruction to a phone.
-                    val manualCut = settings.cutMode == com.tarek.tekanet.data.model.CutMode.MANUAL
-                    SwitchRow(
-                        title = stringResource(R.string.hub_cut_manual),
-                        subtitle = stringResource(
-                            if (manualCut) R.string.hub_cut_manual_hint else R.string.hub_cut_auto_hint,
-                        ),
-                        checked = manualCut,
-                        enabled = state.settingsLoaded,
-                        onCheckedChange = { on ->
-                            actions.onSetCutMode(
-                                if (on) {
-                                    com.tarek.tekanet.data.model.CutMode.MANUAL
-                                } else {
-                                    com.tarek.tekanet.data.model.CutMode.AUTO
-                                },
-                            )
-                        },
-                    )
-                    SwitchRow(
-                        title = stringResource(R.string.hub_cut_switch),
-                        subtitle = stringResource(
-                            when {
-                                // Automatic first: every execution path cuts only on
-                                // MANUAL && cutInternet, so a document left with the switch
-                                // on by another build is not a cut, and the screen must not
-                                // say it is.
-                                !manualCut -> R.string.hub_cut_auto_disabled
-                                settings.cutInternet -> R.string.hub_cut_on
-                                else -> R.string.hub_cut_internet_on
-                            },
-                        ),
-                        // What the tunnel really does, not what the document stores: every
-                        // path cuts on MANUAL && cutInternet, so a leftover switch with the
-                        // mode on automatic is not a cut and must not look like one.
-                        checked = manualCut && settings.cutInternet,
-                        enabled = state.settingsLoaded && manualCut,
-                        onCheckedChange = { on -> actions.onSetCutInternet(on) },
-                    )
-                }
+                val isCut = settings.cutMode == com.tarek.tekanet.data.model.CutMode.MANUAL &&
+                    settings.cutInternet
+                PrimaryButton(
+                    text = stringResource(if (isCut) R.string.ds_restore else R.string.ds_cut),
+                    enabled = state.settingsLoaded,
+                    onClick = {
+                        if (isCut) {
+                            // Back to automatic, so the quota lock works again.
+                            actions.onSetCutMode(com.tarek.tekanet.data.model.CutMode.AUTO)
+                        } else {
+                            actions.onSetCutMode(com.tarek.tekanet.data.model.CutMode.MANUAL)
+                            actions.onSetCutInternet(true)
+                        }
+                    },
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.ds_set_package),
+                    onClick = { actions.onOpenSection(DeviceSection.QUOTA) },
+                )
                 // One number, and it is the point of the screen.
                 Panel(palette = palette) {
                     Text(
@@ -214,25 +195,6 @@ fun ChildDetailContent(
                         color = palette.textSecondary,
                     )
                 }
-
-                // The period switcher is real: today is drawn here, the longer windows are
-                // the stats screen, which already reads them.
-                PeriodSwitcher(
-                    options = listOf(
-                        stringResource(R.string.range_today),
-                        stringResource(R.string.range_7),
-                        stringResource(R.string.range_30),
-                    ),
-                    selected = 0,
-                    onSelect = { index -> if (index > 0) actions.onOpenStats() },
-                )
-                // Said on the control, not implied: two of these three open the stats
-                // screen, where those ranges are actually read.
-                Text(
-                    text = stringResource(R.string.child_range_note),
-                    style = TekText.micro,
-                    color = palette.textTertiary,
-                )
 
                 DashSection(title = stringResource(R.string.child_top_apps), accent = palette.tileData) {
                     val apps = today?.apps.orEmpty().sortedByDescending { it.wifiBytes }.take(3)
@@ -260,22 +222,8 @@ fun ChildDetailContent(
                     }
                 }
 
-                DashSection(title = stringResource(R.string.child_more), accent = palette.tileTools) {
-                    ListRow(
-                        icon = Icons.Filled.DataUsage,
-                        title = stringResource(R.string.detail_stats_title),
-                        meta = stringResource(R.string.child_more_stats_hint),
-                        onClick = actions.onOpenStats,
-                        palette = palette,
-                    )
-                    ListRow(
-                        icon = Icons.Filled.Apps,
-                        title = stringResource(R.string.child_apps_panel_title),
-                        meta = stringResource(R.string.child_apps_hint),
-                        onClick = actions.onOpenApps,
-                        palette = palette,
-                    )
-                }
+                SecondaryButton(text = stringResource(R.string.ds_all_apps), onClick = actions.onOpenApps)
+                SecondaryButton(text = stringResource(R.string.ds_stats), onClick = actions.onOpenStats)
             }
 
             TAB_TIMELINE -> {
@@ -310,6 +258,15 @@ fun ChildDetailContent(
             }
 
             TAB_RULES -> {
+                Panel(palette = palette) {
+                    SwitchRow(
+                        title = stringResource(R.string.block_updates),
+                        subtitle = stringResource(R.string.block_updates_hint),
+                        checked = settings.blockedApps.any { it in UPDATE_AND_BACKUP_APPS },
+                        enabled = state.settingsLoaded,
+                        onCheckedChange = actions.onBlockUpdates,
+                    )
+                }
                 DashSection(title = stringResource(R.string.child_tab_rules), accent = palette.tilePackage) {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.x2)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.x2)) {

@@ -1,5 +1,6 @@
 package com.tarek.tekanet.service
 
+import com.tarek.tekanet.domain.watchesBackground
 import com.tarek.tekanet.core.resolve
 import android.app.Service
 import android.content.Context
@@ -660,7 +661,7 @@ class MonitoringService : Service() {
         val foregroundOn = settings.foregroundOnly &&
             com.tarek.tekanet.domain.features.FeatureFlags
                 .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.FOREGROUND_ONLY)
-        if (!foregroundOn) {
+        if (!foregroundOn && !settings.watchesBackground()) {
             foregroundJob?.cancel()
             foregroundJob = null
             lastForegroundSeen = null

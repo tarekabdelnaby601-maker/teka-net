@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.parent
 
+import com.tarek.tekanet.ui.components.SecondaryButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import com.tarek.tekanet.data.model.isCurrentToday
@@ -157,6 +158,22 @@ fun AppDetailScreen(
                 )
             }
             SwitchRow(
+                title = stringResource(R.string.bg_block),
+                subtitle = stringResource(R.string.bg_block_hint),
+                checked = packageName in settings.backgroundBlocked,
+                onCheckedChange = { on ->
+                    viewModel.edit {
+                        it.copy(
+                            backgroundBlocked = if (on) {
+                                (it.backgroundBlocked + packageName).distinct()
+                            } else {
+                                it.backgroundBlocked - packageName
+                            },
+                        )
+                    }
+                },
+            )
+            SwitchRow(
                 title = stringResource(R.string.app_always),
                 // Both on at once reads as a promise the app does not keep: blocking wins.
                 subtitle = if (blockedNow) {
@@ -177,6 +194,21 @@ fun AppDetailScreen(
                 step = 250,
                 max = 50_000,
             )
+            val applied by viewModel.appliedToAll.collectAsStateWithLifecycle()
+            if ((settings.perAppDataLimitsMb[packageName] ?: 0) > 0) {
+                SecondaryButton(
+                    text = stringResource(R.string.limit_all),
+                    onClick = viewModel::applyLimitToAll,
+                    enabled = state.settingsLoaded,
+                )
+                applied?.let {
+                    Text(
+                        text = stringResource(R.string.limit_all_done, it),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Text(
                 text = stringResource(R.string.app_data_limit_hint),
                 style = MaterialTheme.typography.labelSmall,

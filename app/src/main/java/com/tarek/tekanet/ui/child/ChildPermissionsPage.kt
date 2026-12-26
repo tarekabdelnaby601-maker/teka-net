@@ -142,6 +142,39 @@ fun ChildPermissionsPage(
             }
         }
 
+        val admin = remember {
+            android.content.ComponentName(context, com.tarek.tekanet.service.TekaAdminReceiver::class.java)
+        }
+        val policy = remember {
+            context.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+        }
+        SectionCard(title = stringResource(R.string.admin_title)) {
+            Text(
+                text = stringResource(
+                    if (policy?.isAdminActive(admin) == true) R.string.admin_on else R.string.admin_body,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SecondaryButton(
+                text = stringResource(R.string.admin_action),
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN,
+                            )
+                                .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                                .putExtra(
+                                    android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                    context.getString(R.string.admin_body),
+                                ),
+                        )
+                    }
+                },
+            )
+        }
+
         // Not a permission: a switch in the system's own VPN screen. It is what brings
         // the cut back by itself after a reboot, without this app running at all.
         SectionCard(title = stringResource(R.string.vpn_always_on_title)) {

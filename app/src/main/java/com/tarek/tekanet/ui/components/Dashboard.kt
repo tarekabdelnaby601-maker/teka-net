@@ -46,17 +46,17 @@ import com.tarek.tekanet.ui.theme.InkCardTop
  */
 
 // One colour per tile, and the same colour means the same thing everywhere in the app.
-val TileGreen = Color(0xFF17A67F)
-val TileBlue = Color(0xFF2E86DE)
-val TileTeal = Color(0xFF0F7C86)
-val TileViolet = Color(0xFF6C5CE7)
-val TileAmber = Color(0xFFE8A33D)
-val TileRose = Color(0xFFD9536F)
-val TileSlate = Color(0xFF2A4341)
-val TileDeep = Color(0xFF14312E)
+val TileGreen = Color(0xFF1546B0)
+val TileBlue = Color(0xFF1546B0)
+val TileTeal = Color(0xFF1546B0)
+val TileViolet = Color(0xFF0D2F7A)
+val TileAmber = Color(0xFF8A4B00)
+val TileRose = Color(0xFFA3201D)
+val TileSlate = Color(0xFF44506B)
+val TileDeep = Color(0xFF44506B)
 
 /** Text on a tile: near-white, because every tile colour above is deep enough for it. */
-val OnTile = Color(0xFFF4FFFC)
+val OnTile = Color(0xFFFFFFFF)
 
 /** The height every tile in a row shares, so a row of them is one band and not a jumble. */
 private val TileHeight = 92.dp
@@ -202,9 +202,9 @@ fun DashCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(InkCardTop, InkCardBottom)))
-            .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

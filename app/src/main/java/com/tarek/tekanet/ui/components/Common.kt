@@ -1,5 +1,7 @@
 package com.tarek.tekanet.ui.components
 
+import com.tarek.tekanet.ui.theme.LocalPalette
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -161,60 +163,55 @@ fun ScreenScaffold(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .safeDrawingPadding()
-                    .padding(horizontal = 20.dp),
+                    .safeDrawingPadding(),
             ) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.common_back),
-                            tint = MaterialTheme.colorScheme.onSurface,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.common_back),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                    if (title != null) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 20.sp,
+                                lineHeight = 30.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
                     }
-                } else {
-                    Spacer(Modifier.height(20.dp))
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-
-                if (title != null) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                if (subtitle != null) {
-                    Spacer(Modifier.height(6.dp))
-                    // A family name is whatever the parent typed. One line, and if it is
-                    // wider than the phone it ends in an ellipsis rather than being cut
-                    // mid-word: a name that stops at "بيت حسّي" reads as a different name.
-                    Text(
-                        text = subtitle,
-                        modifier = Modifier.fillMaxWidth(),
-                        // 15/600, not 13.5/400: at the smaller size the dot of ن sits
-                        // on the shoulder of the ي and the name reads as if it carried a
-                        // shadda. One step up and one weight heavier separates them.
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = androidx.compose.ui.unit.TextUnit(
-                                15f,
-                                androidx.compose.ui.unit.TextUnitType.Sp,
-                            ),
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
+                DividerLine()
+                Spacer(Modifier.height(12.dp))
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        .padding(horizontal = 16.dp)
                         .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     content()
                 }
@@ -288,18 +285,12 @@ fun SectionCard(
     val dark = LocalDarkTheme.current
     val stagger = LocalCardStagger.current
     val index = remember { stagger?.take() ?: 0 }
-    val shape = MaterialTheme.shapes.large
+    val shape = MaterialTheme.shapes.medium
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .cardEntrance(index)
-            .shadow(
-                elevation = 16.dp,
-                shape = shape,
-                ambientColor = Color.Black,
-                spotColor = Color.Black,
-            )
             .clip(shape)
             .drawBehind { drawCardSurface(dark, small = false) }
             .border(1.dp, if (dark) Hairline else MaterialTheme.colorScheme.outlineVariant, shape)
@@ -326,53 +317,18 @@ fun PrimaryButton(
     loading: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val shape = MaterialTheme.shapes.medium
-    val elevation by animateDpAsState(
-        targetValue = if (pressed) 4.dp else 16.dp,
-        label = "buttonShadow",
-    )
-    val dark = LocalDarkTheme.current
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 48.dp)
             .pressScale(interaction)
-            .shadow(
-                // No lift while disabled: a shadow under a dead button is what made it
-                // read as live with grey text on it.
-                elevation = if (enabled && !loading) elevation else 0.dp,
-                shape = shape,
-                ambientColor = if (dark) Mint else Color.Black,
-                spotColor = if (dark) Mint else Color.Black,
-            )
             .clip(shape)
-            .drawBehind {
-                if (enabled && !loading) {
-                    drawRect(
-                        Brush.linearGradient(
-                            colors = listOf(MintBright, MintDeep),
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width * 0.3f, size.height),
-                        ),
-                    )
-                    drawRect(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-                            startY = 0f,
-                            endY = size.height * 0.45f,
-                        ),
-                    )
-                } else {
-                    // A flat, faded surface, not the live gradient with grey text on it:
-                    // the two read the same at a glance, so "disabled" was invisible.
-                    drawRect(
-                        if (dark) Color.White.copy(alpha = 0.07f)
-                        else Color(0xFF0A3C36).copy(alpha = 0.09f),
-                    )
-                }
-            }
+            .background(
+                if (enabled && !loading) MaterialTheme.colorScheme.primary
+                else LocalPalette.current.sunken,
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -387,20 +343,15 @@ fun PrimaryButton(
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
-                    color = Color(0xFF04231D),
+                    color = MaterialTheme.colorScheme.onPrimary,
                 )
                 Spacer(Modifier.width(10.dp))
             }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (enabled && !loading) {
-                    Color(0xFF04231D)
-                } else if (dark) {
-                    Color(0xFF7FA8A1)
-                } else {
-                    Color(0xFF5B7A75)
-                },
+                color = if (enabled && !loading) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -424,7 +375,7 @@ fun SecondaryButton(
             .pressScale(interaction)
             .clip(shape)
             .drawBehind { drawCardSurface(dark, small = true) }
-            .border(1.dp, if (dark) Hairline else MaterialTheme.colorScheme.outlineVariant, shape)
+            .border(1.dp, Color(0xFFC5CDDD), shape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -437,7 +388,7 @@ fun SecondaryButton(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

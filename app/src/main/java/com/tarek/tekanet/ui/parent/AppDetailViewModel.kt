@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.parent
 
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -39,7 +40,51 @@ class AppDetailViewModel @Inject constructor(
     private val usageRepository: UsageRepository,
     private val inventoryRepository: AppInventoryRepository,
     private val commandRepository: CommandRepository,
+    private val familyRepository: com.tarek.tekanet.data.remote.FamilyRepository,
 ) : ViewModel() {
+
+    /** How many other child phones took the limit, or null before the parent asked. */
+    val appliedToAll = MutableStateFlow<Int?>(null)
+
+    /**
+     * The same daily data limit on every other child phone that has this app. A rule never
+     * lands on a phone without the app, or on one whose settings cannot be read.
+     */
+    fun applyLimitToAll() {
+        val mb = _state.value.settings.perAppDataLimitsMb[packageName] ?: return
+        if (familyId.isBlank()) return
+        save()
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        ).launch {
+            var done = 0
+            runCatching {
+                familyRepository.observeDevices(familyId).first()
+                    .filter { it.deviceId != deviceId && it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD }
+                    .forEach { device ->
+                        runCatching {
+                            val apps = inventoryRepository.inventoryOnce(familyId, device.deviceId)?.apps.orEmpty()
+                            if (apps.none { it.packageName == packageName }) return@runCatching
+                            val old = settingsRepository.read(familyId, device.deviceId) ?: return@runCatching
+                            settingsRepository.write(
+                                familyId,
+                                device.deviceId,
+                                old.copy(
+                                    perAppDataLimitsMb = old.perAppDataLimitsMb + (packageName to mb),
+                                    perAppDataLimitsEnabled = true,
+                                ),
+                                changedKeys = setOf("perAppDataLimitsMb", "perAppDataLimitsEnabled"),
+                            )
+                            runCatching {
+                                commandRepository.send(familyId, device.deviceId, CommandType.RELOAD_SETTINGS)
+                            }
+                            done++
+                        }
+                    }
+            }
+            appliedToAll.value = done
+        }
+    }
 
     val deviceId: String = savedStateHandle.get<String>("deviceId").orEmpty()
     val packageName: String = savedStateHandle.get<String>("packageName").orEmpty()

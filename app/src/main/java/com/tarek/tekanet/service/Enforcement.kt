@@ -1,5 +1,6 @@
 package com.tarek.tekanet.service
 
+import com.tarek.tekanet.domain.watchesBackground
 import com.tarek.tekanet.domain.enforcedBlocks
 import com.tarek.tekanet.data.model.CutMode
 import com.tarek.tekanet.data.model.DeviceSettings
@@ -34,6 +35,7 @@ object Enforcement {
         limitBlocks: Set<String>,
     ): Boolean {
         if (settings.monitoringEnabled) return true
+        if (settings.watchesBackground()) return true
         // A manual cut is an instruction that never expires on its own.
         if (settings.cutMode == CutMode.MANUAL && settings.cutInternet) return true
         // Foreground-only is enforcement that lives in the service: stopping on it put a

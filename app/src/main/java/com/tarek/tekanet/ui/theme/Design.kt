@@ -70,9 +70,9 @@ object Space {
 
 /** One radius family: small controls, cards, and the one big sheet. */
 object Radius {
-    val sm = 9.dp
-    val md = 16.dp
-    val lg = 22.dp
+    val sm = 8.dp
+    val md = 8.dp
+    val lg = 8.dp
     /** The one pill radius, for chips and the bar. */
     val pill = 999.dp
 }
@@ -181,63 +181,37 @@ data class Palette(
  * and its two button fills, the track, and the two status colours. Nothing in this file is
  * invented, and no screen may name a colour that is not in it.
  */
-val DarkPalette = Palette(
-    base = Color(0xFF050E0D),
-    raised = Color(0x1AFFFFFF),      // rgba(255,255,255,.10)
-    raisedHigh = Color(0x1FFFFFFF),  // one step brighter, for a pressed row
-    sunken = Color(0xFF0A1514),
-    hairline = Color(0x13FFFFFF),    // rgba(255,255,255,.075)
-    textPrimary = Color(0xFFEAFBF6),
-    textSecondary = Color(0xFF7FA8A1),
-    textTertiary = Color(0xFF6C8F89),
-    accent = Color(0xFF2AE3C2),
-    onAccent = Color(0xFF04211D),
-    accentAlt = Color(0xFF5CF2D6),
-    positive = Color(0xFF3AF0D0),
-    warning = Color(0xFFFFB27A),
-    danger = Color(0xFFFF8A6B),
-    tileData = Color(0xFF2AE3C2),
-    tilePackage = Color(0xFF5CF3D8),
-    tileDevices = Color(0xFF0FAE96),
-    tileAlerts = Color(0xFFFFB27A),
-    tileChart = Color(0xFF3AF0D0),
-    tileTools = Color(0x14FFFFFF),
-    tileLock = Color(0xFFFF8A6B),
-    onTile = Color(0xFF04211D),
-    shadow = Color(0xFF000000),
-    glowTop = Color(0x332AE3C2),      // rgba(42,227,194,.20)
-    glowBottom = Color(0x4D0B7869),   // rgba(11,120,105,.30)
-    track = Color(0x12FFFFFF),        // rgba(255,255,255,.07)
+val LightPalette = Palette(
+    base = Color(0xFFF3F5F9),
+    raised = Color(0xFFFFFFFF),
+    raisedHigh = Color(0xFFFFFFFF),
+    sunken = Color(0xFFE6E9F0),
+    hairline = Color(0xFFDDE1E8),
+    textPrimary = Color(0xFF111A2E),
+    textSecondary = Color(0xFF566078),
+    textTertiary = Color(0xFF6B748A),
+    accent = Color(0xFF1546B0),
+    onAccent = Color(0xFFFFFFFF),
+    accentAlt = Color(0xFF0D2F7A),
+    positive = Color(0xFF12663F),
+    warning = Color(0xFF8A4B00),
+    danger = Color(0xFFA3201D),
+    tileData = Color(0xFF1546B0),
+    tilePackage = Color(0xFF0D2F7A),
+    tileDevices = Color(0xFF2F5BB8),
+    tileAlerts = Color(0xFF8A4B00),
+    tileChart = Color(0xFF12663F),
+    tileTools = Color(0xFF44506B),
+    tileLock = Color(0xFFA3201D),
+    onTile = Color(0xFFFFFFFF),
+    shadow = Color(0xFF111A2E),
+    glowTop = Color(0xFFF3F5F9),
+    glowBottom = Color(0xFFF3F5F9),
+    track = Color(0xFFE6E9F0),
 )
 
-val LightPalette = Palette(
-    base = Color(0xFFEEF4F2),
-    raised = Color(0xE0FFFFFF),      // rgba(255,255,255,.88), the glass surface
-    raisedHigh = Color(0xFFFFFFFF),
-    sunken = Color(0xFFE6EFEC),
-    hairline = Color(0x160A3C36),    // rgba(10,60,54,.085)
-    textPrimary = Color(0xFF08211E),
-    textSecondary = Color(0xFF5B7A75),
-    textTertiary = Color(0xFF8FA5A0),
-    accent = Color(0xFF0FA98F),
-    onAccent = Color(0xFFFFFFFF),
-    accentAlt = Color(0xFF0B8A76),
-    positive = Color(0xFF12B48F),
-    warning = Color(0xFFC98A2E),
-    danger = Color(0xFFC0563A),
-    tileData = Color(0xFF0FA98F),
-    tilePackage = Color(0xFF1CC0A4),
-    tileDevices = Color(0xFF0B8F7B),
-    tileAlerts = Color(0xFFC98A2E),
-    tileChart = Color(0xFF12B48F),
-    tileTools = Color(0xFFF2F7F6),
-    tileLock = Color(0xFFC0563A),
-    onTile = Color(0xFFFFFFFF),
-    shadow = Color(0x140A3C36),
-    glowTop = Color(0x3317BEA7),      // rgba(23,190,167,.20)
-    glowBottom = Color(0x1A0B7869),   // rgba(11,120,105,.10)
-    track = Color(0x170A3C36),        // rgba(10,60,54,.09)
-)
+/** The approved design is light only, so both names are the same palette. */
+val DarkPalette = LightPalette
 
 /**
  * The palette in force. Read it, never a literal: a screen that names a colour is a screen
@@ -259,56 +233,8 @@ fun Modifier.surface(
     level: Surface = Surface.Raised,
     shape: Shape = RoundedCornerShape(Radius.md),
 ): Modifier = this
-    .then(
-        if (level == Surface.Flat) Modifier else Modifier.shadow(
-            elevation = if (level == Surface.Floating) 18.dp else 10.dp,
-            shape = shape,
-            ambientColor = palette.shadow,
-            spotColor = palette.shadow,
-        ),
-    )
     .clip(shape)
-    .drawBehind {
-        val top = when (level) {
-            Surface.Flat -> palette.sunken
-            Surface.Raised -> palette.raised
-            Surface.Floating -> palette.raisedHigh
-        }
-        // The sheet asks for a blurred glass surface with a solid fill where the phone
-        // cannot do it. A translucent surface over the gradient is what glass looks like
-        // here; on a phone that cannot composite it cleanly the same colour is flattened
-        // onto the background, so the text keeps its contrast instead of picking up the
-        // gradient underneath.
-        val fill = if (android.os.Build.VERSION.SDK_INT >= 31) {
-            top
-        } else {
-            androidx.compose.ui.graphics.lerp(palette.base, top, top.alpha)
-        }
-        drawRect(
-            Brush.verticalGradient(
-                colors = listOf(fill, palette.base),
-                startY = 0f,
-                endY = size.height * 1.1f,
-            ),
-        )
-        // The lit top edge: one line of light where the panel would catch it.
-        drawRect(
-            Brush.verticalGradient(
-                colors = listOf(palette.textPrimary.copy(alpha = 0.07f), Color.Transparent),
-                startY = 0f,
-                endY = size.height * 0.35f,
-            ),
-        )
-        drawRect(
-            Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, palette.accent.copy(alpha = 0.10f), Color.Transparent),
-                startX = 0f,
-                endX = size.width,
-            ),
-            topLeft = Offset(0f, size.height - 1.5f),
-            size = androidx.compose.ui.geometry.Size(size.width, 1.5f),
-        )
-    }
+    .background(if (level == Surface.Flat) palette.base else palette.raised)
     .border(1.dp, palette.hairline, shape)
 
 /**

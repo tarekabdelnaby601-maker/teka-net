@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.parent
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -289,21 +290,9 @@ fun ParentHomeContent(
     val context = androidx.compose.ui.platform.LocalContext.current
     var tab by remember { mutableIntStateOf(TAB_FAMILY) }
 
-    val onlineCount = state.devices.count { it.device.online }
-    val running = state.devices.any { it.device.monitoringActive || it.device.vpnActive }
-    val missing = state.devices.mapNotNull { card ->
-        when {
-            !card.device.onWifi ->
-                context.getString(R.string.status_missing_off_wifi, card.device.displayName)
-            card.cut -> context.getString(R.string.status_missing_cut, card.device.displayName)
-            else -> null
-        }
-    }
-    val newest = state.devices.maxOfOrNull { it.device.lastSeenAt } ?: 0L
-
     ScreenScaffold(
         title = stringResource(R.string.parent_title),
-        subtitle = if (state.familyName.isNotBlank()) {
+        subtitle = if (tab == TAB_INDEX && state.familyName.isNotBlank()) {
             stringResource(R.string.parent_family, state.familyName)
         } else {
             null
@@ -334,48 +323,41 @@ fun ParentHomeContent(
 
         when (tab) {
             TAB_FAMILY -> {
-                LiveStatusCard(
-                    title = stringResource(
-                        if (running) R.string.status_title_running else R.string.status_title_stopped,
-                    ),
-                    body = stringResource(
-                        if (running) R.string.status_body_running else R.string.status_body_stopped,
-                    ),
-                    missing = missing,
-                    lastSeen = if (newest > 0L) {
-                        stringResource(
-                            R.string.status_last_seen,
-                            Formatters.relative(newest).asString(),
-                        )
-                    } else {
-                        null
-                    },
-                    running = running,
-                )
-
                 if (state.loading && state.devices.isEmpty()) {
                     LoadingPanel(palette = palette, label = stringResource(R.string.dash_loading))
                 }
-
-                // The family's last seven days and the apps that used the most: both were
-                // being calculated in the view model and drawn nowhere, so the dashboard
-                // said nothing about the week behind today's number.
-                // The chart and the week's total follow this choice; without it the page
-                // was fixed at seven days and the selector had nothing to select.
                 if (state.packageMb > 0 && state.monthMeasured) {
-                    val left = (state.packageMb * 1_000_000L - state.measuredBytes).coerceAtLeast(0L)
-                    Panel(palette = palette) {
+                    val total = state.packageMb * 1_000_000L
+                    val left = (total - state.measuredBytes).coerceAtLeast(0L)
+                    Panel(palette = palette, onClick = actions.onOpenPackage) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = stringResource(R.string.ds_month),
+                                modifier = Modifier.weight(1f),
+                                style = TekText.label,
+                                color = palette.textSecondary,
+                            )
+                            Text(
+                                text = stringResource(R.string.ds_of, Size.format(total).asString()),
+                                style = TekText.label,
+                                color = palette.textSecondary,
+                            )
+                        }
                         Text(
-                            text = stringResource(R.string.home_quota_left),
-                            style = TekText.label,
-                            color = palette.textSecondary,
-                        )
-                        Text(
-                            text = Size.format(left).asString(),
-                            style = TekText.display,
+                            text = stringResource(R.string.ds_left, Size.format(left).asString()),
+                            style = TekText.display.copy(fontSize = 28.sp),
                             color = palette.textPrimary,
                         )
+                        ProgressBar(
+                            fraction = state.measuredBytes.toFloat() / total.toFloat(),
+                            color = palette.accent,
+                        )
                     }
+                } else {
+                    SecondaryButton(
+                        text = stringResource(R.string.ds_set_package),
+                        onClick = actions.onOpenPackage,
+                    )
                 }
                 if (state.forecastDate != null) {
                     NoticeCard(
@@ -383,12 +365,20 @@ fun ParentHomeContent(
                         tone = NoticeTone.Warning,
                     )
                 }
-                DashSection(
-                    title = stringResource(R.string.parent_devices_title),
-                    accent = palette.tileDevices,
-                ) {
-                // One card per child: who, today, and whether they are protected.
-                if (state.devices.isNotEmpty()) {
+                if (state.devices.isEmpty() && !state.loading) {
+                    EmptyPanel(
+                        palette = palette,
+                        icon = Icons.Filled.Devices,
+                        title = stringResource(R.string.parent_devices_title),
+                        body = stringResource(R.string.parent_empty_body),
+                    )
+                } else if (state.devices.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.parent_devices_title),
+                        style = TekText.label,
+                        color = palette.textSecondary,
+                    )
+                    val most = state.devices.maxOf { it.todayBytes }.coerceAtLeast(1L)
                     Panel(palette = palette) {
                         state.devices.forEach { card ->
                             val today = if (card.todayMeasured) {
@@ -397,153 +387,104 @@ fun ParentHomeContent(
                                 stringResource(R.string.child_today_unmeasured)
                             }
                             val protectedNow = card.device.monitoringActive || card.device.vpnActive
-                            ListRow(
-                                icon = Icons.Filled.Devices,
-                                title = card.device.displayName + " · " + card.device.deviceId.takeLast(4).uppercase(),
-                                meta = listOfNotNull(today, deviceDetail(card.device)).joinToString("، "),
-                                pill = when {
-                                    card.cut -> stringResource(R.string.child_state_cut) to PillTone.Blocked
-                                    protectedNow -> stringResource(R.string.child_state_protected) to PillTone.Allowed
-                                    else -> stringResource(R.string.child_state_off) to PillTone.Warning
-                                },
-                                onClick = { actions.onOpenDevice(card.device.deviceId) },
-                                palette = palette,
-                            )
-                        }
-                    }
-                }
-                if (state.devices.isEmpty() && !state.loading) {
-                    EmptyPanel(
-                        palette = palette,
-                        icon = Icons.Filled.Devices,
-                        title = stringResource(R.string.parent_devices_title),
-                        body = stringResource(R.string.parent_empty_body),
-                        actionLabel = stringResource(R.string.parent_add_device),
-                        onAction = actions.onAddDevice,
-                    )
-                } else {
-                    ActionTile(
-                        label = stringResource(R.string.parent_add_device),
-                        icon = Icons.Filled.Add,
-                        onClick = actions.onAddDevice,
-                        // The one primary action on this page wears the accent. A tile
-                        // colour here put the loudest blue on the screen around it.
-                        accent = palette.accent,
-                    )
-                }
-
-                // The alerts entry is part of the essentials, so it is drawn whether or
-                // not there is an alert: an empty slot at the foot of the page was the dead
-                // zone on a family with two phones.
-                }
-                DashSection(
-                    title = stringResource(R.string.child_home_usage_card),
-                    accent = palette.tileDevices,
-                ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Space.x2),
-                ) {
-                    listOf(7 to R.string.dash_range_week, 30 to R.string.dash_range_month)
-                        .forEach { (days, label) ->
-                            val selected = state.rangeDays == days
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(Radius.pill))
-                                    .background(
-                                        if (selected) palette.accent else palette.raised,
+                            Column {
+                                ListRow(
+                                    icon = Icons.Filled.Devices,
+                                    title = card.device.displayName,
+                                    meta = listOfNotNull(today, deviceDetail(card.device)).joinToString("، "),
+                                    pill = when {
+                                        card.cut -> stringResource(R.string.child_state_cut) to PillTone.Blocked
+                                        protectedNow -> stringResource(R.string.child_state_protected) to PillTone.Allowed
+                                        else -> stringResource(R.string.child_state_off) to PillTone.Warning
+                                    },
+                                    onClick = { actions.onOpenDevice(card.device.deviceId) },
+                                    palette = palette,
+                                )
+                                if (card.todayMeasured) {
+                                    ProgressBar(
+                                        fraction = card.todayBytes.toFloat() / most.toFloat(),
+                                        color = if (protectedNow) palette.positive else palette.warning,
                                     )
-                                    .clickable { actions.onRange(days) }
-                                    .padding(vertical = Space.x1),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(label),
-                                    style = TekText.label,
-                                    color = if (selected) palette.onAccent else palette.textSecondary,
-                                )
-                            }
-                        }
-                }
-                if (state.bars.isNotEmpty()) {
-                    Panel(palette = palette) {
-                        Text(
-                            text = stringResource(R.string.dash_week_title),
-                            style = TekText.label,
-                            color = palette.textSecondary,
-                        )
-                        com.tarek.tekanet.ui.components.UsageBarChart(
-                            bars = state.bars,
-                            // 150 of bars, the date row under them, the gap and the key:
-                            // at 160 the dates and the key were cut off.
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(208.dp),
-                        )
-                    }
-                }
-                if (state.topApps.isNotEmpty()) {
-                    Panel(palette = palette) {
-                        Text(
-                            text = stringResource(R.string.child_top_apps),
-                            style = TekText.label,
-                            color = palette.textSecondary,
-                        )
-                        state.topApps.forEach { app ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = app.label,
-                                    modifier = Modifier.weight(1f),
-                                    style = TekText.body,
-                                    color = palette.textPrimary,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    text = Size.format(app.wifiBytes).asString(),
-                                    style = TekText.micro,
-                                    color = palette.textSecondary,
-                                )
+                                }
                             }
                         }
                     }
                 }
-
+                // Today against the family's own recent days, so "unusual" means unusual here.
+                val today = state.bars.lastOrNull()?.takeIf { it.measured }?.wifi ?: 0L
+                val before = state.bars.dropLast(1).filter { it.measured }
+                if (before.size >= 3) {
+                    val usual = before.sumOf { it.wifi } / before.size
+                    if (today > 500_000_000L && today > usual * 2) {
+                        NoticeCard(
+                            stringResource(R.string.usage_spike, Size.format(today).asString()),
+                            NoticeTone.Warning,
+                        )
+                    }
                 }
+                RouterCard(packageMb = state.packageMb, measuredBytes = state.measuredBytes)
+                PrimaryButton(
+                    text = stringResource(R.string.parent_add_device),
+                    onClick = actions.onAddDevice,
+                )
+                SecondaryButton(text = stringResource(R.string.ds_report), onClick = actions.onOpenReport)
             }
 
             TAB_HEALTH -> {
-                // Device health: only the phones that need something done.
-                val unhealthy = state.devices.mapNotNull { card ->
-                    val d = card.device
-                    val issues = listOfNotNull(
-                        context.getString(R.string.health_usage).takeIf { !d.usageAccessGranted },
-                        context.getString(R.string.health_vpn).takeIf { !d.vpnConsent },
-                        context.getString(R.string.health_notifications).takeIf { !d.notificationsGranted },
-                    )
-                    if (issues.isEmpty()) null else Triple(d.deviceId, d.displayName, issues.joinToString("، "))
-                }
-                if (unhealthy.isEmpty()) {
+                if (state.devices.isEmpty()) {
                     EmptyPanel(
                         palette = palette,
                         icon = Icons.Filled.Favorite,
                         title = stringResource(R.string.health_title),
-                        body = stringResource(if (state.devices.isEmpty()) R.string.parent_empty_body else R.string.health_ok),
+                        body = stringResource(R.string.parent_empty_body),
                     )
                 } else {
+                    // 2 = protection is down, 1 = something to watch, 0 = fine.
+                    val checked = state.devices.map { card ->
+                        val d = card.device
+                        val issues = listOfNotNull(
+                            context.getString(R.string.health_usage).takeIf { !d.usageAccessGranted },
+                            context.getString(R.string.health_vpn).takeIf { !d.vpnConsent },
+                            context.getString(R.string.health_notifications).takeIf { !d.notificationsGranted },
+                        )
+                        val level = when {
+                            !d.usageAccessGranted || !d.vpnConsent -> 2
+                            issues.isNotEmpty() || !d.online -> 1
+                            else -> 0
+                        }
+                        Triple(d, level, issues.joinToString("، "))
+                    }.sortedByDescending { it.second }
+                    val need = checked.count { it.second > 0 }
+                    if (need > 0) {
+                        Text(
+                            text = stringResource(R.string.ds_need, need),
+                            style = TekText.label,
+                            color = palette.textSecondary,
+                        )
+                    }
                     Panel(palette = palette) {
-                        unhealthy.forEach { (id, name, issues) ->
+                        checked.forEach { (d, level, issues) ->
                             ListRow(
                                 icon = Icons.Filled.Devices,
-                                title = name,
-                                meta = issues,
-                                onClick = { actions.onOpenDevice(id) },
+                                title = d.displayName,
+                                meta = if (issues.isNotBlank()) issues
+                                else if (level == 0) stringResource(R.string.ds_all_ok)
+                                else deviceDetail(d),
+                                pill = when (level) {
+                                    2 -> stringResource(R.string.ds_down) to PillTone.Blocked
+                                    1 -> stringResource(R.string.ds_warn) to PillTone.Warning
+                                    else -> stringResource(R.string.ds_ok) to PillTone.Allowed
+                                },
+                                onClick = { actions.onOpenDevice(d.deviceId) },
                                 palette = palette,
                             )
                         }
+                    }
+                    checked.firstOrNull { it.second > 0 }?.let { (d, _, _) ->
+                        PrimaryButton(
+                            text = stringResource(R.string.ds_fix, d.displayName),
+                            onClick = { actions.onOpenDevice(d.deviceId) },
+                        )
                     }
                 }
             }

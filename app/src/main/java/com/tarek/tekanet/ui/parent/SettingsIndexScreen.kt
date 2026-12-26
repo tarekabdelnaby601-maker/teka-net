@@ -1,5 +1,13 @@
 package com.tarek.tekanet.ui.parent
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import android.app.ActivityManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -185,6 +193,41 @@ fun SettingsIndexContent(
                     palette = palette,
                 )
             }
+        }
+
+        var confirmReset by remember { mutableStateOf(false) }
+        val context = LocalContext.current
+        Panel(palette = palette) {
+            ListRow(
+                icon = Icons.Filled.Settings,
+                title = stringResource(R.string.ds_reset),
+                meta = stringResource(R.string.ds_reset_meta),
+                iconTint = palette.danger,
+                onClick = { confirmReset = true },
+                palette = palette,
+            )
+        }
+        if (confirmReset) {
+            AlertDialog(
+                onDismissRequest = { confirmReset = false },
+                title = { Text(stringResource(R.string.ds_reset)) },
+                text = { Text(stringResource(R.string.ds_reset_body)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmReset = false
+                            // The system wipes this app's storage and permissions, then stops it.
+                            context.getSystemService(ActivityManager::class.java)
+                                ?.clearApplicationUserData()
+                        },
+                    ) { Text(stringResource(R.string.ds_reset_confirm), color = palette.danger) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmReset = false }) {
+                        Text(stringResource(R.string.ds_cancel))
+                    }
+                },
+            )
         }
 
         Text(
