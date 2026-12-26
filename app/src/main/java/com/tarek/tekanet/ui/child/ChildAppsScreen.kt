@@ -1,5 +1,11 @@
 package com.tarek.tekanet.ui.child
 
+import com.tarek.tekanet.core.asString
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import com.tarek.tekanet.ui.components.BarItem
+import com.tarek.tekanet.ui.components.BottomBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,15 +59,44 @@ import com.tarek.tekanet.ui.theme.Azure
 fun ChildAppsScreen(
     onBack: () -> Unit,
     onOpenApp: (String) -> Unit,
+    onOpenSettings: () -> Unit = {},
     viewModel: ChildAppsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // The consent dialog is the only way a tunnel can start on a phone that never gave it,
+    // and this button promised to start the filter without ever asking. The home screen
+    // asked; this one only re-derived, so the tap did nothing visible and the warning stayed.
+    val vpnLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        // A cancelled consent is not a start: the derive ran anyway and the screen was left
+        // claiming a filter that was never given permission.
+        if (result.resultCode == android.app.Activity.RESULT_OK) viewModel.startTunnel()
+    }
+    // A filter killed by the system comes back by itself, on the same rule the home screen
+    // uses: being on this screen is reason enough when there is something to enforce.
+    // Keyed on what the rule reads, not only on the tunnel: on the first frame the app list
+    // has not been read yet, so the rule was judged over an empty phone and never ran again.
+    androidx.lifecycle.compose.LifecycleResumeEffect(state.tunnelUp, state.blockedCount, state.enforcing) {
+        viewModel.startFilterIfNeeded()
+        onPauseOrDispose { }
+    }
     ChildAppsContent(
         state = state,
         onBack = onBack,
+        onOpenSettings = onOpenSettings,
         onOpenApp = onOpenApp,
         onQuery = viewModel::setQuery,
-        onStartTunnel = viewModel::startTunnel,
+        onStartTunnel = {
+            // A preview of the child's screen on the parent's phone must never ask for a
+            // child tunnel: the home screen has the same guard, and without it this button
+            // raised a VPN consent dialog on the parent's own device.
+            if (!state.preview) {
+                val consent = runCatching { android.net.VpnService.prepare(context) }.getOrNull()
+                if (consent != null) vpnLauncher.launch(consent) else viewModel.startTunnel()
+            }
+        },
         onRetry = viewModel::retryApps,
         onToggleBlock = { packageName, blocked -> viewModel.setBlocked(packageName, blocked) },
     )
@@ -77,6 +112,7 @@ fun ChildAppsScreen(
 fun ChildAppsContent(
     state: ChildAppsViewModel.UiState,
     onBack: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onOpenApp: (String) -> Unit,
     onQuery: (String) -> Unit,
     onStartTunnel: () -> Unit,
@@ -84,6 +120,14 @@ fun ChildAppsContent(
     onToggleBlock: (String, Boolean) -> Unit,
 ) {
     ScreenScaffold(
+        bottomBar = {
+            ChildBar(
+                selected = 1,
+                onHome = onBack,
+                onApps = {},
+                onSettings = onOpenSettings,
+            )
+        },
         title = stringResource(R.string.child_apps_panel_title),
         subtitle = if (state.blockedCount > 0) {
             pluralStringResource(
@@ -105,22 +149,40 @@ fun ChildAppsContent(
             label = { Text(stringResource(R.string.child_apps_search)) },
         )
 
-        if (!state.tunnelUp) {
+        if (state.enforcing && !state.tunnelUp && !state.onWifi) {
+            // Off Wi-Fi the tunnel cannot be up at all, so a button here would be a tap
+            // that does nothing: the phone says what it needs instead.
+            NoticeCard(
+                text = stringResource(R.string.child_apps_tunnel_off_wifi),
+                tone = NoticeTone.Warning,
+            )
+        } else if (state.enforcing && !state.tunnelUp) {
             // Said before the list, not after a tap: a block cannot hold while the filter
             // is not running, and the person needs to know that before he sets one.
+            // Only when there is something to enforce: with nothing blocked the tunnel is
+            // down by design, and the warning asked him to start a filter he did not need.
+            // Two sentences, because the two cases are different: a block that is not
+            // enforced, and an app stopped by its own daily cap.
             NoticeCard(
-                text = stringResource(R.string.child_apps_tunnel_down),
+                text = stringResource(
+                    when {
+                        state.blockedCount > 0 -> R.string.child_apps_tunnel_down
+                        // The cap is what stopped the app, not a block: said in its own
+                        // words, because the block sentence would be wrong here.
+                        state.capStopped > 0 -> R.string.child_apps_tunnel_down_cap
+                        else -> R.string.child_apps_tunnel_down
+                    },
+                ),
                 tone = NoticeTone.Warning,
             )
-            SecondaryButton(
-                text = stringResource(R.string.child_apps_tunnel_start),
-                onClick = onStartTunnel,
-            )
-        } else if (state.blockNotApplied) {
-            NoticeCard(
-                text = stringResource(R.string.child_apps_block_not_applied),
-                tone = NoticeTone.Warning,
-            )
+            // A preview of a child's phone cannot start anything, so it does not offer a
+            // button that is skipped when tapped.
+            if (!state.preview) {
+                SecondaryButton(
+                    text = stringResource(R.string.child_apps_tunnel_start),
+                    onClick = onStartTunnel,
+                )
+            }
         }
 
         if (state.loading) {
@@ -219,7 +281,7 @@ private fun AppRow(
                 text = if (tile.inToday) {
                     // A row that says zero is a measured zero, and it printed "not in
                     // today's list" like an app the day never mentioned.
-                    Size.format(tile.bytes)
+                    Size.format(tile.bytes).asString()
                 } else if (measuredToday) {
                     // The day was measured and this app is not in its list: not the same
                     // fact as a day nobody measured.

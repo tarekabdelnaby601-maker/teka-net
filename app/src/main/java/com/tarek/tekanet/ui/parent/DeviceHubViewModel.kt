@@ -157,11 +157,23 @@ class DeviceHubViewModel @Inject constructor(
         val previous = _state.value.settings
         val updated = change(previous)
         if (updated == previous) return
+        // Only the keys this switch moved: the copy in state was read when the screen
+        // opened, so writing everything that differs from the document would put a stale
+        // value back over whatever another screen changed in between.
+        val touched = updated.changedFrom(previous).keys
         _state.update { it.copy(settings = updated, saving = true, error = null) }
-        viewModelScope.launch {
+        // On the app's scope, not this screen's: the parent's code lock clears this view
+        // model on the next pause, and a cut he just made was cancelled by it - the switch
+        // stayed on screen as set and the phone never received the instruction.
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        ).launch {
             try {
-                settingsRepository.write(familyId, deviceId, updated)
-                commandRepository.send(familyId, deviceId, CommandType.RELOAD_SETTINGS)
+                settingsRepository.write(familyId, deviceId, updated, changedKeys = touched)
+                // The reload is how the phone hears about it, not the write itself: a
+                // refused command used to roll the switch back and report a failure for a
+                // setting that had already been saved.
+                runCatching { commandRepository.send(familyId, deviceId, CommandType.RELOAD_SETTINGS) }
                 _state.update { it.copy(saving = false) }
             } catch (error: Throwable) {
                 // The page is put back. The switch was drawn as written and never rolled

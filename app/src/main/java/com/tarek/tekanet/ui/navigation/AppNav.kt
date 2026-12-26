@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tarek.tekanet.ui.child.ChildGateViewModel
 import com.tarek.tekanet.ui.theme.LocalPalette
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -28,6 +27,7 @@ import com.tarek.tekanet.ui.child.ChildAppDetailScreen
 import com.tarek.tekanet.ui.child.ChildAppsScreen
 import com.tarek.tekanet.ui.child.ChildHomeScreen
 import com.tarek.tekanet.ui.child.ChildPermissionsPage
+import com.tarek.tekanet.ui.child.UsagePanelScreen
 import com.tarek.tekanet.ui.join.JoinFamilyScreen
 import com.tarek.tekanet.ui.onboarding.CreateFamilyScreen
 import com.tarek.tekanet.ui.onboarding.GateDestination
@@ -54,7 +54,6 @@ import com.tarek.tekanet.ui.settings.SettingsScreen
 
 object Routes {
     const val GATE = "gate"
-    const val ONBOARDING = "onboarding"
     const val CREATE_FAMILY = "create_family"
     const val PAIRING = "pairing"
     const val JOIN = "join"
@@ -63,6 +62,8 @@ object Routes {
     const val CHILD_HOME = "child_home"
     const val CHILD_PERMISSIONS = "child/permissions"
     const val CHILD_APPS = "child/apps"
+    const val CHILD_USAGE = "child/usage"
+    const val CHILD_SETTINGS = "child/settings"
     const val CHILD_APP_DETAIL = "child/apps/{packageName}"
 
     fun childApp(packageName: String) = "child/apps/${android.net.Uri.encode(packageName)}"
@@ -93,31 +94,16 @@ object Routes {
 }
 
 /**
- * Routes that only exist behind the parent's code.
+ * Whether a screen belongs to the parent's side, and so re-locks when the phone leaves.
  *
- * Used by the re-lock below: the child's screens and the onboarding flow must never be
- * taken to the parent lock, and a child phone never unlocks anything.
+ * On a parent phone that is every screen except the lock itself: the old answer was a
+ * hand-written list, and a screen added later was open until someone remembered to add
+ * it. The self test was one. On a child phone nothing here is behind a code.
  */
-private val PARENT_ROUTES = setOf(
-    Routes.PARENT_HOME,
-    Routes.PARENT_LOCK,
-    Routes.PAIRING,
-    Routes.REPORT,
-    Routes.SPEED_PANEL,
-    Routes.PACKAGE,
-    Routes.SUMMARY,
-    // The settings panel is behind the code too: it holds the way to wipe this phone's
-    // pairing, and a phone left on it must not come back unlocked.
-    Routes.SETTINGS,
-    Routes.FEATURES_SELF,
-    Routes.CONTROL_CODE,
-    Routes.UPDATE,
-)
-
-private fun isParentRoute(route: String?): Boolean {
+private fun locksWithCode(route: String?, parentSession: Boolean): Boolean {
+    if (!parentSession) return false
     if (route == null) return false
-    if (route in PARENT_ROUTES) return true
-    return route.startsWith("device/") || route.startsWith("features/")
+    return route != Routes.PARENT_LOCK && route != Routes.GATE
 }
 
 @Composable
@@ -128,6 +114,10 @@ fun AppNavHost(
     // time the gate re-emits and the parent is let back in.
     onRouteConsumed: () -> Unit = {},
     parentUnlocked: Boolean = true,
+    /** True when this phone holds the parent's role: every screen of it is behind the code. */
+    parentSession: Boolean = false,
+    /** False when no code is set: the dashboard is open and leaving the app must not lock it. */
+    codeSet: Boolean = true,
 ) {
     // The dashboard re-locks itself the moment the parent's phone leaves the app, wherever
     // in it the phone was left. Without this the flag dropped in onPause and nothing read
@@ -136,15 +126,14 @@ fun AppNavHost(
     // A weekly-report notification tapped while the app is open and unlocked: the gate had
     // already been popped, so the route was stored and never navigated, then fired later on
     // the next lock.
-    LaunchedEffect(pendingRoute, parentUnlocked) {
+    LaunchedEffect(pendingRoute, parentUnlocked, parentSession) {
         val route = navController.currentDestination?.route
         // Any parent screen, not only the dashboard: tapping the report notification while on
         // the package or a device page did nothing, and the report appeared after the next
         // unlock instead.
         if (pendingRoute != null &&
             parentUnlocked &&
-            isParentRoute(route) &&
-            route != Routes.PARENT_LOCK &&
+            locksWithCode(route, parentSession) &&
             route != pendingRoute
         ) {
             navController.navigate(pendingRoute)
@@ -152,9 +141,9 @@ fun AppNavHost(
         }
     }
 
-    LaunchedEffect(parentUnlocked) {
+    LaunchedEffect(parentUnlocked, parentSession, codeSet) {
         val route = navController.currentDestination?.route
-        if (!parentUnlocked && isParentRoute(route) && route != Routes.PARENT_LOCK) {
+        if (!parentUnlocked && codeSet && locksWithCode(route, parentSession)) {
             navController.navigate(Routes.PARENT_LOCK) {
                 // Everything, not just the dashboard: back from the lock must leave the
                 // app, not land on a screen the parent had not unlocked again.
@@ -238,13 +227,26 @@ fun AppNavHost(
         composable(Routes.SELF_TEST) {
             SelfTestScreen(
                 onBack = { navController.popBackStack() },
-                // The general settings card opens the place each value is set. A row whose
-                // screen does not exist yet is drawn as plain text, not as a dead tap.
-                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                // The parent's panels are offered only to the parent's phone. The self test
+                // is reachable from the child's settings too, and a row that opens the
+                // parent's panel there is a way into the role reset on the wrong phone.
+                onOpenSettings = if (parentSession) {
+                    { navController.navigate(Routes.SETTINGS) }
+                } else {
+                    null
+                },
                 // The email card lives in settings now, so a row about the account opens
                 // the panel it is set in rather than a screen of its own.
-                onOpenAccount = { navController.navigate(Routes.SETTINGS) },
-                onOpenFeatures = { navController.navigate(Routes.FEATURES_SELF) },
+                onOpenAccount = if (parentSession) {
+                    { navController.navigate(Routes.SETTINGS) }
+                } else {
+                    null
+                },
+                onOpenFeatures = if (parentSession) {
+                    { navController.navigate(Routes.FEATURES_SELF) }
+                } else {
+                    null
+                },
             )
         }
 
@@ -323,6 +325,7 @@ fun AppNavHost(
                 onOpenSpeedPanel = { navController.navigate(Routes.SPEED_PANEL) },
                 onOpenSummary = { navController.navigate(Routes.SUMMARY) },
                 onOpenPackage = { navController.navigate(Routes.PACKAGE) },
+                onOpenSelfTest = { navController.navigate(Routes.SELF_TEST) },
                 onOpenControlCode = { navController.navigate(Routes.CONTROL_CODE) },
                 onOpenUpdate = { navController.navigate(Routes.UPDATE) },
                 // The only way to repair a mistyped address: change-email exists on the
@@ -415,7 +418,18 @@ fun AppNavHost(
                 },
                 onOpenApps = { navController.navigate(Routes.CHILD_APPS) },
                 onOpenPermissions = { navController.navigate(Routes.CHILD_PERMISSIONS) },
+                onOpenSettings = { navController.navigate(Routes.CHILD_SETTINGS) },
+                onOpenUsage = { navController.navigate(Routes.CHILD_USAGE) },
+            )
+        }
+
+        composable(Routes.CHILD_SETTINGS) {
+            com.tarek.tekanet.ui.child.ChildSettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenPermissions = { navController.navigate(Routes.CHILD_PERMISSIONS) },
                 onOpenSelfTest = { navController.navigate(Routes.SELF_TEST) },
+                onOpenApps = { navController.navigate(Routes.CHILD_APPS) },
+                versionName = com.tarek.tekanet.BuildConfig.VERSION_NAME,
             )
         }
 
@@ -423,10 +437,15 @@ fun AppNavHost(
             ChildPermissionsPage(onBack = { navController.popBackStack() })
         }
 
+        composable(Routes.CHILD_USAGE) {
+            UsagePanelScreen(onBack = { navController.popBackStack() })
+        }
+
         composable(Routes.CHILD_APPS) {
             ChildAppsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenApp = { packageName -> navController.navigate(Routes.childApp(packageName)) },
+                onOpenSettings = { navController.navigate(Routes.CHILD_SETTINGS) },
             )
         }
 

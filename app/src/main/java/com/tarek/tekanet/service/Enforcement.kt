@@ -1,5 +1,6 @@
 package com.tarek.tekanet.service
 
+import com.tarek.tekanet.domain.enforcedBlocks
 import com.tarek.tekanet.data.model.CutMode
 import com.tarek.tekanet.data.model.DeviceSettings
 import com.tarek.tekanet.data.model.QuotaAction
@@ -36,15 +37,26 @@ object Enforcement {
         // A manual cut is an instruction that never expires on its own.
         if (settings.cutMode == CutMode.MANUAL && settings.cutInternet) return true
         // Foreground-only is enforcement that lives in the service: stopping on it put a
-        // child the parent believes is watched back online.
-        if (settings.foregroundOnly) return true
-        // A quota only counts when it can really cut.
-        if (settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0 &&
-            settings.wifiQuotaAction == QuotaAction.BLOCK_ALL
+        // child the parent believes is watched back online. The switch decides, like it does
+        // for blocking below.
+        if (settings.foregroundOnly &&
+            com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.FOREGROUND_ONLY)
         ) {
             return true
         }
-        return settings.blockedApps.isNotEmpty() ||
+        // A quota only counts when it can really cut, and only while its area is on.
+        if (settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0 &&
+            settings.wifiQuotaAction == QuotaAction.BLOCK_ALL &&
+            com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)
+        ) {
+            return true
+        }
+        // The feature switch decides, not the stored list: with blocking switched off the
+        // document still holds the names, and the service was kept alive for a list that
+        // could never block anything.
+        return settings.enforcedBlocks().isNotEmpty() ||
             childBlocks.isNotEmpty() ||
             limitBlocks.isNotEmpty()
     }

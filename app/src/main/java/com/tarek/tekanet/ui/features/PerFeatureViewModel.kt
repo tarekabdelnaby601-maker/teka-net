@@ -60,11 +60,23 @@ class PerFeatureViewModel @Inject constructor(
     private var settings: DeviceSettings = DeviceSettings()
 
     init {
+        load()
+    }
+
+    /**
+     * Reads the session and follows this phone's settings.
+     *
+     * Also what the retry button calls: it promised a second read and did nothing at all.
+     */
+    fun load() {
         viewModelScope.launch {
+            _state.update { it.copy(loading = true, notAllowed = false) }
             val session = runCatching { sessionRepository.current() }.getOrNull()
             familyId = session?.familyId.orEmpty()
             deviceId = session?.deviceId.orEmpty()
-            if (familyId.isBlank() || deviceId.isBlank()) {
+            // The parent's document is the parent's to write: on a child phone every switch
+            // here was refused by the rules and snapped back with an error.
+            if (familyId.isBlank() || deviceId.isBlank() || sessionRepository.isReallyChild()) {
                 _state.update { it.copy(loading = false, notAllowed = true) }
                 return@launch
             }
@@ -84,7 +96,14 @@ class PerFeatureViewModel @Inject constructor(
     }
 
     private fun DeviceSettings.toSwitches(): List<Switch> =
-        FeatureId.entries.map { id -> Switch(id = id, on = FeatureFlags.isOn(this, id)) }
+        // Only the switches something reads. ALERTS and FORCED_UPDATE have no code behind
+        // them yet: a switch that looks live and changes nothing is exactly what this screen
+        // must not offer, so the rows are gone until they are wired.
+        ENFORCED_SWITCHES.map { id -> Switch(id = id, on = FeatureFlags.isOn(this, id)) }
+
+    private companion object {
+        val ENFORCED_SWITCHES: List<FeatureId> = FeatureFlags.switchable
+    }
 
     /**
      * Turns one area on or off, and writes it straight away.
@@ -96,13 +115,16 @@ class PerFeatureViewModel @Inject constructor(
     fun set(id: FeatureId, on: Boolean) {
         val current = _state.value
         if (!current.loaded || current.saving) return
+        val before = settings
         val updated = FeatureFlags.withSwitch(settings, id, on)
+        // The keys this switch moved, so a stale copy of another area is never written back.
+        val touched = updated.changedFrom(before).keys
         settings = updated
         _state.update {
             it.copy(switches = updated.toSwitches(), saving = true, error = null)
         }
         viewModelScope.launch {
-            runCatching { settingsRepository.write(familyId, deviceId, updated) }
+            runCatching { settingsRepository.write(familyId, deviceId, updated, changedKeys = touched) }
                 .onFailure { error ->
                     // Put back: a switch drawn as written over a document that refused the
                     // write is the same lie as a switch that does nothing.

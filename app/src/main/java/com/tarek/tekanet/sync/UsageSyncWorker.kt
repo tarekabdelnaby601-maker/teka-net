@@ -43,8 +43,17 @@ class UsageSyncWorker(
             runCatching { entry.syncManager().syncNow() }
             // The parent's phone measures itself and stops there: starting the monitoring
             // service on it would put a tunnel and a cut on the controller.
+            // No session means this phone has not been paired yet: nothing to sync and
+            // nothing to keep alive, so the work ends quietly. Reading it with !! threw
+            // inside the runCatching below, idle came back false, and the worker restarted
+            // the monitoring service every fifteen minutes on an unpaired phone.
             val session = runCatching { entry.sessionRepository().current() }.getOrNull()
-            if (session != null && !session.isChild) return@runCatching Result.success()
+                ?: return@runCatching Result.success()
+            // isReallyChild, not isChild: with the child preview on, a parent's own phone
+            // passed this guard, started the monitoring service and read counters every
+            // quarter of an hour for a role it does not have.
+            if (!entry.sessionRepository().isReallyChild()) return@runCatching Result.success()
+            if (!session.isChild) return@runCatching Result.success()
             // startForegroundService, not startService: from a background context the
             // plain call throws on Android 8+ whenever the service is not already alive,
             // and swallowing that made every check silently do nothing.
@@ -61,9 +70,9 @@ class UsageSyncWorker(
                 // read the document from before the switch, stayed idle for ever, and the
                 // child enforced and reported nothing until someone opened the app.
                 val live = runCatching {
-                    entry.settingsRepository().read(session!!.familyId.orEmpty(), session.deviceId)
+                    entry.settingsRepository().read(session.familyId.orEmpty(), session.deviceId)
                 }.getOrNull()
-                val cached = live ?: entry.settingsRepository().cached(session!!.deviceId)
+                val cached = live ?: entry.settingsRepository().cached(session.deviceId)
                 // The same predicate the service uses to stop itself, so the two can never
                 // disagree about whether anything is still enforced.
                 !com.tarek.tekanet.service.Enforcement.isAnythingEnforced(

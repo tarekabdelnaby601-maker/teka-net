@@ -18,7 +18,6 @@ import com.tarek.tekanet.data.remote.FamilyRepository
 import com.tarek.tekanet.data.repository.CommandRepository
 import com.tarek.tekanet.data.repository.ParentUnlockState
 import com.tarek.tekanet.data.repository.AlertRepository
-import com.tarek.tekanet.data.repository.ApkPublisher
 import com.tarek.tekanet.data.repository.BlockReconciler
 import com.tarek.tekanet.data.repository.PinRepository
 import com.tarek.tekanet.data.repository.SessionRepository
@@ -45,12 +44,55 @@ class ParentHomeViewModel @Inject constructor(
     private val alertRepository: AlertRepository,
     private val commandRepository: CommandRepository,
     private val unlockState: ParentUnlockState,
-    private val pickerHold: com.tarek.tekanet.data.repository.PickerHold,
-    private val apkPublisher: ApkPublisher,
     private val blockReconciler: BlockReconciler,
     private val pinRepository: PinRepository,
     private val appUpdater: com.tarek.tekanet.domain.AppUpdater,
+    private val pickerHold: com.tarek.tekanet.data.repository.PickerHold,
+    private val publishRunner: com.tarek.tekanet.data.repository.PublishRunner,
 ) : ViewModel() {
+
+    init {
+        // What the last publish did, followed rather than read once: the code lock may clear
+        // this view model before the upload finishes, and the next screen that opens takes
+        // the outcome from the runner and clears it as it shows it.
+        viewModelScope.launch {
+            publishRunner.publishing.collect { running ->
+                _state.update { it.copy(publishingUpdate = running) }
+            }
+        }
+        viewModelScope.launch {
+            publishRunner.outcome.collect { outcome ->
+                if (outcome == null) return@collect
+                // Only the screen that claimed it shows it: the dashboard and the update
+                // screen can both be alive when the answer lands.
+                if (!publishRunner.consume(outcome)) return@collect
+                _state.update {
+                    if (outcome.error == null) {
+                        it.copy(
+                            publishingUpdate = false,
+                            updatePublished = true,
+                            forceUpdate = false,
+                        )
+                    } else {
+                        it.copy(
+                            publishingUpdate = false,
+                            updateError = outcome.error.toUiText(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** A publish picker is open: the code lock waits until the app resumes. */
+    fun beginPick() {
+        pickerHold.picker = true
+    }
+
+    /** The notification permission dialog is up: the code lock waits for it too. */
+    fun beginDialog() {
+        pickerHold.dialog = true
+    }
 
     data class DeviceCard(
         val device: DeviceDoc,
@@ -222,7 +264,10 @@ class ParentHomeViewModel @Inject constructor(
         // phone is measured too now, but it is the controller: it has no tile, no cut and
         // no quota, and it appears only in the package breakdown.
         val monitored = devices.filter { it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD }
-        val now = System.currentTimeMillis()
+        // The trusted clock: lastSeenAt is written with a server timestamp, so a phone whose
+        // own clock is ahead read every device as offline and a slow one kept a dead device
+        // online for ever.
+        val now = com.tarek.tekanet.core.TrustedClock.now()
         val cards = monitored.map { device ->
             val day = usageByDevice[device.deviceId]?.firstOrNull { it.date == today }
             DeviceCard(
@@ -249,8 +294,10 @@ class ParentHomeViewModel @Inject constructor(
                 // A weekday plus a day does not fit a 30-day bar; the day number does.
                 label = if (rangeDays > 7) Dates.dayOfMonth(key) else Dates.shortLabel(key),
                 wifi = days.sumOf { it.wifiBytes },
-                // No row at all is not a measured zero.
-                measured = days.isNotEmpty(),
+                // The same rule as the day's total above: a day counts as measured only
+                // when every watched phone reported it, so a bar and the number under the
+                // hero never disagree about which days are complete.
+                measured = monitored.isNotEmpty() && days.size == monitored.size,
             )
         }
 
@@ -324,22 +371,13 @@ class ParentHomeViewModel @Inject constructor(
             _state.update { it.copy(updateError = UiText.Res(R.string.update_publish_no_family)) }
             return
         }
-        viewModelScope.launch {
-            _state.update { it.copy(publishingUpdate = true, updatePublished = false, updateError = null) }
-            runCatching { apkPublisher.publish(familyId, uri, forced = _state.value.forceUpdate) }
-                .onSuccess {
-                    // Reset with the notice: left on, a parent who forced once gated every
-                    // phone behind his next build without being told.
-                    _state.update {
-                        it.copy(publishingUpdate = false, updatePublished = true, forceUpdate = false)
-                    }
-                }
-                .onFailure { error ->
-                    _state.update {
-                        it.copy(publishingUpdate = false, updateError = error.toUiText())
-                    }
-                }
-        }
+        val forced = _state.value.forceUpdate
+        _state.update { it.copy(publishingUpdate = true, updatePublished = false, updateError = null) }
+        // Through the app's own runner: the code lock clears this view model on the way back
+        // from the picker, and an upload started on viewModelScope was cancelled by it. The
+        // outcome and the "still uploading" flag both come back through the runner, so the
+        // screen that shows them is whichever one is alive when they land.
+        publishRunner.publish(familyId, uri, forced = forced)
     }
 
     fun setForceUpdate(force: Boolean) = _state.update { it.copy(forceUpdate = force) }
@@ -358,7 +396,12 @@ class ParentHomeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             runCatching { pinRepository.setPin(pin) }
-                .onSuccess { _state.update { it.copy(pinDraft = "", pinSaved = true, pinError = null) } }
+                .onSuccess {
+                    // A code set here has to start locking the app now, not at the next
+                    // relaunch: the gate and the graph read this flag.
+                    unlockState.setHasCode(true)
+                    _state.update { it.copy(pinDraft = "", pinSaved = true, pinError = null) }
+                }
                 .onFailure { error -> _state.update { it.copy(pinError = error.toUiText()) } }
         }
     }
@@ -394,8 +437,11 @@ class ParentHomeViewModel @Inject constructor(
      */
     fun setPreviewChild(on: Boolean, code: String) {
         viewModelScope.launch {
-            val ok = runCatching { pinRepository.verify(code.trim()) }.getOrDefault(false)
-            if (!ok) {
+            // Throttled, like the lock screen: the preview is the same lock, and a phone
+            // left on this dialog accepted four digits as fast as they could be typed.
+            val verdict = runCatching { pinRepository.verifyThrottled(code.trim()) }
+                .getOrDefault(com.tarek.tekanet.data.repository.PinRepository.AppLockVerdict.Wrong(0L, 0))
+            if (verdict !is com.tarek.tekanet.data.repository.PinRepository.AppLockVerdict.Correct) {
                 _state.update { it.copy(previewCodeRejected = true) }
                 return@launch
             }
@@ -409,13 +455,9 @@ class ParentHomeViewModel @Inject constructor(
         _state.update { it.copy(previewCodeRejected = false) }
     }
 
-    fun beginPick() {
-        pickerHold.open = true
-    }
 
-    fun endPick() {
-        pickerHold.open = false
-    }
+
+
 
     private companion object {
         const val HISTORY_DAYS = 30

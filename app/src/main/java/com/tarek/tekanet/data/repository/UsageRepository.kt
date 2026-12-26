@@ -6,6 +6,7 @@ import com.tarek.tekanet.core.retryWithBackoff
 import com.tarek.tekanet.data.local.db.AppUsageEntity
 import com.tarek.tekanet.data.local.db.UsageDao
 import com.tarek.tekanet.data.local.db.UsageDayEntity
+import com.tarek.tekanet.data.local.db.isCurrentToday
 import com.tarek.tekanet.data.model.AppUsage
 import com.tarek.tekanet.data.model.UsageDay
 import com.tarek.tekanet.data.remote.AuthRepository
@@ -48,6 +49,35 @@ class UsageRepository @Inject constructor(
         packageName: String,
         limit: Int = 31,
     ): Flow<List<AppUsageEntity>> = usageDao.observeAppHistory(deviceId, packageName, limit)
+
+
+    /**
+     * Every app's Wi-Fi total across these stored days, biggest first.
+     *
+     * The days are passed in rather than a range: app rows are kept longer than the day
+     * rows, so a range query could add up days this phone no longer has a total for.
+     */
+    fun observeAppsOn(deviceId: String, dates: List<String>) =
+        usageDao.observeAppsOn(deviceId, dates)
+
+    /** The stored day rows over a run of days, oldest first. */
+    suspend fun dayRowsBetween(deviceId: String, from: String, to: String) =
+        usageDao.dayRowsBetween(deviceId, from, to)
+
+    /** One total per day, from the per-app rows: the only source a year has. */
+    suspend fun appTotalsByDate(deviceId: String, from: String, to: String) =
+        usageDao.appTotalsByDate(deviceId, from, to)
+
+    /** Per-app totals over a run of days, biggest first. */
+    suspend fun appTotalsByPackage(deviceId: String, from: String, to: String) =
+        usageDao.appTotalsByPackage(deviceId, from, to)
+
+    /** The stored days, newest first: the bars under the ring read these. */
+    fun observeDays(deviceId: String, limit: Int = 31) = usageDao.observeDays(deviceId, limit)
+
+    /** The stored days from a date on: the fill walks these to find the gaps. */
+    suspend fun storedDatesSince(deviceId: String, from: String): List<String> =
+        usageDao.storedDatesSince(deviceId, from)
 
     fun observeDay(familyId: String, deviceId: String, date: String): Flow<UsageDay?> {
         if (!firebase.isConfigured || familyId.isBlank()) return flowOf(null)
@@ -178,6 +208,19 @@ class UsageRepository @Inject constructor(
         runCatching { usageDao.day(deviceId, date)?.wifiBytes }.getOrNull()
 
     /**
+     * Whether the stored row for [date] can still speak for today.
+     *
+     * A row that exists is not a row that is current: past three hours it is history, and
+     * the child's app screens showed old numbers as today's while the child's home and
+     * every parent screen showed a dash for the same day.
+     */
+    suspend fun storedDayIsCurrent(deviceId: String, date: String): Boolean =
+        runCatching {
+            usageDao.day(deviceId, date)
+                ?.isCurrentToday() == true
+        }.getOrDefault(false)
+
+    /**
      * The same read, but a failure is thrown instead of answered with null.
      *
      * finalizeDay treats null as "no row yet", and a transient Room failure there lowered a
@@ -228,14 +271,33 @@ class UsageRepository @Inject constructor(
     suspend fun daysCoveredOrThrow(deviceId: String, monthKey: String): Int =
         usageDao.daysBetween(deviceId, "$monthKey-01", "$monthKey-31")
 
-    suspend fun cache(day: UsageDay) {
+    /**
+     * Write a finished day exactly as read, even when it is lower than the row it replaces.
+     *
+     * Only finalizing a day whose window has closed calls this. At that point the live row
+     * can still hold the bucket that straddles midnight, so it is too high, and the max
+     * guard in [cache] would keep that wrong number for ever: the day is marked settled and
+     * never read again.
+     */
+    suspend fun replaceClosedDay(day: UsageDay) = write(day, keepFloor = false)
+
+    suspend fun cache(day: UsageDay) = write(day, keepFloor = true)
+
+    private suspend fun write(day: UsageDay, keepFloor: Boolean) {
         // Keep the older of this row's month and this month: finalizing the last day of a
         // month at 00:20 pruned to the NEW month and deleted the whole previous one
         // locally, which also killed the max-never-replace guard for that day.
         runCatching {
-            val rowMonth = day.date.take(7) + "-01"
-            val thisMonth = com.tarek.tekanet.core.TrustedClock.monthKey() + "-01"
-            usageDao.pruneDays(day.deviceId, minOf(rowMonth, thisMonth))
+            // Keep the stored window the child home reads (31 days), not "from the first of
+            // the month": pruning to the month left three to six rows at the start of every
+            // month, so a "week" was drawn from a handful of days with a full week's quota.
+            val floor = com.tarek.tekanet.domain.RangeMath.STORED_DAYS - 1
+            val keepFrom = com.tarek.tekanet.domain.Dates.daysAgoKey(floor)
+            usageDao.pruneDays(day.deviceId, keepFrom)
+            // The per-app table follows the same floor, with a year's ceiling so the
+            // history screens still have something to draw.
+            val appFloor = com.tarek.tekanet.domain.Dates.daysAgoKey(366)
+            usageDao.pruneAppsOlderThan(day.deviceId, appFloor)
         }
         // The newest stored day is the floor: a phone whose date was moved back must not
         // overwrite a day it already wrote. Only this phone's own rows may raise it: a
@@ -248,9 +310,14 @@ class UsageRepository @Inject constructor(
         // A document pulled from the family can be older than the row this phone measured:
         // cache() replaced it, monthBytes fell, and a quota cut that should be in force was
         // lifted. An existing day may only grow.
-        val storedBytes = runCatching { usageDao.day(day.deviceId, day.date)?.wifiBytes }.getOrNull()
-        val keep = if (storedBytes != null && storedBytes > day.wifiBytes) {
-            day.copy(wifiBytes = storedBytes, deviceBytes = maxOf(day.deviceBytes, storedBytes))
+        val storedBytes = if (keepFloor) {
+            runCatching { usageDao.day(day.deviceId, day.date)?.wifiBytes }.getOrNull()
+        } else {
+            null
+        }
+        val floor = com.tarek.tekanet.domain.DayFloor.keep(storedBytes, day.wifiBytes, keepFloor)
+        val keep = if (floor != day.wifiBytes) {
+            day.copy(wifiBytes = floor, deviceBytes = maxOf(day.deviceBytes, floor))
         } else {
             day
         }

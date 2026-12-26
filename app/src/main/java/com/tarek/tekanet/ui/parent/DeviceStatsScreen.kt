@@ -81,7 +81,7 @@ fun DeviceStatsScreen(
 
         SectionCard(title = stringResource(R.string.stats_today)) {
             Text(
-                text = if (todayMeasured) Size.format(todayBytes) else "—",
+                text = if (todayMeasured) Size.format(todayBytes).asString() else "—",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -96,7 +96,7 @@ fun DeviceStatsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0) {
+            if (com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(settings)) {
                 // The quota is a month, so the bar is the month's Wi-Fi, not today's, and
                 // it is the number the phone itself counted and cuts on.
                 val freshMonth = com.tarek.tekanet.domain.MonthCoverage.isShowable(
@@ -138,14 +138,14 @@ fun DeviceStatsScreen(
                     Text(
                         text = stringResource(
                             R.string.stats_quota_progress,
-                            Size.format(monthBytes),
-                            Size.format((settings.wifiQuotaMb * 1_000_000.0).toLong()),
+                            Size.format(monthBytes).asString(),
+                            Size.format((settings.wifiQuotaMb * 1_000_000.0).toLong()).asString(),
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = stringResource(R.string.detail_quota_left, Size.format(left)),
+                        text = stringResource(R.string.detail_quota_left, Size.format(left).asString()),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -195,7 +195,7 @@ fun DeviceStatsScreen(
                     ) {
                         Text(app.label, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = Size.format(app.totalBytes),
+                            text = Size.format(app.totalBytes).asString(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -218,7 +218,7 @@ fun DeviceStatsScreen(
             SectionCard(title = stringResource(R.string.accuracy_title)) {
                 // The app's own total is the day's Wi-Fi total: printing it twice under
                 // two labels implied a split that does not exist.
-                KeyValueRow(stringResource(R.string.accuracy_android), Size.format(report.androidBytes))
+                KeyValueRow(stringResource(R.string.accuracy_android), Size.format(report.androidBytes).asString())
                 when {
                     deviceBytes <= 0L -> Text(
                         text = stringResource(R.string.accuracy_unavailable_android),
@@ -234,7 +234,7 @@ fun DeviceStatsScreen(
                         Text(
                             text = stringResource(
                                 R.string.accuracy_diff,
-                                Size.format(kotlin.math.abs(report.diffBytes)),
+                                Size.format(kotlin.math.abs(report.diffBytes)).asString(),
                                 report.gapPercentRounded.toString(),
                             ),
                             style = MaterialTheme.typography.titleMedium,

@@ -1,5 +1,6 @@
 package com.tarek.tekanet.service
 
+import com.tarek.tekanet.core.resolve
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -91,6 +92,14 @@ class MonitoringService : Service() {
     private var commandsJob: Job? = null
     private var foregroundJob: Job? = null
 
+    /**
+     * The one collector that keeps the permanent notice in step with the tunnel.
+     *
+     * Started once per process: it used to be launched before the session was checked, so
+     * every retry from startLoop added another collector to the same StateFlow.
+     */
+    private var tunnelCollector: Job? = null
+
     /** The last app seen in front, so the five-second tick can skip an unchanged answer. */
     private var lastForegroundSeen: String? = null
 
@@ -177,7 +186,13 @@ class MonitoringService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        startAsForeground()
+        // The same guard the VPN service has: a start from the background on Android 12+ can
+        // throw. Uncaught, the process died and START_STICKY brought it back to throw again,
+        // which is a crash loop on the child's phone.
+        if (!runCatching { startAsForeground() }.isSuccess) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         startLoop()
         // The child lifted or set one of his own blocks: the ongoing notice names what this
         // phone is holding, and it used to keep the old wording until the next check - up
@@ -263,11 +278,6 @@ class MonitoringService : Service() {
         // Reading the session is a DataStore read: off the main thread, like everything
         // else this service does. If it gives up (no session yet), the flag is released so
         // the retry below can try again.
-        // The notice follows the tunnel: a filter that died left the permanent line saying
-        // the block was running until the block list itself changed.
-        scope.launch {
-            vpnState.isActive.collect { runCatching { startAsForeground() } }
-        }
         loopJob = scope.launch {
             val session = runCatching { sessionRepository.current() }.getOrNull()
             val familyId = session?.familyId
@@ -275,6 +285,16 @@ class MonitoringService : Service() {
             if (session == null || familyId.isNullOrBlank() || deviceId.isBlank()) {
                 loopStarted.set(false)
                 return@launch
+            }
+            // Started only once the session is real, and only here: launched before that
+            // check, every retry from startLoop added another collector to the same
+            // StateFlow, and up to six ran on one flow.
+            if (tunnelCollector == null) {
+                // The notice follows the tunnel: a filter that died left the permanent line
+                // saying the block was running until the block list itself changed.
+                tunnelCollector = scope.launch {
+                    vpnState.isActive.collect { runCatching { startAsForeground() } }
+                }
             }
 
             // A snapshot listener closes on its first error and never reopens, so one
@@ -606,9 +626,12 @@ class MonitoringService : Service() {
      * sent at all.
      */
     private suspend fun reportOnce(marker: String, block: suspend () -> Unit): Boolean {
-        if (runCatching { preferences.marker(marker) }.getOrNull() == "1") return false
+        // Read-then-set was a race between the check loop and the settings listener, and
+        // the claim is the one operation that has to be atomic: claimMarker exists for it.
+        if (!runCatching { preferences.claimMarker(marker) }.getOrDefault(false)) return false
         val sent = runCatching { block() }.isSuccess
-        if (sent) runCatching { preferences.setMarker(marker, "1") }
+        // A failed send gives the claim back, so the next check can try again.
+        if (!sent) runCatching { preferences.setMarker(marker, "0") }
         return sent
     }
 
@@ -631,7 +654,12 @@ class MonitoringService : Service() {
     private val foregroundLock = Any()
 
     private fun syncForegroundLoop(settings: DeviceSettings) {
-        if (!settings.foregroundOnly) {
+        // The switch decides, not the stored field: with the area switched off the loop
+        // still ran every five seconds, sampling the app in front for a mode that was off.
+        val foregroundOn = settings.foregroundOnly &&
+            com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.FOREGROUND_ONLY)
+        if (!foregroundOn) {
             foregroundJob?.cancel()
             foregroundJob = null
             lastForegroundSeen = null
@@ -807,7 +835,7 @@ class MonitoringService : Service() {
                 // are not installed and were left as they are, which is the opposite of what
                 // happened here - every allowed app went, so the whole device was cut.
                 kind = AlertKind.WHITELIST_LOST,
-                detail = "كل التطبيقات المسموحة اتشالت من على الجهاز، فالنت اتقفل كله",
+                detail = getString(R.string.alert_whitelist_lost_detail),
             )
         }
     }
@@ -839,7 +867,7 @@ class MonitoringService : Service() {
                     deviceId,
                     sessionRepository.current().deviceLabel,
                     AlertKind.QUOTA_EXHAUSTED,
-                    Size.format(used),
+                    Size.format(this, used),
                 )
             }.let { reported ->
                 // The child's own notice follows the report, not the claim: it used to be
@@ -930,28 +958,27 @@ class MonitoringService : Service() {
         facts: CheckFacts,
     ) {
         if (!settings.wifiQuotaEnabled || settings.wifiQuotaMb <= 0) return
+        // The switch is the parent's word: with the quota area off, the family was still
+        // getting quarter, half, three quarters and ninety notices about it.
+        if (!com.tarek.tekanet.domain.features.FeatureFlags
+            .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)) return
         if (!facts.usageKnown) return
 
         val used = facts.monthBytes
         val quota = settings.wifiQuotaMb.toLong() * BYTES_PER_MB
         val stage = LimitMonitor.stageReached(used, quota) ?: return
 
-        val month = facts.month
-        val marker = "quotaStage:$month"
-        val kind = when (stage) {
-            LimitMonitor.Stage.QUARTER -> AlertKind.LIMIT_QUARTER
-            LimitMonitor.Stage.HALF -> AlertKind.LIMIT_HALF
-            LimitMonitor.Stage.THREE_QUARTERS -> AlertKind.LIMIT_THREE_QUARTERS
-        }
+        val marker = LimitMonitor.markerOf(stage, facts.month)
+        val kind = LimitMonitor.kindOf(stage)
         // Reported first, then claimed: the marker used to be spent before a write that
         // could fail on a dead connection, and that stage was never announced at all.
-        val reported = reportOnce("$marker:${stage.name}") {
+        val reported = reportOnce(marker) {
             alertRepository.report(
                 familyId,
                 deviceId,
                 sessionRepository.current().deviceLabel,
                 kind,
-                Size.format(used),
+                Size.format(this, used),
             )
         }
         // The child can silence its own notices; the parent's alert above is not this
@@ -1078,7 +1105,7 @@ class MonitoringService : Service() {
         runCatching { preferences.setPerAppBlockedApps(blocked.keys) }
         blocked.forEach { (packageName, block) ->
             val label = catalog.label(packageName)
-            val reason = AppLimits.describe(block)
+            val reason = AppLimits.describe(block).resolve(this)
             val reported = reportOnce("appBlock:$date:$packageName") {
                 // The kind's wording ends with حد النهارده, and the app has to be in the
                 // detail: the parent read the device name and an amount with no app named.
@@ -1135,6 +1162,8 @@ class MonitoringService : Service() {
         settingsJob?.cancel()
         commandsJob?.cancel()
         foregroundJob?.cancel()
+        tunnelCollector?.cancel()
+        tunnelCollector = null
         running = false
         super.onDestroy()
     }

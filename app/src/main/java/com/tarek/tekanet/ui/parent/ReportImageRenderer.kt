@@ -69,7 +69,10 @@ object ReportImageRenderer {
             500 + (block.rows.size + block.topApps.size) * ROW_HEIGHT.toInt()
         } + 400
 
-        val tall = Bitmap.createBitmap(WIDTH, estimate, Bitmap.Config.ARGB_8888)
+        // RGB_565, not ARGB_8888: a five-device report is about 6400 px tall, and the
+        // 32-bit buffer plus the crop copy peaked around 52 MB on a phone that may have far
+        // less free. The report is flat colour and text, so the half-size buffer is enough.
+        val tall = Bitmap.createBitmap(WIDTH, estimate, Bitmap.Config.RGB_565)
         val canvas = Canvas(tall)
         drawBackground(canvas, estimate)
 

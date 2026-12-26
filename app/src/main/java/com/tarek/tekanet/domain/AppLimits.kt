@@ -44,9 +44,16 @@ object AppLimits {
     }
 
     /** "2 جيجا", the half of the sentence that says what ran out. */
-    fun describe(block: AppBlock): String = if (block.limitMb >= 1000 && block.limitMb % 1000 == 0) {
-        "${block.limitMb / 1000} جيجا"
-    } else {
-        "${block.limitMb} ميجا"
-    }
+    fun describe(block: AppBlock): com.tarek.tekanet.core.UiText =
+        if (block.limitMb >= 1000 && block.limitMb % 1000 == 0) {
+            com.tarek.tekanet.core.UiText.Res(
+                com.tarek.tekanet.R.string.app_limit_gb,
+                listOf((block.limitMb / 1000).toString()),
+            )
+        } else {
+            com.tarek.tekanet.core.UiText.Res(
+                com.tarek.tekanet.R.string.app_limit_mb,
+                listOf(block.limitMb.toString()),
+            )
+        }
 }

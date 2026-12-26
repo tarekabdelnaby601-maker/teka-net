@@ -46,6 +46,7 @@ import com.tarek.tekanet.ui.components.PillTone
 import com.tarek.tekanet.ui.components.RuleCard
 import com.tarek.tekanet.ui.components.ScreenScaffold
 import com.tarek.tekanet.ui.components.StatePill
+import com.tarek.tekanet.ui.components.SwitchRow
 import com.tarek.tekanet.ui.theme.EmptyPanel
 import com.tarek.tekanet.ui.theme.LoadingPanel
 import com.tarek.tekanet.ui.theme.LocalPalette
@@ -58,6 +59,15 @@ data class ChildDetailActions(
     val onOpenStats: () -> Unit = {},
     val onOpenSection: (DeviceSection) -> Unit = {},
     val onOpenApps: () -> Unit = {},
+    /**
+     * Cutting this device's internet by hand.
+     *
+     * The whole execution path reads cutMode/cutInternet - the policy, the enforcement
+     * check, the tunnel, the monitoring service - and the dashboard drew «الواي فاي مقطوع»
+     * over a switch no screen could reach.
+     */
+    val onSetCutMode: (com.tarek.tekanet.data.model.CutMode) -> Unit = {},
+    val onSetCutInternet: (Boolean) -> Unit = {},
     /** Removes this phone from the family, for good. */
     val onRemove: () -> Unit = {},
 )
@@ -86,6 +96,8 @@ fun ChildDetailScreen(
             onOpenStats = onOpenStats,
             onOpenSection = onOpenSection,
             onOpenApps = onOpenApps,
+            onSetCutMode = viewModel::setCutMode,
+            onSetCutInternet = viewModel::setCutInternet,
             onRemove = viewModel::removeDevice,
         ),
     )
@@ -147,7 +159,7 @@ fun ChildDetailContent(
                     )
                     Text(
                         text = if (today != null) {
-                            Size.format(today.wifiBytes)
+                            Size.format(today.wifiBytes).asString()
                         } else {
                             stringResource(R.string.report_not_measured)
                         },
@@ -197,7 +209,7 @@ fun ChildDetailContent(
                                 ListRow(
                                     icon = Icons.Filled.Apps,
                                     title = app.label.ifBlank { app.packageName },
-                                    meta = Size.format(app.wifiBytes),
+                                    meta = Size.format(app.wifiBytes).asString(),
                                     onClick = actions.onOpenApps,
                                     palette = palette,
                                 )
@@ -315,6 +327,48 @@ fun ChildDetailContent(
                             palette = palette,
                         )
                     }
+                }
+                Panel(palette = palette) {
+                    // The cut, where it belongs: a rule the parent can act on, written the
+                    // moment it is touched because it is an instruction to a phone.
+                    val manualCut = settings.cutMode == com.tarek.tekanet.data.model.CutMode.MANUAL
+                    SwitchRow(
+                        title = stringResource(R.string.hub_cut_manual),
+                        subtitle = stringResource(
+                            if (manualCut) R.string.hub_cut_manual_hint else R.string.hub_cut_auto_hint,
+                        ),
+                        checked = manualCut,
+                        enabled = state.settingsLoaded,
+                        onCheckedChange = { on ->
+                            actions.onSetCutMode(
+                                if (on) {
+                                    com.tarek.tekanet.data.model.CutMode.MANUAL
+                                } else {
+                                    com.tarek.tekanet.data.model.CutMode.AUTO
+                                },
+                            )
+                        },
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.hub_cut_switch),
+                        subtitle = stringResource(
+                            when {
+                                // Automatic first: every execution path cuts only on
+                                // MANUAL && cutInternet, so a document left with the switch
+                                // on by another build is not a cut, and the screen must not
+                                // say it is.
+                                !manualCut -> R.string.hub_cut_auto_disabled
+                                settings.cutInternet -> R.string.hub_cut_on
+                                else -> R.string.hub_cut_internet_on
+                            },
+                        ),
+                        // What the tunnel really does, not what the document stores: every
+                        // path cuts on MANUAL && cutInternet, so a leftover switch with the
+                        // mode on automatic is not a cut and must not look like one.
+                        checked = manualCut && settings.cutInternet,
+                        enabled = state.settingsLoaded && manualCut,
+                        onCheckedChange = { on -> actions.onSetCutInternet(on) },
+                    )
                 }
                 Panel(palette = palette) {
                     var confirmRemove by remember { mutableStateOf(false) }

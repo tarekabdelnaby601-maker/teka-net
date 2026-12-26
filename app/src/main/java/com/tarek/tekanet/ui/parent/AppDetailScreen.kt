@@ -45,6 +45,21 @@ fun AppDetailScreen(
     viewModel: AppDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Written as the app leaves the screen, not only from the save button: the app lock is
+    // drawn on pause and clears this view model, so an unwritten switch came back as it was
+    // while the parent had already seen it flipped.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE ||
+                event == androidx.lifecycle.Lifecycle.Event.ON_STOP
+            ) {
+                viewModel.saveFromBackground()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val settings = state.settings
     val packageName = viewModel.packageName
     val label = state.info?.label ?: packageName
@@ -80,7 +95,7 @@ fun AppDetailScreen(
                             !state.historyMeasured -> "—"
                             state.lastUsedDate != null -> stringResource(
                                 R.string.app_last_used,
-                                com.tarek.tekanet.domain.Dates.shortLabel(state.lastUsedDate!!),
+                                com.tarek.tekanet.domain.Dates.dayMonthLabel(state.lastUsedDate!!),
                             )
                             else -> stringResource(R.string.app_last_used_never)
                         },
@@ -96,15 +111,15 @@ fun AppDetailScreen(
             KeyValueRow(
                 stringResource(R.string.app_today),
                 // The day carries the date; the app row carries the bytes.
-                todayApp?.takeIf { state.today.isCurrentToday() }?.let { Size.format(it.totalBytes) } ?: "—",
+                todayApp?.takeIf { state.today.isCurrentToday() }?.let { Size.format(it.totalBytes).asString() } ?: "—",
             )
             KeyValueRow(
                 stringResource(R.string.app_7),
-                if (state.historyMeasured && state.weekHasRow) Size.format(state.bytes7) else "—",
+                if (state.historyMeasured && state.weekHasRow) Size.format(state.bytes7).asString() else "—",
             )
             KeyValueRow(
                 stringResource(R.string.app_30),
-                if (state.historyMeasured && state.monthHasRow) Size.format(state.bytes30) else "—",
+                if (state.historyMeasured && state.monthHasRow) Size.format(state.bytes30).asString() else "—",
             )
         }
 

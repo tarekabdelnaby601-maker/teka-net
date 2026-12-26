@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -45,6 +46,10 @@ data class SettingsIndexActions(
     val onOpenUpdate: () -> Unit = {},
     val onOpenFeatures: () -> Unit = {},
     val onOpenSelfTest: () -> Unit = {},
+    /** The month's package: quota and what is left of it. */
+    val onOpenPackage: () -> Unit = {},
+    /** Opens the system's usage-access screen for this phone. */
+    val onUsageAccess: () -> Unit = {},
     /** Asks for the control code, then flips this phone to the child's side. */
     val onTogglePreview: () -> Unit = {},
 )
@@ -56,6 +61,8 @@ fun SettingsIndexContent(
     updateMeta: String? = null,
     /** Whether this phone is already showing the child side as a preview. */
     previewChild: Boolean = false,
+    /** False when no child device is paired: the per-feature row has nothing to open. */
+    featuresAvailable: Boolean = true,
 ) {
     val palette = LocalPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(Space.x4)) {
@@ -101,6 +108,13 @@ fun SettingsIndexContent(
                     onClick = actions.onOpenSpeedPanel,
                     palette = palette,
                 )
+                ListRow(
+                    icon = Icons.Filled.DataUsage,
+                    title = stringResource(R.string.package_title),
+                    meta = stringResource(R.string.index_package_meta),
+                    onClick = actions.onOpenPackage,
+                    palette = palette,
+                )
             }
         }
 
@@ -139,8 +153,23 @@ fun SettingsIndexContent(
                 ListRow(
                     icon = Icons.Filled.Tune,
                     title = stringResource(R.string.settings_features),
-                    meta = stringResource(R.string.index_features_meta),
-                    onClick = actions.onOpenFeatures,
+                    // A row that opens nothing read as a broken button: with no device
+                    // paired it says so, and it is disabled rather than silently doing zero.
+                    meta = if (featuresAvailable) {
+                        stringResource(R.string.index_features_meta)
+                    } else {
+                        stringResource(R.string.index_features_no_device)
+                    },
+                    onClick = if (featuresAvailable) actions.onOpenFeatures else null,
+                    palette = palette,
+                )
+                // The one grant this phone cannot ask for from inside the app: the system
+                // screen that counts what each app used.
+                ListRow(
+                    icon = Icons.Filled.Visibility,
+                    title = stringResource(R.string.index_usage_access),
+                    meta = stringResource(R.string.index_usage_access_meta),
+                    onClick = actions.onUsageAccess,
                     palette = palette,
                 )
             }
@@ -152,7 +181,7 @@ fun SettingsIndexContent(
                     icon = Icons.Filled.BugReport,
                     title = stringResource(R.string.index_diagnostics_row),
                     meta = stringResource(R.string.index_diagnostics_meta),
-                    onClick = actions.onOpenSettings,
+                    onClick = actions.onOpenSelfTest,
                     palette = palette,
                 )
                 ListRow(

@@ -33,13 +33,6 @@ class ParentLockViewModel @Inject constructor(
         val unlocked: Boolean = false,
         val error: UiText? = null,
         val lockedOutSeconds: Int = 0,
-        /**
-         * There is no code on this phone: a recovered parent, or one who cleared a
-         * forgotten code. The screen asks for one before the dashboard opens, instead of
-         * unlocking on its own and leaving the parent's phone open to whoever holds it.
-         */
-        val needsCode: Boolean = false,
-        val pinConfirm: String = "",
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -74,11 +67,14 @@ class ParentLockViewModel @Inject constructor(
                 preferences.setMarker(KEY_ATTEMPTS, "0")
                 _state.update { it.copy(lockedOutSeconds = 0) }
             }
-            if (!pinRepository.hasPin()) {
-                // No code on record: ask for one. This used to unlock on its own so the
-                // parent was not stranded, which left a recovered phone inside the
-                // dashboard with nothing protecting it.
-                _state.update { it.copy(needsCode = true) }
+            // Only a read that succeeded and found nothing opens the dashboard. A failed
+            // read leaves the screen asking for the code.
+            if (runCatching { pinRepository.hasPin() }.getOrNull() == false) {
+                // No code on record: there is nothing to ask for, so the dashboard opens.
+                // The parent asked for a dashboard with no password and a switch to turn one
+                // on; a screen that demanded a code first made the switch compulsory.
+                unlockState.unlock()
+                _state.update { it.copy(unlocked = true) }
             }
         }
     }
@@ -95,6 +91,9 @@ class ParentLockViewModel @Inject constructor(
     fun clearPinAfterDeviceCheck() {
         viewModelScope.launch {
             runCatching { pinRepository.clearPin() }
+            // No code left: the gate stops sending this phone to the lock screen, and the
+            // graph stops locking on pause.
+            unlockState.setHasCode(false)
             unlockState.unlock()
             _state.update { it.copy(unlocked = true, pin = "", error = null) }
         }
@@ -107,45 +106,6 @@ class ParentLockViewModel @Inject constructor(
                 pin = value.filter(Char::isDigit).take(AppConstants.PIN_MAX_LENGTH),
                 error = null,
             )
-        }
-    }
-
-    fun onPinConfirmChange(value: String) {
-        _state.update {
-            it.copy(
-                pinConfirm = value.filter(Char::isDigit).take(AppConstants.PIN_MAX_LENGTH),
-                error = null,
-            )
-        }
-    }
-
-    /** The first code on this phone: saved, then the dashboard opens. */
-    fun saveCode() {
-        val current = _state.value
-        if (!current.needsCode || current.checking) return
-        if (current.pin.length !in AppConstants.PIN_MIN_LENGTH..AppConstants.PIN_MAX_LENGTH) {
-            _state.update { it.copy(error = UiText.Res(R.string.create_error_pin_length)) }
-            return
-        }
-        if (current.pin != current.pinConfirm) {
-            _state.update { it.copy(error = UiText.Res(R.string.create_error_pin_mismatch)) }
-            return
-        }
-        viewModelScope.launch {
-            _state.update { it.copy(checking = true, error = null) }
-            val saved = runCatching { pinRepository.setPin(current.pin) }
-            if (saved.isFailure) {
-                // A code that could not be stored is not a code that was wrong: this is
-                // the first one, so there was nothing to compare it against.
-                _state.update {
-                    it.copy(checking = false, error = UiText.Res(R.string.lock_error_save))
-                }
-                return@launch
-            }
-            unlockState.unlock()
-            _state.update {
-                it.copy(checking = false, needsCode = false, unlocked = true, pin = "", pinConfirm = "")
-            }
         }
     }
 
@@ -163,7 +123,7 @@ class ParentLockViewModel @Inject constructor(
             } else {
                 failedAttempts += 1
                 preferences.setMarker(KEY_ATTEMPTS, failedAttempts.toString())
-                if (failedAttempts >= MAX_ATTEMPTS) {
+                if (failedAttempts >= com.tarek.tekanet.domain.Lockout.MAX_ATTEMPTS) {
                     // Waiting longer each time, so a four-digit code cannot be walked
                     // through by relaunching the app every half minute.
                     startLockout()
@@ -188,9 +148,14 @@ class ParentLockViewModel @Inject constructor(
     private suspend fun clearLockout() {
         failedAttempts = 0
         lockedUntilMillis = 0L
-        preferences.setMarker(KEY_ATTEMPTS, "0")
-        preferences.setMarker(KEY_LOCKED_UNTIL, "0")
-        preferences.setMarker(KEY_LOCKOUTS, "0")
+        // A store that cannot be written must not close the app on the one path that is
+        // supposed to open it: the code was right, and the counters are a bookkeeping
+        // detail. The state is updated either way.
+        runCatching {
+            preferences.setMarker(KEY_ATTEMPTS, "0")
+            preferences.setMarker(KEY_LOCKED_UNTIL, "0")
+            preferences.setMarker(KEY_LOCKOUTS, "0")
+        }
         _state.update { it.copy(lockedOutSeconds = 0, error = null) }
     }
 
@@ -202,7 +167,7 @@ class ParentLockViewModel @Inject constructor(
     private suspend fun lockoutSeconds(): Int {
         val count = (preferences.marker(KEY_LOCKOUTS)?.toIntOrNull() ?: 0) + 1
         preferences.setMarker(KEY_LOCKOUTS, count.toString())
-        return (LOCKOUT_SECONDS shl (count - 1).coerceAtMost(4))
+        return com.tarek.tekanet.domain.Lockout.lockoutSeconds(count)
     }
 
     private fun runLockout(seconds: Int) {
@@ -226,8 +191,6 @@ class ParentLockViewModel @Inject constructor(
     }
 
     private companion object {
-        const val MAX_ATTEMPTS = 5
-        const val LOCKOUT_SECONDS = 30
         const val KEY_ATTEMPTS = "pinFailedAttempts"
         const val KEY_LOCKED_UNTIL = "pinLockedUntil"
         const val KEY_LOCKOUTS = "pinLockoutCount"

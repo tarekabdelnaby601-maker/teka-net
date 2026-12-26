@@ -64,10 +64,13 @@ class ChildAppDetailViewModel @Inject constructor(
         val todayMeasured: Boolean = false,
         val weekBytes: Long = 0L,
         val monthBytes: Long = 0L,
+        /** A week with no rows at all is not a measured zero, like today. */
+        val weekMeasured: Boolean = false,
+        val monthMeasured: Boolean = false,
         val lastSeen: String? = null,
         val blocked: Boolean = false,
         val lockedByParent: Boolean = false,
-        val reason: String? = null,
+        val reason: com.tarek.tekanet.core.UiText? = null,
         /** The span the chart shows, the bars for it, and their total. */
         val range: ChartRange = ChartRange.WEEK,
         val chart: List<ChartPoint> = emptyList(),
@@ -140,23 +143,29 @@ class ChildAppDetailViewModel @Inject constructor(
         }
     }
 
-    private fun applyHistory(history: List<AppUsageEntity>) {
+    private suspend fun applyHistory(history: List<AppUsageEntity>) {
         val todayKey = usageCollector.todayKey()
         val today = history.firstOrNull { it.date == todayKey }
         // Rows exist only for days the app was used at all, so "the last seven rows" can
         // be a month of calendar time. Filter by date instead.
         val weekFrom = Dates.daysAgoKey(6)
         val monthFrom = Dates.daysAgoKey(29)
-        val week = history.filter { it.date >= weekFrom }.sumOf { it.wifiBytes }
-        val month = history.filter { it.date >= monthFrom }.sumOf { it.wifiBytes }
+        val weekRows = history.filter { it.date >= weekFrom }
+        val monthRows = history.filter { it.date >= monthFrom }
+        val week = weekRows.sumOf { it.wifiBytes }
+        val month = monthRows.sumOf { it.wifiBytes }
         val lastSeen = history.firstOrNull { it.wifiBytes > 0L || it.foregroundMillis > 0L }?.date
         chartDays = history.associate { row -> row.date to (row.wifiBytes) }
         _state.update {
             it.copy(
                 todayBytes = (today?.wifiBytes ?: 0L),
-                todayMeasured = today != null,
+                // The day row's freshness, not the app row's existence: an app row from six
+                // hours ago was drawn as today's number.
+                todayMeasured = usageRepository.storedDayIsCurrent(deviceId, todayKey),
                 weekBytes = week,
                 monthBytes = month,
+                weekMeasured = weekRows.isNotEmpty(),
+                monthMeasured = monthRows.isNotEmpty(),
                 lastSeen = lastSeen,
             )
         }
@@ -211,7 +220,7 @@ class ChildAppDetailViewModel @Inject constructor(
             bytesByPackage = mapOf(packageName to today),
         )[packageName]
         _state.update {
-            it.copy(reason = blocked?.let(AppLimits::describe))
+            it.copy(reason = blocked?.let { block -> AppLimits.describe(block) })
         }
     }
 
@@ -235,7 +244,11 @@ class ChildAppDetailViewModel @Inject constructor(
         viewModelScope.launch {
             // Persist first: the tunnel reads its inputs from here, so a kill between the
             // screen and the write cannot leave a block that only ever existed in memory.
-            runCatching { preferences.setChildBlockedApps(childBlocked) }
+            // Read, change, write in one go: this screen's copy was read when it opened, and
+            // writing the whole set back undid every cut the list screen made since.
+            val stored = runCatching { preferences.childBlockedApps() }.getOrDefault(childBlocked)
+            val next = if (blocked) stored + packageName else stored - packageName
+            runCatching { preferences.setChildBlockedApps(next) }
             // rederiveSoon, not rederive: this coroutine lives in the screen's scope, and
             // leaving the screen cancelled the rederive after the block had been written,
             // so it was stored and shown and never reached the tunnel. The controller's own
@@ -247,7 +260,7 @@ class ChildAppDetailViewModel @Inject constructor(
             if (!runCatching { sessionRepository.childDataMustNotBePublished() }
                     .getOrDefault(false)
             ) {
-                runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
+                runCatching { childBlockRepository.publish(familyId, deviceId, next) }
             }
         }
     }

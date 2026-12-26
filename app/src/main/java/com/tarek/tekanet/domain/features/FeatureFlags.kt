@@ -57,17 +57,22 @@ object FeatureFlags {
     }
 
     /**
-     * True when nothing at all is enforced, so a phone has no reason to keep the service up.
+     * The switches that actually exist on the per-feature screen.
      *
-     * Used by the scheduler and by the monitoring check so a phone with every area switched
-     * off does not run a foreground service for nothing and does not claim protection.
+     * ALERTS and FORCED_UPDATE are not read by any code yet, so they have no row and are not
+     * counted anywhere: a "9 من 10" with a switch that cannot be found is worse than a 9.
      */
-    fun nothingEnforced(settings: DeviceSettings): Boolean =
-        !isOn(settings, FeatureId.MONITORING) &&
-            !isOn(settings, FeatureId.BLOCKING) &&
-            !isOn(settings, FeatureId.APP_CAP) &&
-            !isOn(settings, FeatureId.QUOTA) &&
-            !isOn(settings, FeatureId.FOREGROUND_ONLY) &&
-            !isOn(settings, FeatureId.WHITELIST) &&
-            settings.cutMode != com.tarek.tekanet.data.model.CutMode.MANUAL
+    /**
+     * Whether the quota is really in force: its own switch and the stored setting.
+     *
+     * The execution paths all honour the switch, and the screens read `wifiQuotaEnabled`
+     * alone, so a family that switched the quota off still saw «فاضل X» and a ring that
+     * turned red at 90 with nothing behind it.
+     */
+    fun quotaOn(settings: DeviceSettings): Boolean =
+        settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0 && isOn(settings, FeatureId.QUOTA)
+
+    val switchable: List<FeatureId> =
+        FeatureId.entries - setOf(FeatureId.ALERTS, FeatureId.FORCED_UPDATE)
+
 }

@@ -118,7 +118,9 @@ class AppUpdater @Inject constructor(
                 }
             }
             prune()
-            updates.observeLatest(familyId)
+            // This phone's own package: the family publishes two apps, and the other one's
+            // build is not an update for this one.
+            updates.observeLatest(familyId, context.packageName)
                 .catch { error ->
                     // Nulling the handle is what makes start() able to try again: left
                     // set, one failed listen disabled the updater for the life of the
@@ -147,7 +149,11 @@ class AppUpdater @Inject constructor(
      * either, so a download in progress cannot drop it halfway.
      */
     private fun onPublished(published: PublishedUpdate) {
-        val info = published.info
+        // Belt and braces on the document's own key: a build that names another package is
+        // not an update for this phone, whatever document it arrived in.
+        val info = published.info?.takeIf {
+            it.packageName.isBlank() || it.packageName == context.packageName
+        }
         // A newer build without a checksum is not offered: verified only when non-blank
         // meant an optional publish with no checksum installed with no integrity check.
         val newer = info != null &&
@@ -366,7 +372,13 @@ class AppUpdater @Inject constructor(
         val params = android.content.pm.PackageInstaller.SessionParams(
             android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL,
         ).apply {
-            setAppPackageName(context.packageName)
+            // The package the APK really installs over, which is the one this document
+            // belongs to. A session named after the wrong package is refused by the
+            // installer, which is what the child's phone hit on every update.
+            setAppPackageName(
+                _state.value.available?.packageName?.takeIf { it.isNotBlank() }
+                    ?: context.packageName,
+            )
         }
         _state.update { it.copy(installAttempted = true) }
         // The failure record belongs to this build: without the version on it, one failed

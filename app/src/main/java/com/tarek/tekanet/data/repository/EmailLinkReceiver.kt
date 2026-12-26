@@ -44,8 +44,29 @@ class EmailLinkReceiver @Inject constructor(
         }
     }
 
+    private companion object {
+        /** How long a forgotten-password link stays good for: the same half hour as a code. */
+        const val UNLOCK_LINK_TTL_MILLIS = 30 * 60 * 1000L
+    }
+
     /** What the screen shows once a link came back: one line, success or failure. */
-    data class Outcome(val ok: Boolean, val message: String)
+    /**
+     * What to tell him about a link that came in.
+     *
+     * The words live in strings.xml, not in this file: the screen that shows them resolves
+     * the resource, so the app's text is in one place and can be read in Arabic only.
+     */
+    data class Outcome(
+        val ok: Boolean,
+        @androidx.annotation.StringRes val messageRes: Int,
+        val args: List<String> = emptyList(),
+    ) {
+        fun text(context: android.content.Context): String = if (args.isEmpty()) {
+            context.getString(messageRes)
+        } else {
+            context.getString(messageRes, *args.toTypedArray())
+        }
+    }
 
     private val _outcome = MutableStateFlow<Outcome?>(null)
     val outcome: StateFlow<Outcome?> = _outcome.asStateFlow()
@@ -76,7 +97,7 @@ class EmailLinkReceiver @Inject constructor(
         if (pending == null) {
             _outcome.value = Outcome(
                 ok = false,
-                message = "الرابط ده مش من التطبيق ده، أو اتفتح قبل كده. اطلب واحد جديد من الإعدادات.",
+                messageRes = com.tarek.tekanet.R.string.email_link_unknown,
             )
             return true
         }
@@ -89,22 +110,53 @@ class EmailLinkReceiver @Inject constructor(
                 forget()
                 _outcome.value = result.fold(
                     onSuccess = {
-                        Outcome(true, "الإيميل $address اتربط. بقى ده طريق الرجوع للعيلة.")
+                        Outcome(
+                            ok = true,
+                            messageRes = com.tarek.tekanet.R.string.email_link_linked,
+                            args = listOf(address),
+                        )
                     },
                     onFailure = {
-                        Outcome(false, "الرابط مش مقبول. جرّب تبعته تاني من الإعدادات.")
+                        Outcome(
+                            ok = false,
+                            messageRes = com.tarek.tekanet.R.string.email_link_send_failed,
+                        )
                     },
                 )
             }
             Purpose.UNLOCK -> {
-                // The mail proves he can read the address, which is the way back this lock
-                // promised when it was switched on. The app's password goes with it.
+                // The mail is the way back this lock promised, but only a mail Firebase
+                // still accepts and that was sent to the address this phone asked for:
+                // the local shape check proves nothing, and anyone holding the phone could
+                // fire an intent at the app's link host and open the lock.
+                val tooOld = runCatching {
+                    val sentAt = preferences.emailLinkSentAt()
+                    sentAt != null && com.tarek.tekanet.core.TrustedClock.now() - sentAt > UNLOCK_LINK_TTL_MILLIS
+                }.getOrDefault(false)
+                val verified = if (tooOld) {
+                    null
+                } else {
+                    runCatching { auth.verifyLinkCode(link) }.getOrNull()
+                }
+                val matches = verified != null && verified.equals(address.trim(), ignoreCase = true)
+                if (!matches) {
+                    forget()
+                    _outcome.value = Outcome(
+                        ok = false,
+                        messageRes = if (tooOld) {
+                            com.tarek.tekanet.R.string.email_link_expired
+                        } else {
+                            com.tarek.tekanet.R.string.email_link_refused
+                        },
+                    )
+                    return true
+                }
                 runCatching { pinRepository.clearAppLock() }
                 lockState.unlock()
                 forget()
                 _outcome.value = Outcome(
                     ok = true,
-                    message = "القفل اتشال. ظبط باسورد جديد من الإعدادات.",
+                    messageRes = com.tarek.tekanet.R.string.email_link_unlocked,
                 )
             }
         }
@@ -118,18 +170,20 @@ class EmailLinkReceiver @Inject constructor(
      * answers operation-not-allowed, and a generic "try again" would send him chasing the
      * network for a switch only the Firebase console can turn on.
      */
-    fun describe(error: Throwable): String {
+    fun describe(error: Throwable): com.tarek.tekanet.core.UiText {
         val code = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
             ?: error.cause?.let { (it as? com.google.firebase.auth.FirebaseAuthException)?.errorCode }
-        return when (code) {
-            "ERROR_OPERATION_NOT_ALLOWED" ->
-                "الإيميل مش مفعّل في إعدادات Firebase. لحد ما يتفعّل، الرسالة مش هتتبعت."
-            "ERROR_INVALID_EMAIL" -> "العنوان مش صح."
+        val res = when (code) {
+            "ERROR_OPERATION_NOT_ALLOWED" -> com.tarek.tekanet.R.string.email_send_not_enabled
+            "ERROR_INVALID_EMAIL" -> com.tarek.tekanet.R.string.email_send_bad_address
             "ERROR_TOO_MANY_REQUESTS", "ERROR_QUOTA_EXCEEDED" ->
-                "بعتنالك رسايل كتير. استنى شوية وجرّب تاني."
-            "ERROR_NETWORK_REQUEST_FAILED" -> "النت مش واصل. اتأكد من الواي فاي وجرّب تاني."
-            else -> "الرسالة مابعتتش (${error.javaClass.simpleName}: ${error.message ?: "بدون تفاصيل"})."
+                com.tarek.tekanet.R.string.email_send_too_many
+            "ERROR_NETWORK_REQUEST_FAILED" -> com.tarek.tekanet.R.string.email_send_no_network
+            // No class names or SDK text here: this line is read by the parent, and
+            // "(FirebaseAuthException: ...)" is not an explanation.
+            else -> com.tarek.tekanet.R.string.email_send_failed
         }
+        return com.tarek.tekanet.core.UiText.Res(res)
     }
 
     fun dismiss() {

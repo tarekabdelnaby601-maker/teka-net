@@ -14,6 +14,17 @@ class AppLimitsTest {
     )
 
     @Test
+    fun `a cap of zero blocks nothing`() {
+        // Zero is an unset cap, not "block at once": a cleared field used to read as a cap
+        // the app was already over.
+        val blocked = AppLimits.blocked(
+            settings = settings("com.a" to 0),
+            bytesByPackage = mapOf("com.a" to 5_000_000L),
+        )
+        assertTrue(blocked.isEmpty())
+    }
+
+    @Test
     fun `under the cap nothing is blocked`() {
         val blocked = AppLimits.blocked(
             settings = settings("com.a" to 2),

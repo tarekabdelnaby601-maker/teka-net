@@ -238,6 +238,10 @@ fun RingGauge(
     centerCaption: String,
     modifier: Modifier = Modifier,
     strokeWidth: Dp = 14.dp,
+    /** Replaces the built-in centre column, for a ring that carries more than two lines. */
+    center: (@Composable () -> Unit)? = null,
+    /** The arc's colour: the caller decides when a quota is close enough to warn. */
+    progressColor: Color? = null,
 ) {
     val reduce = LocalReduceMotion.current
     val palette = LocalPalette.current
@@ -257,7 +261,9 @@ fun RingGauge(
             val inset = stroke / 2f
             val arcSize = Size(size.width - stroke, size.height - stroke)
             drawArc(
-                color = Color(0x33FFFFFF),
+                // The sheet's track, not a white veil: on the light theme a white track
+                // on a white card is invisible, so the ring read as a broken arc.
+                color = palette.track,
                 startAngle = 90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -270,9 +276,7 @@ fun RingGauge(
                 // One hue, not a mint-to-blue sweep: the ring was the last place the old
                 // second accent survived, and it read as a different product's chart.
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        listOf(palette.accent, palette.accentAlt, palette.accent),
-                    ),
+                    color = progressColor ?: palette.accent,
                     startAngle = 90f,
                     sweepAngle = angle,
                     useCenter = false,
@@ -281,7 +285,7 @@ fun RingGauge(
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
                 drawArc(
-                    color = palette.accent.copy(alpha = 0.25f),
+                    color = (progressColor ?: palette.accent).copy(alpha = 0.25f),
                     startAngle = 90f,
                     sweepAngle = angle,
                     useCenter = false,
@@ -292,11 +296,29 @@ fun RingGauge(
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (center != null) {
+                center()
+                return@Column
+            }
+            // The sheet's figure is the number, at 46; the unit is small print under it.
+            // The whole "14.2 جيجا" at 46 did not fit in the ring and wrapped in two.
+            val parts = centerValue.split(" ", limit = 2)
             Text(
-                text = centerValue,
+                text = parts[0],
                 style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
             )
+            if (parts.size > 1) {
+                Text(
+                    text = parts[1],
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
             Text(
                 text = centerCaption,
                 style = MaterialTheme.typography.labelSmall,

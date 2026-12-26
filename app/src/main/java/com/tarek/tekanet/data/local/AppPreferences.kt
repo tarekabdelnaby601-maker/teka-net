@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.tarek.tekanet.data.model.DeviceRole
@@ -75,8 +77,11 @@ class AppPreferences @Inject constructor(
          * cannot be completed.
          */
         val EMAIL_LINK_PURPOSE = stringPreferencesKey("email_link_purpose")
+        val EMAIL_LINK_SENT_AT = longPreferencesKey("email_link_sent_at")
         val EMAIL_LINK_ADDRESS = stringPreferencesKey("email_link_address")
 
+        val APP_LOCK_FAILURES = intPreferencesKey("app_lock_failures")
+        val APP_LOCK_BLOCKED_UNTIL = longPreferencesKey("app_lock_blocked_until")
         val APP_LOCK_HASH = stringPreferencesKey("app_lock_hash")
         val APP_LOCK_SALT = stringPreferencesKey("app_lock_salt")
         val ACTIVE_PAIRING_CODE = stringPreferencesKey("active_pairing_code")
@@ -97,6 +102,16 @@ class AppPreferences @Inject constructor(
     }
 
     val session: Flow<LocalSession> = context.dataStore.data.map { it.toSession() }
+
+    /**
+     * Whether a password is set, as a stream.
+     *
+     * The gate in MainActivity used to read this once per launch, so a password switched on
+     * while the app was open left the app open to anyone until it was relaunched.
+     */
+    val appLockEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.APP_LOCK_HASH] != null && prefs[Keys.APP_LOCK_SALT] != null
+    }
 
     suspend fun currentSession(): LocalSession = context.dataStore.data.first().toSession()
 
@@ -166,17 +181,55 @@ class AppPreferences @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[Keys.EMAIL_LINK_PURPOSE] = purpose
             prefs[Keys.EMAIL_LINK_ADDRESS] = address
+            prefs[Keys.EMAIL_LINK_SENT_AT] = com.tarek.tekanet.core.TrustedClock.now()
         }
+    }
+
+    /**
+     * When the waiting link mail was asked for, or null when it predates the stamp.
+     *
+     * A request that never expires can be spent days later, by a mail the person has
+     * long forgotten about.
+     */
+    suspend fun emailLinkSentAt(): Long? {
+        val prefs = context.dataStore.data.first()
+        return prefs[Keys.EMAIL_LINK_SENT_AT]
     }
 
     suspend fun clearEmailLink() {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.EMAIL_LINK_PURPOSE)
             prefs.remove(Keys.EMAIL_LINK_ADDRESS)
+            prefs.remove(Keys.EMAIL_LINK_SENT_AT)
         }
     }
 
     /** The app lock's own hash, or null when the lock is off. */
+    /** Consecutive wrong app-lock passwords, and when the next try is allowed. */
+    suspend fun appLockFailures(): Int {
+        val prefs = context.dataStore.data.first()
+        return prefs[Keys.APP_LOCK_FAILURES] ?: 0
+    }
+
+    suspend fun appLockBlockedUntil(): Long {
+        val prefs = context.dataStore.data.first()
+        return prefs[Keys.APP_LOCK_BLOCKED_UNTIL] ?: 0L
+    }
+
+    suspend fun noteAppLockFailure(count: Int, blockedUntil: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.APP_LOCK_FAILURES] = count
+            prefs[Keys.APP_LOCK_BLOCKED_UNTIL] = blockedUntil
+        }
+    }
+
+    suspend fun clearAppLockFailures() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.APP_LOCK_FAILURES)
+            prefs.remove(Keys.APP_LOCK_BLOCKED_UNTIL)
+        }
+    }
+
     suspend fun appLock(): PinRecord? {
         val prefs = context.dataStore.data.first()
         val hash = prefs[Keys.APP_LOCK_HASH] ?: return null

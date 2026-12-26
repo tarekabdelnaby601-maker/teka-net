@@ -362,7 +362,28 @@ class FamilyRepository @Inject constructor(
             // permission error the parent cannot act on.
             val denied = (error as? com.google.firebase.firestore.FirebaseFirestoreException)
                 ?.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
-            if (denied) throw PairingException.Expired else throw error
+            if (!denied) throw error
+            // Not always a dead code: a phone that was killed between the commit and the
+            // finish resumes with a transaction.set on a device document that already
+            // exists, and the rules refuse that as an update. Reading the document back
+            // proves the phone is joined, and the person was being told «الكود انتهى» for a
+            // code that had already worked.
+            // The family comes from the code document again: the transaction's own
+            // familyId lives inside its lambda and is not in scope here.
+            val resumed = runCatching {
+                val family = codeRef.get().await().getString("familyId").orEmpty()
+                if (family.isBlank()) {
+                    null
+                } else {
+                    db.collection(FirestorePaths.FAMILIES).document(family)
+                        .collection(FirestorePaths.DEVICES).document(deviceId).get().await()
+                }
+            }.getOrNull()
+            if (resumed != null && resumed.exists() && resumed.getString("ownerUid") == uid) {
+                resumed.toDeviceDoc() ?: throw PairingException.Expired
+            } else {
+                throw PairingException.Expired
+            }
         }
 
         deviceDao.upsert(joined.toEntity())

@@ -69,7 +69,7 @@ fun PerFeatureScreen(
         }
 
         if (!state.loaded) {
-            StuckNotice(loading = state.loading, onRetry = {})
+            StuckNotice(loading = state.loading, onRetry = viewModel::load)
         }
         Spacer(Modifier.height(8.dp))
     }

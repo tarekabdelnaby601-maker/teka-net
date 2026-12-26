@@ -3,13 +3,25 @@ package com.tarek.tekanet.domain
 import com.tarek.tekanet.data.model.AppCategory
 import com.tarek.tekanet.data.model.AppUsage
 import com.tarek.tekanet.data.model.UsageDay
+import com.tarek.tekanet.core.resolve
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToLong
 
 /** Byte sizes in the units an Arabic reader expects, Latin digits. */
 object Size {
-    private val units = listOf("بايت", "كيلو", "ميجا", "جيجا", "تيرا")
+    /** The unit words live in strings.xml, so the number and its unit are one resource. */
+    private val units = listOf(
+        com.tarek.tekanet.R.string.size_bytes,
+        com.tarek.tekanet.R.string.size_kilo,
+        com.tarek.tekanet.R.string.size_mega,
+        com.tarek.tekanet.R.string.size_giga,
+        com.tarek.tekanet.R.string.size_tera,
+    )
+
+    /** The same text where a plain string is needed: a notification, an alert, a log. */
+    fun format(context: android.content.Context, bytes: Long): String =
+        format(bytes).resolve(context)
 
     /**
      * Sizes in steps of 1000, not 1024.
@@ -18,8 +30,13 @@ object Size {
      * 1024 the same byte count read 7.4% lower here than on the phone's own screen, and a
      * quota typed as 50 جيجا was enforced at 53.7 GB of real traffic.
      */
-    fun format(bytes: Long): String {
-        if (bytes < 1000) return "$bytes بايت"
+    fun format(bytes: Long): com.tarek.tekanet.core.UiText {
+        if (bytes < 1000) {
+            return com.tarek.tekanet.core.UiText.Res(
+                units[0],
+                listOf(bytes.toString()),
+            )
+        }
         var value = bytes.toDouble()
         var index = 0
         // Rounded first, then stepped: 1,048,575 bytes used to print "1024.0 كيلو".
@@ -37,16 +54,40 @@ object Size {
         } else {
             String.format(Locale.US, "%.1f", oneDp)
         }
-        return "$rounded ${units[index]}"
+        return com.tarek.tekanet.core.UiText.Res(units[index], listOf(rounded))
     }
 
-    fun perSecond(bytesPerSecond: Int): String = "${format(bytesPerSecond.toLong())}/ث"
+    fun perSecond(context: android.content.Context, bytesPerSecond: Int): String =
+        context.getString(
+            com.tarek.tekanet.R.string.size_per_second,
+            format(context, bytesPerSecond.toLong()),
+        )
 
-    /** ("1.2", "جيجا") so a gauge can show the number big and the unit small. */
-    fun split(bytes: Long): Pair<String, String> {
-        val text = format(bytes)
-        val parts = text.split(" ")
-        return if (parts.size == 2) parts[0] to parts[1] else text to ""
+    /**
+     * ("1.2", "جيجا") so a gauge can show the number big and the unit small.
+     *
+     * The unit stays a resource id: the caller resolves it where it draws.
+     */
+    fun split(bytes: Long): Pair<String, Int> {
+        val parts = partsOf(bytes)
+        return parts.first to parts.second
+    }
+
+    private fun partsOf(bytes: Long): Pair<String, Int> {
+        if (bytes < 1000) return bytes.toString() to units[0]
+        var value = bytes.toDouble()
+        var index = 0
+        while (index < units.lastIndex && Math.round(value * 10.0) / 10.0 >= 999.5) {
+            value /= 1000.0
+            index++
+        }
+        val oneDp = Math.round(value * 10.0) / 10.0
+        val rounded = if (oneDp >= 100.0) {
+            oneDp.roundToLong().toString()
+        } else {
+            String.format(Locale.US, "%.1f", oneDp)
+        }
+        return rounded to units[index]
     }
 }
 
@@ -82,11 +123,36 @@ object Dates {
     fun shortLabel(dateKey: String): String {
         val parts = dateKey.split("-")
         if (parts.size != 3) return dateKey
+        // A key that is not three numbers is shown as it came rather than crashing the
+        // screen it is on.
+        val year = parts[0].toIntOrNull() ?: return dateKey
+        val month = parts[1].toIntOrNull() ?: return dateKey
+        val dayOfMonth = parts[2].toIntOrNull() ?: return dateKey
         val calendar = Calendar.getInstance().apply {
-            set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt())
+            set(year, month - 1, dayOfMonth)
         }
         val day = ARABIC_DAYS[calendar.get(Calendar.DAY_OF_WEEK) - 1]
         return "$day ${calendar.get(Calendar.DAY_OF_MONTH)}"
+    }
+
+    /**
+     * The same day with its month: "الأحد 21 ديسمبر".
+     *
+     * [shortLabel] leaves the month out, and every screen but one adds it itself. The app
+     * detail screen did not, so a last-use date from another month read as this one.
+     */
+    fun dayMonthLabel(dateKey: String): String {
+        val parts = dateKey.split("-")
+        if (parts.size != 3) return dateKey
+        val year = parts[0].toIntOrNull() ?: return dateKey
+        val monthIndex = parts[1].toIntOrNull() ?: return dateKey
+        val dayOfMonth = parts[2].toIntOrNull() ?: return dateKey
+        val calendar = Calendar.getInstance().apply {
+            set(year, monthIndex - 1, dayOfMonth)
+        }
+        val day = ARABIC_DAYS[calendar.get(Calendar.DAY_OF_WEEK) - 1]
+        val month = ARABIC_MONTHS.getOrElse(calendar.get(Calendar.MONTH)) { parts[1] }
+        return "$day ${calendar.get(Calendar.DAY_OF_MONTH)} $month"
     }
 
     /** The day number alone, for a chart label under a bar: "21". */
@@ -101,12 +167,15 @@ object Dates {
     /** The month key a date belongs to: "2026-03-14" -> "2026-03". */
     fun monthKey(dateKey: String): String = dateKey.take(7)
 
-    private val ARABIC_DAYS = listOf("الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت")
+    /**
+     * The names come from [DateNames], which the Application fills from strings.xml.
+     *
+     * They were tables in this object, which put Arabic text in code that builds a label
+     * and left the words unreachable from a translation.
+     */
+    private val ARABIC_DAYS: List<String> get() = DateNames.days
 
-    val ARABIC_MONTHS = listOf(
-        "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-        "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
-    )
+    val ARABIC_MONTHS: List<String> get() = DateNames.months
 }
 
 /** One bar on the app chart: a label and the bytes behind it. */

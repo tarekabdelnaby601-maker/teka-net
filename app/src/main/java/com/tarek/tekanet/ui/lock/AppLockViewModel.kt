@@ -37,7 +37,6 @@ class AppLockViewModel @Inject constructor(
     data class UiState(
         val password: String = "",
         val checking: Boolean = false,
-        val unlocked: Boolean = false,
         val error: UiText? = null,
         /** The address that can open this lock again, when there is one. */
         val email: String? = null,
@@ -46,6 +45,8 @@ class AppLockViewModel @Inject constructor(
         val recoverySent: Boolean = false,
         /** False when the build has no Firebase config, so the mail cannot go out. */
         val canSendLinks: Boolean = false,
+        /** The link copied out of the mail, for phones that open it in a browser. */
+        val pastedLink: String = "",
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -64,24 +65,80 @@ class AppLockViewModel @Inject constructor(
         if (current.password.isBlank() || current.checking) return
         viewModelScope.launch {
             _state.update { it.copy(checking = true, error = null) }
-            val correct = runCatching { pinRepository.verifyAppLock(current.password) }
-                .getOrDefault(false)
-            if (correct) {
-                lockState.unlock()
-                _state.update { it.copy(checking = false, unlocked = true, password = "") }
-            } else {
-                _state.update {
+            // The same ladder the parent's code has: the app lock had none, so a phone in
+            // someone else's hands could try passwords as fast as it could type them.
+            val verdict = runCatching { pinRepository.verifyAppLockThrottled(current.password) }
+                .getOrNull()
+            when (verdict) {
+                is PinRepository.AppLockVerdict.Correct -> {
+                    // The session flag is the only "open" there is: a second one in this
+                    // state outlived the lock and left the screen blank after a return.
+                    lockState.unlock()
+                    _state.update { it.copy(checking = false, password = "") }
+                }
+                is PinRepository.AppLockVerdict.Blocked -> _state.update {
                     it.copy(
                         checking = false,
                         password = "",
-                        error = UiText.Res(R.string.app_lock_wrong),
+                        error = UiText.Res(
+                            R.string.lock_locked_out,
+                            listOf((verdict.waitMillis / 1000L).toString()),
+                        ),
                     )
+                }
+                else -> {
+                    val wrong = verdict as? PinRepository.AppLockVerdict.Wrong
+                    _state.update {
+                        it.copy(
+                            checking = false,
+                            password = "",
+                            error = if (wrong != null && wrong.waitMillis > 0L) {
+                                UiText.Res(
+                                    R.string.lock_locked_out,
+                                    listOf((wrong.waitMillis / 1000L).toString()),
+                                )
+                            } else {
+                                UiText.Res(R.string.app_lock_wrong)
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 
     fun startRecovery() = _state.update { it.copy(recovering = true, error = null) }
+
+    fun onPastedLinkChange(value: String) = _state.update {
+        it.copy(pastedLink = value, error = null)
+    }
+
+    /**
+     * Opens the link the parent copied out of the mail.
+     *
+     * On Android 12+ an https link to an unverified domain opens in the browser, so the
+     * app never sees the code and a forgotten password had no way back. Pasting the link
+     * here goes through the same checks the intent path does.
+     */
+    fun usePastedLink() {
+        val link = _state.value.pastedLink.trim()
+        if (link.isEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(checking = true, error = null) }
+            val handled = runCatching {
+                emailLinks.handle(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)),
+                )
+            }.getOrDefault(false)
+            _state.update {
+                it.copy(
+                    checking = false,
+                    pastedLink = "",
+                    error = if (handled) null else UiText.Res(R.string.app_lock_link_rejected),
+                )
+            }
+        }
+    }
 
     /**
      * The way back through the linked address: a mail, not a password.
@@ -111,7 +168,7 @@ class AppLockViewModel @Inject constructor(
                 it.copy(
                     checking = false,
                     recoverySent = sent.isSuccess,
-                    error = sent.exceptionOrNull()?.let { UiText.Raw(emailLinks.describe(it)) },
+                    error = sent.exceptionOrNull()?.let { emailLinks.describe(it) },
                 )
             }
         }

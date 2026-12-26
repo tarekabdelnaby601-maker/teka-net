@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import com.tarek.tekanet.core.asString
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,10 +73,18 @@ fun ChildAppDetailScreen(
         SectionCard(title = stringResource(R.string.app_usage_title)) {
             KeyValueRow(
                 stringResource(R.string.app_today),
-                if (state.todayMeasured) Size.format(state.todayBytes) else "—",
+                if (state.todayMeasured) Size.format(state.todayBytes).asString() else "—",
             )
-            KeyValueRow(stringResource(R.string.app_7), Size.format(state.weekBytes))
-            KeyValueRow(stringResource(R.string.app_30), Size.format(state.monthBytes))
+            // A span with no rows is a measurement never made, not zero bytes: the
+            // parent's twin screen says "—" and this one said 0 بايت.
+            KeyValueRow(
+                stringResource(R.string.app_7),
+                if (state.weekMeasured) Size.format(state.weekBytes).asString() else "—",
+            )
+            KeyValueRow(
+                stringResource(R.string.app_30),
+                if (state.monthMeasured) Size.format(state.monthBytes).asString() else "—",
+            )
             if (state.todayMeasured && state.todayBytes <= 0L) {
                 Text(
                     text = stringResource(R.string.child_bytes_unknown_hint),
@@ -110,7 +119,7 @@ fun ChildAppDetailScreen(
             )
             state.reason?.let { reason ->
                 NoticeCard(
-                    text = stringResource(R.string.child_top_app_blocked, reason),
+                    text = stringResource(R.string.child_top_app_blocked, reason.asString()),
                     tone = NoticeTone.Warning,
                 )
             }

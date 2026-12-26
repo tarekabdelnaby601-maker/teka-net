@@ -7,6 +7,7 @@ import com.tarek.tekanet.core.UiText
 import com.tarek.tekanet.data.local.AppPreferences
 import com.tarek.tekanet.data.local.db.AppUsageEntity
 import com.tarek.tekanet.data.model.DeviceSettings
+import com.tarek.tekanet.data.local.db.isCurrentToday
 import com.tarek.tekanet.data.repository.ChildBlockRepository
 import com.tarek.tekanet.data.repository.CutReason
 import com.tarek.tekanet.data.repository.SessionRepository
@@ -72,6 +73,11 @@ class ChildHomeViewModel @Inject constructor(
     private val pinRepository: com.tarek.tekanet.data.repository.PinRepository,
 ) : ViewModel() {
 
+    /** What the ring and the list are counting. */
+
+    /** One bar under the ring: a stored day and what it used. */
+    data class DayBar(val date: String, val bytes: Long, val measured: Boolean = true)
+
     /**
      * The speed test, run only when someone taps the button.
      *
@@ -107,15 +113,23 @@ class ChildHomeViewModel @Inject constructor(
         val lockedByParent: Boolean,
     )
 
+    /** One row of the home screen's top-apps card: what it used today and how much. */
+    data class TopApp(
+        val packageName: String,
+        val label: String,
+        /** The phone's real icon, base64 PNG, or null when it has none to draw. */
+        val icon: String? = null,
+        val bytes: Long,
+        /** Of the biggest app on this phone today, so the bars are relative to each other. */
+        val share: Float,
+    )
+
     /** A block the child just set, with what it takes to put it back. */
     data class Undo(val packageName: String, val label: String, val wasBlocked: Boolean)
 
     data class UiState(
         val loading: Boolean = true,
         val familyName: String = "",
-        val todayBytes: Long = 0L,
-        /** False until a row for today exists: no row is not a measured zero. */
-        val todayMeasured: Boolean = false,
         val monthBytes: Long = 0L,
         /** Whether the month could be read at all: 0 with the whole quota left was a lie. */
         val monthMeasured: Boolean = false,
@@ -124,6 +138,21 @@ class ChildHomeViewModel @Inject constructor(
         val quotaEnabled: Boolean = false,
         val remainingBytes: Long = 0L,
         val tiles: List<AppTile> = emptyList(),
+        /** The apps that used the most Wi-Fi in the selected range, biggest first. */
+        val topApps: List<TopApp> = emptyList(),
+        /** Which run of days the ring and the list are showing. */
+        /** The bars under the ring, oldest first. */
+        val bars: List<DayBar> = emptyList(),
+        /** What the selected range used in total. */
+        val rangeBytes: Long = 0L,
+        /** First day of the selected run, yyyy-MM-dd. */
+        val rangeStart: String = "",
+        /** How many days in the selected run have a stored row: measured days, not calendar days. */
+        val rangeDays: Int = 1,
+        /** True when the chosen start date is older than what this phone still stores. */
+        /** True when some days in the selected window have no stored row. */
+        /** Oldest day this phone still stores, so a range older than it can say so. */
+        /** Set when the chosen start day is newer than today. */
         val query: String = "",
         val blockedByChild: Set<String> = emptySet(),
         val blockedByParent: Set<String> = emptySet(),
@@ -169,9 +198,12 @@ class ChildHomeViewModel @Inject constructor(
     private var monthBytes: Long = 0L
     private var monthMeasured: Boolean = false
     private var usageApps: List<AppUsageEntity> = emptyList()
-    private var installed: List<InstalledApp> = emptyList()
+    private var days: List<com.tarek.tekanet.data.local.db.UsageDayEntity> = emptyList()
+    /** The running range query: a new selection cancels the one before it. */
+    private var rangeJob: kotlinx.coroutines.Job? = null
     private val icons = mutableMapOf<String, String?>()
     private val iconRequests = mutableSetOf<String>()
+    private var installed: List<InstalledApp> = emptyList()
 
     private val blockState: AppBlockState
         get() = AppBlockState(
@@ -271,22 +303,23 @@ class ChildHomeViewModel @Inject constructor(
                     // A collector that ends used to leave loading=true, so the ring kept its
                     // skeleton and the page never showed a number or a reason.
                     .catch { _state.update { it.copy(loading = false) } }
-                    .collect { day ->
+                    .collect {
                         _state.update {
-                            it.copy(
-                                todayBytes = (day?.wifiBytes ?: 0L),
-                                todayMeasured = day != null,
-                                loading = false,
-                            )
+                            // The ring and the bars are drawn from the stored days, so this
+                            // collector only says the first read is done.
+                            it.copy(loading = false)
                         }
                     }
             }
+            // The stored days: the ring is drawn from them, and the day's own row is the
+            // number the panel uses when it has one.
             viewModelScope.launch {
-                usageRepository.observeCachedApps(deviceId, usageCollector.todayKey())
+                usageRepository.observeDays(deviceId, 31)
                     .retryWithBackoff()
                     .catch { }
-                    .collect { cached ->
-                        usageApps = cached
+                    .collect { stored ->
+                        days = stored
+                        reloadRange()
                     }
             }
             viewModelScope.launch {
@@ -304,6 +337,90 @@ class ChildHomeViewModel @Inject constructor(
         }
     }
 
+
+    /**
+     * Today's row, for the ring.
+     *
+     * The ring is today and nothing else: the ranges - week, month, year, from a date -
+     * live in the usage panel, so this screen cannot show a number that means a week on
+     * one chip and a day on another.
+     */
+    private fun reloadRange() {
+        val todayKey = usageCollector.todayKey()
+        val today = com.tarek.tekanet.domain.Dates.dateOf(todayKey) ?: java.time.LocalDate.now()
+        // Today's row counts only while it is still current: a row written hours ago is
+        // history, and drawing it as a measured bar showed a number every parent screen
+        // already shows as a dash for the same phone.
+        val now = com.tarek.tekanet.core.TrustedClock.now()
+        val stored = days
+            .filter { it.date != todayKey || it.isCurrentToday(now) }
+            .associate { it.date to it.wifiBytes }
+        val bars = com.tarek.tekanet.domain.RangeMath
+            .bars(today, today, stored)
+            .map { DayBar(date = it.date, bytes = it.bytes, measured = it.measured) }
+        _state.update {
+            it.copy(
+                bars = bars,
+                rangeBytes = com.tarek.tekanet.domain.RangeMath.total(
+                    bars.map {
+                        com.tarek.tekanet.domain.RangeMath.Bar(it.date, it.bytes, it.measured)
+                    },
+                ),
+                rangeStart = todayKey,
+                rangeDays = com.tarek.tekanet.domain.RangeMath.measuredDays(
+                    bars.map {
+                        com.tarek.tekanet.domain.RangeMath.Bar(it.date, it.bytes, it.measured)
+                    },
+                ),
+            )
+        }
+        // Cancelled before every path, including the empty one: a slow answer for the
+        // previous range used to land under a ring that had already moved on.
+        rangeJob?.cancel()
+        val dates = bars.filter { it.measured }.map { it.date }
+        if (dates.isEmpty()) {
+            _state.update { it.copy(topApps = emptyList()) }
+            return
+        }
+        rangeJob = viewModelScope.launch {
+            runCatching { usageRepository.observeAppsOn(deviceId, dates).first() }
+                .getOrNull()?.let { rows ->
+                    val ranked = rows.filter { it.wifiBytes > 0L }.take(10)
+                    val biggest = ranked.firstOrNull()?.wifiBytes ?: 0L
+                    _state.update { current ->
+                        current.copy(
+                            topApps = ranked.map { app ->
+                                TopApp(
+                                    packageName = app.packageName,
+                                    label = app.label,
+                                    bytes = app.wifiBytes,
+                                    share = if (biggest > 0L) app.wifiBytes.toFloat() / biggest.toFloat() else 0f,
+                                )
+                            },
+                        )
+                    }
+                    ranked.forEach { requestIcon(it.packageName) }
+                }
+        }
+    }
+
+    /** Real icons from the phone, cached; a package with no icon stays null on purpose. */
+    private fun requestIcon(packageName: String) {
+        if (icons.containsKey(packageName) || !iconRequests.add(packageName)) return
+        viewModelScope.launch {
+            val png = runCatching { iconRenderer.pngBase64(packageName, preferredSize = 64) }.getOrNull()
+            icons[packageName] = png
+            iconRequests.remove(packageName)
+            _state.update { current ->
+                current.copy(
+                    topApps = current.topApps.map {
+                        if (it.packageName == packageName) it.copy(icon = png) else it
+                    },
+                )
+            }
+        }
+    }
+
     /**
      * Back to the parent's side, behind the control code.
      *
@@ -313,8 +430,11 @@ class ChildHomeViewModel @Inject constructor(
      */
     fun exitPreview(code: String) {
         viewModelScope.launch {
-            val ok = runCatching { pinRepository.verify(code.trim()) }.getOrDefault(false)
-            if (!ok) {
+            // Throttled, like the lock screen: a phone left on the preview accepted four
+            // digits as fast as they could be typed.
+            val verdict = runCatching { pinRepository.verifyThrottled(code.trim()) }
+                .getOrDefault(com.tarek.tekanet.data.repository.PinRepository.AppLockVerdict.Wrong(0L, 0))
+            if (verdict !is com.tarek.tekanet.data.repository.PinRepository.AppLockVerdict.Correct) {
                 _state.update { it.copy(previewCodeRejected = true) }
                 return@launch
             }
@@ -422,6 +542,28 @@ class ChildHomeViewModel @Inject constructor(
             local
     }
 
+    /**
+     * The apps the tunnel would actually hold shut right now.
+     *
+     * Not [rulesOn]: that one is the list of apps to measure, and it holds every app with a
+     * limit set, whether the limit is spent or not. Handing that to the policy made the
+     * screen say "something has to be enforced" over a phone whose tunnel had nothing to
+     * enforce - a limit that has not run out is not a block.
+     */
+    private suspend fun blockedNow(): Set<String> {
+        val settings = runCatching { settingsRepository.cached(deviceId) }.getOrNull()
+        // The tunnel counts the caps only while the cap switch is on, so a switched-off cap
+        // left a stale set here and the screen said a block was not being enforced.
+        val capsOn = settings != null && com.tarek.tekanet.domain.features.FeatureFlags
+            .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.APP_CAP)
+        return runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet()) +
+            if (capsOn) {
+                runCatching { preferences.perAppBlockedApps() }.getOrDefault(emptySet())
+            } else {
+                emptySet()
+            }
+    }
+
     fun refreshPermissions() {
         viewModelScope.launch {
             val preview = runCatching { sessionRepository.previewChildEnabled() }
@@ -430,11 +572,9 @@ class ChildHomeViewModel @Inject constructor(
                 _state.update { it.copy(previewChild = preview) }
             }
         }
-        // rulesOn() reads DataStore, so this has to be a coroutine: calling it directly
-        // from a plain fun does not compile, and the compile agent had been patching that
-        // by hand.
+        // blockedNow() reads DataStore, so this has to be a coroutine: calling it directly
+        // from a plain fun does not compile.
         viewModelScope.launch {
-        val rules = rulesOn()
         // From the stored document, not the snapshot field: on a cold start, and for ever
         // on a phone with no connection, that field is still the default and the line said
         // النت شغال with a green dot while the tunnel was cut.
@@ -449,17 +589,16 @@ class ChildHomeViewModel @Inject constructor(
                 // quota and nothing else showed الحماية متوقفة from setup day until the
                 // quota was spent, because the tunnel is deliberately not started until
                 // something actually cuts.
-                hasBlocks = rules.isNotEmpty() ||
-                    // The parent's device-wide cut and a non-empty allowlist both put the
-                    // tunnel up with no app rule behind them, and the green line said the
-                    // internet was on while it was cut.
-                    (live.cutMode == com.tarek.tekanet.data.model.CutMode.MANUAL &&
-                        live.cutInternet) ||
-                    live.whitelist.isNotEmpty() ||
-                    live.foregroundOnly ||
-                    (live.wifiQuotaEnabled && live.wifiQuotaMb > 0 &&
-                        live.wifiQuotaAction == com.tarek.tekanet.data.model.QuotaAction.BLOCK_ALL &&
-                        monthBytes >= live.wifiQuotaMb.toLong() * BYTES_PER_MB),
+                // The same decision the tunnel makes, from the same inputs. Reading the
+                // lists by hand counted a non-empty allowlist as protection, which the
+                // policy does not: the line went red, said الحماية متوقفة, and stayed red
+                // because the tunnel it asked for was never built.
+                hasBlocks = com.tarek.tekanet.service.vpn.EnforcementNow.isEnforcing(
+                    settings = live,
+                    rules = blockedNow(),
+                    monthBytes = if (monthMeasured) monthBytes else null,
+                    nowMillis = com.tarek.tekanet.core.TrustedClock.now(),
+                ),
                 onWifi = permissions.isOnWifi(),
                 hasUsageAccess = usage,
                 vpnPrepared = vpnReady,
@@ -480,7 +619,9 @@ class ChildHomeViewModel @Inject constructor(
 
     private fun recomputeQuota() {
         // One quota: this device's own, the only one that is enforced.
-        val quotaMb = if (settings.wifiQuotaEnabled) settings.wifiQuotaMb else 0
+        // The switch decides, as it does in every execution path: a family that switched
+        // the quota off was still shown «فاضل X» and a ring that turned red at 90.
+        val quotaMb = if (com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(settings)) settings.wifiQuotaMb else 0
         val quotaBytes = if (quotaMb > 0) quotaMb.toLong() * BYTES_PER_MB else 0L
         val remaining = (quotaBytes - monthBytes).coerceAtLeast(0L)
         _state.update {
@@ -488,7 +629,7 @@ class ChildHomeViewModel @Inject constructor(
                 monthBytes = monthBytes,
                 monthMeasured = monthMeasured,
                 quotaBytes = quotaBytes,
-                quotaEnabled = settings.wifiQuotaEnabled,
+                quotaEnabled = com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(settings),
                 remainingBytes = remaining,
             )
         }

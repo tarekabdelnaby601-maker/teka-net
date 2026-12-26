@@ -1,8 +1,13 @@
 package com.tarek.tekanet.ui.parent
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -129,6 +134,7 @@ fun ParentHomeScreen(
     onOpenSpeedPanel: () -> Unit,
     onOpenSummary: () -> Unit,
     onOpenPackage: () -> Unit,
+    onOpenSelfTest: () -> Unit,
     onOpenControlCode: () -> Unit,
     onOpenUpdate: () -> Unit,
     viewModel: ParentHomeViewModel = hiltViewModel(),
@@ -136,10 +142,13 @@ fun ParentHomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ownUpdate by viewModel.updateState.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
-    AskForNotificationPermission(onOpen = viewModel::beginPick, onClose = viewModel::endPick)
+    // No onClose: the hold is cleared on resume, after the result has been delivered. A
+    // callback that cleared it left the resume with nothing to lock on, so the code was
+    // never asked for again.
+    AskForNotificationPermission(onOpen = viewModel::beginDialog)
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        // The picker is closed: the next pause may lock again.
-        viewModel.endPick()
+        // No endPick here: this callback runs before onResume, and clearing the hold here
+        // left onResume with nothing to lock on.
         if (uri != null) viewModel.publishUpdate(uri)
     }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -178,6 +187,7 @@ fun ParentHomeScreen(
             onOpenSpeedPanel = onOpenSpeedPanel,
             onOpenSummary = onOpenSummary,
             onOpenPackage = onOpenPackage,
+            onOpenSelfTest = onOpenSelfTest,
             onRange = viewModel::setRange,
             onPinDraft = viewModel::setPinDraft,
             onSavePin = viewModel::savePin,
@@ -311,6 +321,12 @@ fun ParentHomeContent(
         },
     ) {
         state.error?.let { NoticeCard(it.asString(), NoticeTone.Error) }
+        // What the last publish did. The code lock clears the screen it was started from,
+        // so this is the only place the parent ever sees the outcome.
+        if (state.updatePublished) {
+            NoticeCard(stringResource(R.string.update_publish_done), NoticeTone.Info)
+        }
+        state.updateError?.let { NoticeCard(it.asString(), NoticeTone.Error) }
         if (state.readFailed) {
             NoticeCard(stringResource(R.string.dash_read_failed), NoticeTone.Warning)
         }
@@ -340,6 +356,83 @@ fun ParentHomeContent(
                     LoadingPanel(palette = palette, label = stringResource(R.string.dash_loading))
                 }
 
+                // The family's last seven days and the apps that used the most: both were
+                // being calculated in the view model and drawn nowhere, so the dashboard
+                // said nothing about the week behind today's number.
+                // The chart and the week's total follow this choice; without it the page
+                // was fixed at seven days and the selector had nothing to select.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.x2),
+                ) {
+                    listOf(7 to R.string.dash_range_week, 30 to R.string.dash_range_month)
+                        .forEach { (days, label) ->
+                            val selected = state.rangeDays == days
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(Radius.pill))
+                                    .background(
+                                        if (selected) palette.accent else palette.raised,
+                                    )
+                                    .clickable { actions.onRange(days) }
+                                    .padding(vertical = Space.x1),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(label),
+                                    style = TekText.label,
+                                    color = if (selected) palette.onAccent else palette.textSecondary,
+                                )
+                            }
+                        }
+                }
+                if (state.bars.isNotEmpty()) {
+                    Panel(palette = palette) {
+                        Text(
+                            text = stringResource(R.string.dash_week_title),
+                            style = TekText.label,
+                            color = palette.textSecondary,
+                        )
+                        com.tarek.tekanet.ui.components.UsageBarChart(
+                            bars = state.bars,
+                            // 150 of bars, the date row under them, the gap and the key:
+                            // at 160 the dates and the key were cut off.
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(208.dp),
+                        )
+                    }
+                }
+                if (state.topApps.isNotEmpty()) {
+                    Panel(palette = palette) {
+                        Text(
+                            text = stringResource(R.string.child_top_apps),
+                            style = TekText.label,
+                            color = palette.textSecondary,
+                        )
+                        state.topApps.forEach { app ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = app.label,
+                                    modifier = Modifier.weight(1f),
+                                    style = TekText.body,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = Size.format(app.wifiBytes).asString(),
+                                    style = TekText.micro,
+                                    color = palette.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // One card per child: who, today, and whether they are protected.
                 state.devices.forEach { card ->
                     ChildCard(
@@ -348,7 +441,7 @@ fun ParentHomeContent(
                             ?.take(1)?.ifBlank { "؟" } ?: "؟",
                         name = card.device.displayName,
                         today = if (card.todayMeasured) {
-                            stringResource(R.string.child_today, Size.format(card.todayBytes))
+                            stringResource(R.string.child_today, Size.format(card.todayBytes).asString())
                         } else {
                             stringResource(R.string.child_today_unmeasured)
                         },
@@ -480,11 +573,20 @@ fun ParentHomeContent(
                         onOpenSpeedPanel = actions.onOpenSpeedPanel,
                         onOpenControlCode = actions.onOpenControlCode,
                         onOpenUpdate = actions.onOpenUpdate,
-                        onOpenFeatures = actions.onOpenSettings,
+                        // The per-feature switches belong to a device; the index opens the
+                        // first watched phone's page rather than the settings panel again.
+                        onOpenFeatures = {
+                            state.devices.firstOrNull()?.let { first ->
+                                actions.onOpenFeatures(first.device.deviceId)
+                            }
+                        },
                         onOpenSelfTest = actions.onOpenSelfTest,
+                        onOpenPackage = actions.onOpenPackage,
+                        onUsageAccess = actions.onUsageAccess,
                         onTogglePreview = actions.onTogglePreview,
                     ),
                     previewChild = state.previewChild,
+                    featuresAvailable = state.devices.isNotEmpty(),
                     updateMeta = ownUpdate.available?.let { build ->
                         stringResource(
                             R.string.update_available,

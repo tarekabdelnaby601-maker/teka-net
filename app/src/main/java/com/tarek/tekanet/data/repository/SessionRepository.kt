@@ -26,6 +26,19 @@ class SessionRepository @Inject constructor(
         previewed(prefs.currentSession(), prefs.previewChildEnabled())
 
     /**
+     * True only when this phone is really the child: the preview does not count.
+     *
+     * The preview runs the child's screens on the parent's phone. The tunnel, the monitoring
+     * service and the inventory publisher read the role, and acting on the preview started a
+     * service on the parent's phone and published the parent's app list over its own device
+     * record.
+     */
+    suspend fun isReallyChild(): Boolean = prefs.currentSession().isChild
+
+    /** True only when this phone is really the parent: the preview does not count. */
+    suspend fun isReallyParent(): Boolean = !prefs.currentSession().isChild
+
+    /**
      * Child mode on the parent's own phone.
      *
      * A preview, not a change of role: the stored role, the family and the device document

@@ -94,9 +94,14 @@ class CreateFamilyViewModel @Inject constructor(
         when {
             familyName.length < 2 -> return fail(R.string.create_error_family_name)
             deviceLabel.isBlank() -> return fail(R.string.create_error_device_name)
-            current.pin.length !in AppConstants.PIN_MIN_LENGTH..AppConstants.PIN_MAX_LENGTH ->
+            // The code is optional: the parent asked for a dashboard without a password
+            // and a switch in settings to turn one on. Blank is an answer, and a blank pair
+            // is not a mismatch.
+            current.pin.isNotEmpty() &&
+                current.pin.length !in AppConstants.PIN_MIN_LENGTH..AppConstants.PIN_MAX_LENGTH ->
                 return fail(R.string.create_error_pin_length)
-            current.pin != current.pinConfirm -> return fail(R.string.create_error_pin_mismatch)
+            current.pin.isNotEmpty() && current.pin != current.pinConfirm ->
+                return fail(R.string.create_error_pin_mismatch)
         }
 
         viewModelScope.launch {
@@ -106,7 +111,7 @@ class CreateFamilyViewModel @Inject constructor(
                 // leaves the first behind for ever, because a family cannot be deleted.
                 val owned = familyRepository.adoptOwnedFamily()
                 val family = owned ?: familyRepository.createFamily(familyName, deviceLabel)
-                pinRepository.setPin(current.pin)
+                if (current.pin.isNotEmpty()) pinRepository.setPin(current.pin)
                 sessionRepository.completeParentSetup(
                     familyId = family.id,
                     familyName = family.name,

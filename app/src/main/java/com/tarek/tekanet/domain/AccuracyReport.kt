@@ -18,8 +18,16 @@ data class AccuracyReport(
     val diffPercent: Int
         get() = if (appBytes <= 0L) 0 else ((diffBytes * 100.0) / appBytes).toInt()
 
+    /**
+     * False when the app measured nothing.
+     *
+     * Zero percent of nothing is not a clean bill of health: with no app rows and a real
+     * device total, the gap was 0 and the card said the difference was normal.
+     */
+    val comparable: Boolean get() = appBytes > 0L
+
     /** Judged on the rounded figure, so the verdict and the sentence cannot disagree. */
-    val acceptable: Boolean get() = gapPercentRounded <= ACCEPTABLE_PERCENT
+    val acceptable: Boolean get() = comparable && gapPercentRounded <= ACCEPTABLE_PERCENT
 
     /**
      * Whether this is worth flagging.
@@ -30,11 +38,20 @@ data class AccuracyReport(
      */
     val worthChecking: Boolean get() = !acceptable
 
-    /** The size of the gap, always positive, for a sentence that has no direction. */
-    val gapPercent: Int get() = kotlin.math.abs(diffPercent)
+    /**
+     * The gap as a percentage of the app's own number, unrounded.
+     *
+     * Kept as a Double on purpose: the old figure cut 15.9 to 15 and then passed a 15%
+     * limit, so a real sixteen percent gap was called acceptable.
+     */
+    private val gapFraction: Double
+        get() = if (appBytes <= 0L) 0.0 else kotlin.math.abs(diffBytes * 100.0 / appBytes)
 
-    /** Rounded, so 99.6 does not print as 99 beside "0 بايت". */
-    val gapPercentRounded: Int get() = kotlin.math.round(kotlin.math.abs(diffPercent.toDouble())).toInt()
+    /** The size of the gap, always positive, for a sentence that has no direction. */
+    val gapPercent: Int get() = gapFraction.toInt()
+
+    /** Rounded from the real ratio, so 99.6 does not print as 99 beside "0 بايت". */
+    val gapPercentRounded: Int get() = kotlin.math.round(gapFraction).toInt()
 
     companion object {
         /**

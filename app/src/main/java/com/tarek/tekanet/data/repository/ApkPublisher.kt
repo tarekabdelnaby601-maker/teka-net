@@ -45,7 +45,12 @@ class ApkPublisher @Inject constructor(
         val archive = runCatching {
             context.packageManager.getPackageArchiveInfo(copy.absolutePath, 0)
         }.getOrNull()
-        if (archive == null || archive.packageName != context.packageName) {
+        // This family ships two apps, and the parent publishes both from one phone: its own
+        // build and the child's. Anything else is not ours to publish.
+        val ours = archive != null &&
+            (archive.packageName == context.packageName ||
+                archive.packageName == BuildConfig.SIBLING_PACKAGE)
+        if (archive == null || !ours) {
             copy.delete()
             throw NotOurAppException()
         }
@@ -68,7 +73,18 @@ class ApkPublisher @Inject constructor(
         // Publishing a build that is not newer than the phone doing the publishing reports
         // success while nothing changes on any device, and a forced publish of an equal
         // build sets the gate at a version every phone already has.
-        if (versionCode <= BuildConfig.VERSION_CODE) {
+        //
+        // Only for this phone's own package: the child's build carries the same versionCode
+        // as the parent's, so comparing it with the installed one refused every child build
+        // the parent tried to publish.
+        if (archive.packageName == context.packageName && versionCode <= BuildConfig.VERSION_CODE) {
+            copy.delete()
+            throw StaleBuildException()
+        }
+        // The other package's comparison is against what is already published for it.
+        val alreadyPublished = runCatching { updates.published(familyId, archive.packageName) }
+            .getOrNull()
+        if (alreadyPublished != null && alreadyPublished.versionCode >= versionCode) {
             copy.delete()
             throw StaleBuildException()
         }
@@ -92,6 +108,7 @@ class ApkPublisher @Inject constructor(
                 info = UpdateInfo(
                     versionCode = versionCode,
                     versionName = archive.versionName.orEmpty(),
+                    packageName = archive.packageName,
                     path = "",
                     sizeBytes = size,
                     checksum = checksum,

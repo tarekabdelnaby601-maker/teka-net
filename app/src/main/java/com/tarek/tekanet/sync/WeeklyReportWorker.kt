@@ -61,12 +61,12 @@ class WeeklyReportWorker(
                 val thisWeekText = if (thisWeekDays.isEmpty()) {
                     applicationContext.getString(R.string.report_not_measured)
                 } else {
-                    Size.format(thisWeek)
+                    Size.format(applicationContext, thisWeek)
                 }
                 val lastWeekText = if (lastWeekDays.isEmpty()) {
                     applicationContext.getString(R.string.report_not_measured)
                 } else {
-                    Size.format(lastWeek)
+                    Size.format(applicationContext, lastWeek)
                 }
                 val top = AppRollup.topApps(days.filter { it.date >= thisWeekFrom }, 1).firstOrNull()
                 // Names typed on a phone land in an Arabic sentence: isolated, or a

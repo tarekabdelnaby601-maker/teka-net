@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Posts parent notifications for device alerts that have not been announced yet.
@@ -29,7 +30,19 @@ class ParentAlertNotifier @Inject constructor(
     /** The live stream the in-process watcher uses. */
     fun alertFlow(familyId: String) = alertRepository.observeRecent(familyId)
 
-    suspend fun notifyUnseen(familyId: String, alerts: List<DeviceAlert>? = null): Int {
+    /**
+     * One poster at a time.
+     *
+     * The in-process watcher and the fifteen-minute worker both call this in the same
+     * process, and read-then-write on the marker was not atomic: when they overlapped the
+     * parent was posted the same alerts twice.
+     */
+    private val posting = kotlinx.coroutines.sync.Mutex()
+
+    suspend fun notifyUnseen(familyId: String, alerts: List<DeviceAlert>? = null): Int =
+        posting.withLock { notifyUnseenLocked(familyId, alerts) }
+
+    private suspend fun notifyUnseenLocked(familyId: String, alerts: List<DeviceAlert>?): Int {
         // The marker is the time of the newest alert already posted, not an id: an id
         // comparison would call every older alert "unseen" on the next run and post it
         // again, which is exactly the double-post this class exists to prevent.

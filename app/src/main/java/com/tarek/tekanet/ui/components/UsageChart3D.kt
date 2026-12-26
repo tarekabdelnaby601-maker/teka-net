@@ -55,7 +55,7 @@ fun UsageChart3D(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(190.dp),
+            .height(208.dp),
     ) {
         drawUsageBars(points, maxValue, barColor, labelPaint)
     }

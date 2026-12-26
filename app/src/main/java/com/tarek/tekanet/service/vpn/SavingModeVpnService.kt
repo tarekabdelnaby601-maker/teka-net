@@ -669,6 +669,26 @@ class SavingModeVpnService : VpnService() {
         appliedExcluded = emptySet()
         appliedBlocked = emptySet()
         appliedCutAll = false
+        // The service closes tunnels by itself - a block with no installed app, onDestroy, a
+        // failed establish - and nothing told the decision that asked for it. Left alone, the
+        // report showed active=true over a closed tunnel, which is exactly the answer a
+        // phone in the field cannot give.
+        vpnState.decision.value?.let { last ->
+            val marked = last.reason.endsWith("+STOP") || last.reason.endsWith("+SERVICE_STOP")
+            if (last.active) {
+                vpnState.setDecision(
+                    last.copy(
+                        atMillis = System.currentTimeMillis(),
+                        reason = if (marked) last.reason else last.reason + "+SERVICE_STOP",
+                        active = false,
+                        cutAll = false,
+                        restricted = false,
+                        blocked = 0,
+                        excluded = 0,
+                    ),
+                )
+            }
+        }
         vpnState.setActive(false)
         // No tunnel, no cut. The reason used to survive the tunnel, so "النت مقطوع" sat
         // over an open connection.

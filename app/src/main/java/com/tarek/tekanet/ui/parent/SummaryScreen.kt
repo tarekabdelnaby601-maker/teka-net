@@ -149,7 +149,7 @@ fun SummaryScreen(
                     text = if (state.readFailed && state.devices.isEmpty()) {
                         "—"
                     } else {
-                        Size.format(state.totalBytes)
+                        Size.format(state.totalBytes).asString()
                     },
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -214,7 +214,7 @@ fun SummaryScreen(
                             text = if (row.measured) {
                                 stringResource(
                                     R.string.summary_device_row,
-                                    Size.format(row.bytes),
+                                    Size.format(row.bytes).asString(),
                                     row.sharePercent.toString(),
                                 )
                             } else {
@@ -230,7 +230,7 @@ fun SummaryScreen(
             if (state.topApps.isNotEmpty()) {
                 SectionCard(title = stringResource(R.string.summary_apps)) {
                     state.topApps.forEach { app ->
-                        KeyValueRow(label = app.label, value = Size.format(app.totalBytes))
+                        KeyValueRow(label = app.label, value = Size.format(app.totalBytes).asString())
                     }
                 }
             }

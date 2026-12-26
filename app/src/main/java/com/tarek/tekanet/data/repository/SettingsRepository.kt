@@ -3,6 +3,7 @@ package com.tarek.tekanet.data.repository
 import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.withLock
 import com.tarek.tekanet.core.FirebaseProvider
 import com.tarek.tekanet.core.retryWithBackoff
 import com.tarek.tekanet.data.local.SettingsCodec
@@ -35,6 +36,9 @@ class SettingsRepository @Inject constructor(
     private val preferences: com.tarek.tekanet.data.local.AppPreferences,
 ) {
 
+    /** One snapshot is written and announced at a time: see the cache write in [observe]. */
+    private val snapshotMutex = kotlinx.coroutines.sync.Mutex()
+
     fun observe(familyId: String, deviceId: String): Flow<DeviceSettings> {
         if (!firebase.isConfigured || familyId.isBlank() || deviceId.isBlank()) {
             return flowOf(DeviceSettings())
@@ -56,8 +60,19 @@ class SettingsRepository @Inject constructor(
                 @Suppress("UNCHECKED_CAST")
                 val map = snapshot?.get("settings") as? Map<String, Any?>
                 val settings = DeviceSettings.fromMap(map)
-                launch { cache(deviceId, settings) }
-                trySend(settings)
+                // Cached first, then announced. The other way round, the screens' collector
+                // asked the tunnel to re-derive the moment it was told, the derive read the
+                // cache, and the cache still held the previous document: a block the parent
+                // had just lifted stayed enforced until some later trigger derived again.
+                launch {
+                    // Under a lock as well as in one coroutine: two snapshots arriving
+                    // together were two coroutines, and the slower cache write could land
+                    // after the newer one and leave the tunnel reading an older document.
+                    snapshotMutex.withLock {
+                        runCatching { cache(deviceId, settings) }
+                        trySend(settings)
+                    }
+                }
             }
             awaitClose { registration.remove() }
         }.retryWithBackoff().distinctUntilChanged()
@@ -70,19 +85,64 @@ class SettingsRepository @Inject constructor(
      * if nothing ever listened to that document. Anything that has to act on the parent's
      * own settings (a save) uses this instead.
      */
-    suspend fun read(familyId: String, deviceId: String): DeviceSettings? {
-        if (!firebase.isConfigured || familyId.isBlank() || deviceId.isBlank()) return null
-        val snapshot = firebase.firestore()
-            .collection(FirestorePaths.FAMILIES).document(familyId)
-            .collection(FirestorePaths.DEVICES).document(deviceId)
-            .get()
-            .await()
+    suspend fun read(familyId: String, deviceId: String): DeviceSettings? =
+        when (val state = documentState(familyId, deviceId)) {
+            is DocumentState.Settings -> state.settings
+            else -> null
+        }
+
+    /**
+     * What the device document really holds.
+     *
+     * Three states, not two: a document that exists and carries no settings yet is not a
+     * document that could not be read. A child phone creates its own document when it
+     * pairs and only the parent ever writes `settings` into it, so a brand-new child has a
+     * readable document with no settings - and every caller that read that as "unreadable"
+     * showed a red row or a card of defaults for a phone that was working.
+     */
+    sealed interface DocumentState {
+        data class Settings(val settings: DeviceSettings) : DocumentState
+
+        /** The document is there; the parent has not written settings into it yet. */
+        data object NoSettings : DocumentState
+
+        /** No document, or it could not be read at all. */
+        data object Missing : DocumentState
+
+        /**
+         * The read came back from the offline cache and holds no document.
+         *
+         * [observe] already treats that as "says nothing about the rules": an empty cache
+         * on a phone that has never synced looks exactly like a missing document, and
+         * calling it missing made the self test report a failure over a document that was
+         * there all along.
+         */
+        data object Unknown : DocumentState
+    }
+
+    suspend fun documentState(familyId: String, deviceId: String): DocumentState {
+        if (!firebase.isConfigured || familyId.isBlank() || deviceId.isBlank()) {
+            return DocumentState.Missing
+        }
+        // A read that runs out of time says nothing about the document: it is the same
+        // "don't know" an offline cache gives, and calling it missing turned a slow network
+        // into a red failure row.
+        val snapshot = withTimeoutOrNull(READ_TIMEOUT_MILLIS) {
+            firebase.firestore()
+                .collection(FirestorePaths.FAMILIES).document(familyId)
+                .collection(FirestorePaths.DEVICES).document(deviceId)
+                .get()
+                .await()
+        } ?: return DocumentState.Unknown
+        if (!snapshot.exists()) {
+            return if (snapshot.metadata.isFromCache) DocumentState.Unknown else DocumentState.Missing
+        }
         @Suppress("UNCHECKED_CAST")
         val map = snapshot.get("settings") as? Map<String, Any?>
-        if (!snapshot.exists() || map == null) return null
+            ?: return DocumentState.NoSettings
         val settings = DeviceSettings.fromMap(map)
         cache(deviceId, settings)
-        return settings
+        return DocumentState.Settings(settings)
     }
 
     /**
@@ -154,35 +214,48 @@ class SettingsRepository @Inject constructor(
         runCatching { preferences.setSettingsCache(deviceId, payload) }
     }
 
-    private fun cacheKey(deviceId: String): String = "settingsCache:$deviceId"
-
     /**
      * Parent only. Writes the settings the person actually changed, merged into the
      * document, so a save can never replace keys it did not touch.
      */
-    suspend fun write(familyId: String, deviceId: String, settings: DeviceSettings) {
+    suspend fun write(
+        familyId: String,
+        deviceId: String,
+        settings: DeviceSettings,
+        /**
+         * The keys this screen changed. Null means "work them out", which is only right for
+         * a caller that wrote the whole document on purpose (the guided test). A screen
+         * that holds a copy from the moment it opened must pass its own keys: otherwise it
+         * writes its stale value of every key another screen changed in between.
+         */
+        changedKeys: Set<String>? = null,
+    ) {
         auth.ensureSignedIn()
-        // Diff against the document as it is now, not against a guess: with no cached copy
-        // a blind diff would call every field changed and write the whole map back.
-        val previous = runCatching { read(familyId, deviceId) }.getOrNull()
-            ?: runCatching {
-                withTimeoutOrNull(READ_TIMEOUT_MILLIS) { observe(familyId, deviceId).first() }
-            }.getOrNull()
-            ?: cached(deviceId)
-        val changes = settings.changedFrom(previous)
-        if (changes.isEmpty()) return
-
-        // Dotted field paths, one per changed key: an update can only touch what it
-        // names, so no doubt is left about whether the rest of the map survives.
-        val updates = mutableMapOf<String, Any>()
-        changes.forEach { (key, value) -> if (value != null) updates["settings.$key"] = value }
-        updates["settingsUpdatedAt"] = FieldValue.serverTimestamp()
-
-        firebase.firestore()
+        val document = firebase.firestore()
             .collection(FirestorePaths.FAMILIES).document(familyId)
             .collection(FirestorePaths.DEVICES).document(deviceId)
-            .update(updates)
-            .await()
+
+        // A transaction, so the comparison is against the document as it is at write time.
+        // Reading first and diffing afterwards meant a screen opened minutes ago wrote its
+        // stale copy of every key back over whatever the other screen had just changed.
+        firebase.firestore().runTransaction { transaction ->
+            val snapshot = transaction.get(document)
+            val current = runCatching {
+                @Suppress("UNCHECKED_CAST")
+                DeviceSettings.fromMap(snapshot.get("settings") as? Map<String, Any?> ?: emptyMap())
+            }.getOrNull()
+            // No readable base means nothing is known to be unchanged: write every key the
+            // caller holds rather than guessing which ones moved. The rule itself lives in
+            // fieldsToWrite so a test can hold it without a Firestore document.
+            val changes = SettingsWrite.fieldsToWrite(settings, current, changedKeys)
+            if (changes.isNotEmpty()) {
+                val updates = mutableMapOf<String, Any>()
+                changes.forEach { (key, value) -> if (value != null) updates["settings.$key"] = value }
+                updates["settingsUpdatedAt"] = FieldValue.serverTimestamp()
+                transaction.update(document, updates)
+            }
+            null
+        }.await()
     }
 
     private companion object {

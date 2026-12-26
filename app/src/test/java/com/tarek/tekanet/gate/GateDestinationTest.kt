@@ -26,6 +26,32 @@ class GateDestinationTest {
     }
 
     @Test
+    fun `a parent with no code lands on the dashboard, not on a lock`() {
+        // The lock is optional: with nothing set there is nothing to ask for, and the gate
+        // asking anyway turned "خلي لوحة البداية بدون باسورد" into a compulsory code.
+        assertEquals(
+            GateDestination.ParentHome,
+            gateDestination(
+                session(DeviceRole.PARENT, "f"),
+                unlocked = false,
+                hasCode = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a parent with a code still lands on the lock`() {
+        assertEquals(
+            GateDestination.ParentLock,
+            gateDestination(
+                session(DeviceRole.PARENT, "f"),
+                unlocked = false,
+                hasCode = true,
+            ),
+        )
+    }
+
+    @Test
     fun `a child with no family lands on the code entry`() {
         assertEquals(
             GateDestination.Onboarding,

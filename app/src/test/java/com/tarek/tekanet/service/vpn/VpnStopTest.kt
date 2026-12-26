@@ -95,13 +95,22 @@ class VpnStopTest {
             "boot rebuild, no sample yet" to environment(foregroundPackage = null),
             "foreground sample" to environment(foregroundPackage = "com.example.other"),
             "screen off" to environment(foregroundPackage = null, nothingInFront = true),
-            "off wi-fi" to environment(onWifi = false),
             "package change" to environment(foregroundPackage = null),
         )
         cases.forEach { (name, environment) ->
             val plan = VpnPolicy(settings(), emptySet()).plan(environment)
             assertFalse("$name must not enforce anything", plan.active)
         }
+    }
+
+    @Test
+    fun `off wi-fi nothing may be enforced at all`() {
+        // The policy has no Wi-Fi rule and never had: the tunnel's own first decision is
+        // what answers this, so it lives in one place and the test can hold it. The case
+        // that used to sit in the table above passed because there was nothing to enforce
+        // anyway, which proved nothing about Wi-Fi.
+        assertTrue(VpnPolicy.mayEnforce(environment(onWifi = true)))
+        assertFalse(VpnPolicy.mayEnforce(environment(onWifi = false)))
     }
 
     @Test

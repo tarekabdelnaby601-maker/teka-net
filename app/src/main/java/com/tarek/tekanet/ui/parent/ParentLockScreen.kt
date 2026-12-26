@@ -49,60 +49,6 @@ fun ParentLockScreen(
         if (state.unlocked) onUnlocked()
     }
 
-    if (state.needsCode) {
-        // No code on this phone yet: it is set here, before the dashboard opens.
-        ScreenScaffold(
-            title = stringResource(R.string.lock_set_title),
-            subtitle = stringResource(R.string.lock_set_body),
-        ) {
-            if (state.familyName.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.parent_family, state.familyName),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            OutlinedTextField(
-                value = state.pin,
-                onValueChange = viewModel::onPinChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.create_pin)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                visualTransformation = PasswordVisualTransformation(),
-                textStyle = MaterialTheme.typography.headlineSmall.copy(
-                    textAlign = TextAlign.Center,
-                    letterSpacing = 8.sp,
-                    textDirection = TextDirection.Ltr,
-                ),
-                shape = MaterialTheme.shapes.medium,
-            )
-            OutlinedTextField(
-                value = state.pinConfirm,
-                onValueChange = viewModel::onPinConfirmChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.create_pin_confirm)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                visualTransformation = PasswordVisualTransformation(),
-                textStyle = MaterialTheme.typography.headlineSmall.copy(
-                    textAlign = TextAlign.Center,
-                    letterSpacing = 8.sp,
-                    textDirection = TextDirection.Ltr,
-                ),
-                shape = MaterialTheme.shapes.medium,
-            )
-            state.error?.let { error -> NoticeCard(text = error.asString(), tone = NoticeTone.Error) }
-            PrimaryButton(
-                text = stringResource(R.string.lock_set_save),
-                onClick = viewModel::saveCode,
-                enabled = state.pin.isNotBlank() && state.pinConfirm.isNotBlank(),
-                loading = state.checking,
-            )
-        }
-        return
-    }
-
     ScreenScaffold(
         title = stringResource(R.string.lock_title),
         subtitle = stringResource(R.string.lock_subtitle),

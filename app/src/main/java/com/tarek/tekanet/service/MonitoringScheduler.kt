@@ -32,7 +32,9 @@ class MonitoringScheduler @Inject constructor(
 
     suspend fun startForChild() {
         val session = sessionRepository.current()
-        if (!session.isChild) {
+        // The preview is not the role: a parent phone showing the child side has no tunnel
+        // and no child document, and starting the service there was a notice over nothing.
+        if (!sessionRepository.isReallyChild()) {
             MonitoringService.stop(context)
             return
         }

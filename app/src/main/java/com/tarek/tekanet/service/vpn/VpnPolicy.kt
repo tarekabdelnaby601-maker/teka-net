@@ -35,8 +35,24 @@ data class VpnPlan(
     val excluded: Set<String>,
     val cutAll: Boolean,
     val reason: CutReason,
+    /**
+     * A rule that restricts the phone right now: a spent quota, or foreground-only.
+     *
+     * Carried so [active] can tell "these apps are allowed" from "this phone is
+     * restricted": the allowed set alone is not a rule.
+     */
+    val restricted: Boolean = false,
 ) {
-    val active: Boolean get() = cutAll || excluded.isNotEmpty() || blocked.isNotEmpty()
+    /**
+     * Whether a tunnel is needed at all.
+     *
+     * Read as "a cut, a restriction, or something actually blocked" instead of "anything in
+     * [excluded] or [blocked]". The two decide the same on every input - [excluded] is only
+     * ever non-empty when [restricted] is true or something is blocked, because
+     * [VpnPolicy.allowedPackages] returns nothing at all otherwise - so this is a clearer
+     * statement of the same rule, not a change in behaviour.
+     */
+    val active: Boolean get() = cutAll || restricted || blocked.isNotEmpty()
 }
 
 /**
@@ -59,8 +75,8 @@ class VpnPolicy(
      *
      * Same inputs as the two functions below, same answers, but returned together so the
      * tunnel, the dedupe and the tests cannot read different halves of it. In particular
-     * [VpnPlan.active] is false only when nothing at all is blocked, excluded or cut: that
-     * is the state a lifted block has to reach, and the one the stop path is built on.
+     * [VpnPlan.active] is false only when nothing is cut, restricted or blocked: that is
+     * the state a lifted block has to reach, and the one the stop path is built on.
      */
     fun plan(environment: VpnEnvironment): VpnPlan {
         // The feature switch covers the parent's list; child stops and data limits stay.
@@ -84,7 +100,13 @@ class VpnPolicy(
             restricted && allowed.isEmpty() -> CutReason.RULES
             else -> CutReason.NONE
         }
-        return VpnPlan(blocked = blocked, excluded = excluded, cutAll = cutAll, reason = reason)
+        return VpnPlan(
+            blocked = blocked,
+            excluded = excluded,
+            cutAll = cutAll,
+            reason = reason,
+            restricted = restricted,
+        )
     }
 
     fun allowedPackages(environment: VpnEnvironment): Set<String> {
@@ -179,5 +201,19 @@ class VpnPolicy(
             return true
         }
         return false
+    }
+
+    companion object {
+
+        /**
+         * Whether anything may be enforced on this connection at all.
+         *
+         * Wi-Fi only is the family's own rule, and it is the tunnel's first decision rather
+         * than the policy's: this is the one place that answers it, so the controller and
+         * the tests cannot disagree about what "off Wi-Fi" means. It was a bare
+         * `environment.onWifi` in two places, and a test case that read as if the policy
+         * decided it.
+         */
+        fun mayEnforce(environment: VpnEnvironment): Boolean = environment.onWifi
     }
 }

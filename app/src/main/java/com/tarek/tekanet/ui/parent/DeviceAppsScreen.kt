@@ -134,7 +134,7 @@ fun DeviceAppsScreen(
                             )
                             Text(
                                 text = if (row.todayBytes > 0L) {
-                                    Size.format(row.todayBytes)
+                                    Size.format(row.todayBytes).asString()
                                 } else {
                                     // This screen lists every installed app, so "not in the
                                     // top list" was false here: it means no traffic today.

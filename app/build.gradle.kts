@@ -58,14 +58,19 @@ android {
         applicationId = "com.tarek.tekanet"
         minSdk = 26
         targetSdk = 34
-        versionCode = 975
-        versionName = "0.9.75"
+        versionCode = 987
+        versionName = "0.9.87"
 
         // The email-link mails come back into the app on the project's own hosting domain,
         // which is only known once the Firebase config exists. Read from
         // google-services.json when it is there, so nothing has to be typed twice, and a
         // harmless placeholder keeps the manifest valid in a build without it.
-        manifestPlaceholders["emailLinkHost"] = firebaseProjectId().ifBlank { "email-link.invalid" }
+        // The mails land on <project>.firebaseapp.com, not on the bare project id: the
+        // filter matched "teka-net" while the link is "teka-net.firebaseapp.com", so
+        // opening the mail went to the browser and never to the app.
+        manifestPlaceholders["emailLinkHost"] = firebaseProjectId().let { project ->
+            if (project.isBlank()) "email-link.invalid" else "$project.firebaseapp.com"
+        }
         manifestPlaceholders["appLabel"] = "تكا نت"
 
     }
@@ -82,11 +87,16 @@ android {
             dimension = "app"
             applicationId = "com.tarek.tekanet"
             manifestPlaceholders["appLabel"] = "تكا نت"
+            // The other app in this family, which the parent's phone also publishes: the
+            // update document is keyed by package, and the publisher has to know which
+            // package an APK it picked is allowed to be.
+            buildConfigField("String", "SIBLING_PACKAGE", "\"com.tarek.tekanet.child\"")
         }
         create("child") {
             dimension = "app"
             applicationId = "com.tarek.tekanet.child"
             manifestPlaceholders["appLabel"] = "تكا نت - الطفل"
+            buildConfigField("String", "SIBLING_PACKAGE", "\"com.tarek.tekanet\"")
         }
     }
 
@@ -171,6 +181,4 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
 
     implementation("com.google.zxing:core:3.5.3")
-
-    testImplementation("junit:junit:4.13.2")
 }

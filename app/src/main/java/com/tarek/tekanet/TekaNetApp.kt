@@ -24,6 +24,9 @@ class TekaNetApp : Application() {
     @Inject lateinit var scheduler: MonitoringScheduler
     @Inject lateinit var alertNotifier: ParentAlertNotifier
 
+    /** The live run's restore, which used to wait for someone to open the check screen. */
+    @Inject lateinit var liveRunner: com.tarek.tekanet.ui.selfcheck.LiveRunRunner
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
@@ -53,8 +56,14 @@ class TekaNetApp : Application() {
         // know the newest server time this phone has seen, or the first keys of the run
         // come from the phone's own clock.
         com.tarek.tekanet.core.TrustedClock.install(this)
+        // The day and month names, from strings.xml, before any screen builds a date label.
+        com.tarek.tekanet.domain.DateNames.install(this)
         notifications.ensureChannels()
         scope.launch {
+            // Before anything reads or writes a setting: a live run killed mid-way left
+            // monitoring off, sync off, a real app blocked and a 1 MB cap behind, and the
+            // restore waited for someone to open the check screen again.
+            runCatching { liveRunner.restoreIfPending() }
             // Refresh this phone's document, then make sure a child phone is being
             // monitored. Both are idempotent; failures never block the UI.
             runCatching { deviceSync.syncNow() }

@@ -113,6 +113,46 @@ class PackageViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Writes the typed size as the app leaves the screen.
+     *
+     * Detached from [viewModelScope] on purpose: the lock clears this view model on pause,
+     * and a write on that scope was cancelled before it landed.
+     */
+    fun saveFromBackground() {
+        if (!_state.value.draftDirty) return
+        val gb = _state.value.packageDraftGb
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        ).launch {
+            val session = runCatching { sessionRepository.current() }.getOrNull() ?: return@launch
+            val familyId = session.familyId.orEmpty()
+            val deviceId = session.deviceId
+            if (familyId.isBlank() || deviceId.isBlank()) return@launch
+            // The same three states as the button: a main device whose document has no
+            // settings yet is a document this screen may write, and returning here made
+            // the background save give up silently on exactly the phone it was added for.
+            val document = runCatching {
+                settingsRepository.documentState(familyId, deviceId)
+            }.getOrNull()
+            val current = when (document) {
+                is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Settings ->
+                    document.settings
+                com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.NoSettings ->
+                    com.tarek.tekanet.data.model.DeviceSettings()
+                else -> return@launch
+            }
+            runCatching {
+                settingsRepository.write(
+                    familyId,
+                    deviceId,
+                    current.copy(packageMb = gb * 1000),
+                    changedKeys = setOf("packageMb"),
+                )
+            }
+        }
+    }
+
     /** One write per save, to the parent's own document, where the family's size lives. */
     fun savePackage(onSaved: (() -> Unit)? = null) {
         val gb = _state.value.packageDraftGb
@@ -125,7 +165,20 @@ class PackageViewModel @Inject constructor(
                 return@launch
             }
             _state.update { it.copy(saving = true, saved = false) }
-            val current = runCatching { settingsRepository.read(familyId, deviceId) }.getOrNull()
+            // The main device's own document starts with no settings at all: refusing here
+            // made the family size impossible to save on a fresh install, and writing this
+            // one key is what creates them. A document that could not be read still aborts:
+            // a default copy would rewrite every other key the phone had.
+            val document = runCatching {
+                settingsRepository.documentState(familyId, deviceId)
+            }.getOrNull()
+            val current = when (document) {
+                is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Settings ->
+                    document.settings
+                com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.NoSettings ->
+                    com.tarek.tekanet.data.model.DeviceSettings()
+                else -> null
+            }
             if (current == null) {
                 // Aborted, not defaulted: writing a default document to change one field
                 // rewrote every other key the phone had.
@@ -140,6 +193,8 @@ class PackageViewModel @Inject constructor(
                     familyId,
                     deviceId,
                     current.copy(packageMb = gb * 1000),
+                    // One field, named: the rest of the document is not this screen's.
+                    changedKeys = setOf("packageMb"),
                 )
             }.isSuccess
             // "اتحفظ" over a failed write is a promise the app did not keep.
@@ -193,7 +248,7 @@ class PackageViewModel @Inject constructor(
                     currentMonthKey(),
                     device.monthDays,
                 ),
-                quotaOn = device.settings.wifiQuotaEnabled && device.settings.wifiQuotaMb > 0,
+                quotaOn = com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(device.settings),
                 quotaMb = device.settings.wifiQuotaMb,
                 usageAccessGranted = device.usageAccessGranted,
                 online = device.online,

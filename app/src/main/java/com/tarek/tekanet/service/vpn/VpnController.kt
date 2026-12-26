@@ -201,9 +201,14 @@ class VpnController @Inject constructor(
             val sessionRead = runCatching { sessionRepository.current() }
             // A read that threw is not "this phone is not a child": treating it as one tore
             // the tunnel down and lifted every block the parent had set.
-            if (sessionRead.isFailure) return@withContext Outcome.UNKNOWN
+            if (sessionRead.isFailure) {
+                publishDecision(reason, null, null, "+NO_SESSION", tunnelUp = vpnState.isActive.value)
+                return@withContext Outcome.UNKNOWN
+            }
             val session = sessionRead.getOrNull()
-            if (session == null || session.familyId.isNullOrBlank() || !session.isChild) {
+            if (session == null || session.familyId.isNullOrBlank() ||
+                !sessionRepository.isReallyChild()
+            ) {
                 stopAndConfirm()
                 return@withContext Outcome.NOTHING
             }
@@ -275,7 +280,10 @@ class VpnController @Inject constructor(
         // tunnel that came up wrong said only that it had run. It names the trigger now.
         Log.d(TAG, "derive: $reason")
         val session = runCatching { sessionRepository.current() }.getOrNull()
-            ?: return Outcome.UNKNOWN
+            ?: run {
+                publishDecision(reason, null, null, "+NO_SESSION", tunnelUp = vpnState.isActive.value)
+                return Outcome.UNKNOWN
+            }
         val deviceId = session.deviceId
         if (deviceId.isBlank()) {
             stopAndConfirm()
@@ -286,8 +294,12 @@ class VpnController @Inject constructor(
             // A failed read is not "every rule is off". Substituting an empty document
             // derived nothing to do, tore the tunnel down and recorded that as applied, so
             // a locked database silently lifted every block the parent had set. Unknown
-            // keeps what the tunnel already holds.
-            ?: return Outcome.UNKNOWN
+            // keeps what the tunnel already holds, and says so in the report: the last
+            // decision is not the last thing that happened.
+            ?: run {
+                publishDecision(reason, null, null, "+NO_SETTINGS", tunnelUp = vpnState.isActive.value)
+                return Outcome.UNKNOWN
+            }
 
         val environment = currentEnvironment(settings, foreground, nothingInFront)
 
@@ -295,7 +307,8 @@ class VpnController @Inject constructor(
         // foreground-only one, an unknown foreground (screen off, or usage access gone)
         // returned early and left the tunnel running on mobile data, capturing and dropping
         // every app: WhatsApp, the bank, everything. Off Wi-Fi nothing may be enforced.
-        if (!environment.onWifi) {
+        if (!VpnPolicy.mayEnforce(environment)) {
+            publishDecision(reason, null, environment, "+OFF_WIFI")
             stopAndConfirm()
             return Outcome.NOTHING
         }
@@ -353,6 +366,9 @@ class VpnController @Inject constructor(
         // The quota branch reads the counter itself: this used to read the cut reason the
         // tunnel had published, which is this very decision's output.
         val plan = VpnPolicy(settings, localBlocks).plan(environment)
+        // Published before anything acts on it: the decision is what the report needs, and
+        // every branch below can return early.
+        publishDecision(reason, plan, environment)
         val blocked = plan.blocked
         val excluded = plan.excluded
         val cutAll = plan.cutAll
@@ -477,8 +493,58 @@ class VpnController @Inject constructor(
      * dropping an app's packets after the block was lifted is the one failure the person
      * holding it cannot work around.
      */
+    /**
+     * Records what one derivation decided, and why.
+     *
+     * A plan of null is a derivation that stopped before any rule was judged (off Wi-Fi).
+     */
+    private fun publishDecision(
+        reason: Reason,
+        plan: VpnPlan?,
+        environment: VpnEnvironment?,
+        suffix: String = "",
+        /** For a derivation that never reached a plan: whether a tunnel is up right now. */
+        tunnelUp: Boolean? = null,
+    ) {
+        vpnState.setDecision(
+            VpnState.Decision(
+                atMillis = System.currentTimeMillis(),
+                reason = reason.name + suffix,
+                active = plan?.active ?: tunnelUp ?: false,
+                cutAll = plan?.cutAll ?: false,
+                restricted = plan?.restricted ?: false,
+                blocked = plan?.blocked?.size ?: 0,
+                excluded = plan?.excluded?.size ?: 0,
+                foreground = environment?.foregroundPackage,
+                quotaExhausted = environment?.quotaExhausted ?: false,
+                nothingInFront = environment?.nothingInFront ?: false,
+                onWifi = environment?.onWifi,
+            ),
+        )
+    }
+
     private suspend fun stopAndConfirm() {
         stopLocked()
+        // The last decision said a tunnel was wanted; this records that it was taken down,
+        // so the report never shows a stale "active" from before the stop.
+        // Only a decision that still claimed a tunnel is worth marking: a stopped decision
+        // marked again is the "+STOP+STOP" that said nothing, and the counters are zeroed
+        // with it so the line never reads "stopped, 2 blocked".
+        vpnState.decision.value?.let { last ->
+            if (last.active) {
+                vpnState.setDecision(
+                    last.copy(
+                        atMillis = System.currentTimeMillis(),
+                        reason = last.reason + "+STOP",
+                        active = false,
+                        cutAll = false,
+                        restricted = false,
+                        blocked = 0,
+                        excluded = 0,
+                    ),
+                )
+            }
+        }
         if (!vpnState.isActive.value) return
         delay(600)
         if (vpnState.isActive.value) {
@@ -492,7 +558,7 @@ class VpnController @Inject constructor(
     private fun monthKey(): String = com.tarek.tekanet.core.TrustedClock.monthKey()
 
     private suspend fun quotaSpent(settings: DeviceSettings, environment: VpnEnvironment): Boolean {
-        if (!environment.onWifi) return false
+        if (!VpnPolicy.mayEnforce(environment)) return false
         // Manual mode: the device-wide switch is the only thing that cuts.
         if (settings.cutMode == CutMode.MANUAL) return false
         if (!settings.wifiQuotaEnabled || settings.wifiQuotaMb <= 0) return false
@@ -562,7 +628,12 @@ class VpnController @Inject constructor(
         // The caller's own sample first: the foreground loop takes one every five seconds
         // and this used to take a second, so foreground-only mode ran two six-hour usage
         // scans on the same beat.
-        val sampled = handed ?: if (settings.foregroundOnly) {
+        // The switch decides, not the stored field: a sample taken for a mode that is off
+        // is a usage scan every five seconds for nothing.
+        val sampled = handed ?: if (settings.foregroundOnly &&
+            com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.FOREGROUND_ONLY)
+        ) {
             runCatching { usageCollector.foregroundPackage() }.getOrNull()
         } else {
             null

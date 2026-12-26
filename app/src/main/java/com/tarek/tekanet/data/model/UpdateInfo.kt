@@ -4,6 +4,15 @@ package com.tarek.tekanet.data.model
 data class UpdateInfo(
     val versionCode: Int,
     val versionName: String,
+    /**
+     * The package this build installs over.
+     *
+     * One family publishes two apps - the parent's and the child's - and they are two
+     * packages with the same versionCode. Without this the child's phone was offered the
+     * parent's file, downloaded it, and the installer refused it; a forced publish gated
+     * the child's app behind a build it could never install.
+     */
+    val packageName: String = "",
     val path: String,
     val sizeBytes: Long,
     val checksum: String,
@@ -14,6 +23,7 @@ data class UpdateInfo(
     fun toMap(): Map<String, Any?> = mapOf(
         "versionCode" to versionCode,
         "versionName" to versionName,
+        "packageName" to packageName,
         "path" to path,
         "sizeBytes" to sizeBytes,
         "checksum" to checksum,
@@ -29,6 +39,7 @@ data class UpdateInfo(
             return UpdateInfo(
                 versionCode = versionCode,
                 versionName = map["versionName"] as? String ?: "",
+                packageName = map["packageName"] as? String ?: "",
                 path = path,
                 sizeBytes = (map["sizeBytes"] as? Number)?.toLong() ?: 0L,
                 checksum = map["checksum"] as? String ?: "",

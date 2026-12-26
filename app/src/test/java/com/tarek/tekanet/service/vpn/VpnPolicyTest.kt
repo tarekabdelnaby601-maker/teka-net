@@ -1,6 +1,7 @@
 package com.tarek.tekanet.service.vpn
 
 import com.tarek.tekanet.data.model.CutMode
+import com.tarek.tekanet.data.repository.CutReason
 import com.tarek.tekanet.data.model.DeviceSettings
 import com.tarek.tekanet.data.model.QuotaAction
 import org.junit.Assert.assertEquals
@@ -79,8 +80,17 @@ class VpnPolicyTest {
 
     @Test
     fun `a phone-level block is subtracted like a parent one`() {
-        val policy = VpnPolicy(settings(whitelist = listOf("com.keep")), extraBlocked = setOf("com.keep"))
-        assertEquals(emptySet<String>(), policy.allowedPackages(environment()))
+        // Foreground-only with nothing in front, so the always-allowed list is the whole
+        // answer: without that, an empty allowed set is empty for reasons of its own and
+        // the case proved nothing about the subtraction.
+        val env = environment(foregroundPackage = null, nothingInFront = true)
+        val settings = settings(whitelist = listOf("com.keep"), foregroundOnly = true)
+        assertEquals(setOf("com.keep"), VpnPolicy(settings).allowedPackages(env))
+        val blocked = VpnPolicy(settings, extraBlocked = setOf("com.keep"))
+        assertEquals(emptySet<String>(), blocked.allowedPackages(env))
+        // And the empty set really cuts: an empty allowed list only matters under a
+        // restriction.
+        assertTrue(blocked.restrictionActive(env))
     }
 
     // ---- foreground only -----------------------------------------------------------
@@ -219,6 +229,70 @@ class VpnPolicyTest {
                 }
             }
         }
+    }
+
+    // ---- whether a tunnel is needed at all -------------------------------------------
+
+    /**
+     * [VpnPlan.active] on its own, one case per way it can be true.
+     *
+     * The tests above hold the two halves of the decision - what is allowed, and whether a
+     * rule is on - and the tunnel reads neither of them: it reads this one flag. A wrong
+     * flag here is a tunnel that stays up over nothing, or a block that never gets built,
+     * and nothing was checking it.
+     */
+    @Test
+    fun `a whitelist alone needs no tunnel`() {
+        val plan = VpnPolicy(settings(whitelist = listOf("com.keep"))).plan(environment())
+        assertFalse("an allow-list is not a rule", plan.active)
+        assertTrue(plan.blocked.isEmpty())
+        assertFalse(plan.cutAll)
+        assertFalse(plan.restricted)
+    }
+
+    @Test
+    fun `a whitelist with a blocked app needs the tunnel`() {
+        val plan = VpnPolicy(settings(whitelist = listOf("com.keep"), blocked = listOf("com.game")))
+            .plan(environment())
+        assertTrue(plan.active)
+        assertEquals(setOf("com.game"), plan.blocked)
+    }
+
+    @Test
+    fun `foreground-only needs the tunnel even with nothing blocked`() {
+        val plan = VpnPolicy(settings(whitelist = listOf("com.keep"), foregroundOnly = true))
+            .plan(environment())
+        assertTrue("foreground-only restricts the phone by itself", plan.active)
+        assertTrue(plan.restricted)
+        assertFalse(plan.cutAll)
+    }
+
+    @Test
+    fun `a spent quota needs the tunnel even with nothing blocked`() {
+        val plan = VpnPolicy(settings(quotaAction = QuotaAction.BLOCK_ALL))
+            .plan(environment(quotaExhausted = true))
+        assertTrue(plan.active)
+        assertTrue(plan.cutAll)
+        assertEquals(CutReason.QUOTA, plan.reason)
+    }
+
+    @Test
+    fun `a manual cut needs the tunnel`() {
+        val plan = VpnPolicy(
+            settings(cutMode = CutMode.MANUAL).copy(cutInternet = true),
+        ).plan(environment())
+        assertTrue(plan.active)
+        assertTrue(plan.cutAll)
+        assertEquals(CutReason.PARENT, plan.reason)
+    }
+
+    @Test
+    fun `no rules and no cut need no tunnel`() {
+        val plan = VpnPolicy(settings()).plan(environment())
+        assertFalse(plan.active)
+        assertTrue(plan.excluded.isEmpty())
+        assertTrue(plan.blocked.isEmpty())
+        assertEquals(CutReason.NONE, plan.reason)
     }
 
     @Test

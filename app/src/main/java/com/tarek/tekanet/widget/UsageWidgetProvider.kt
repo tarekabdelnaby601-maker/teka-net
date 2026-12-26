@@ -11,6 +11,7 @@ import com.tarek.tekanet.R
 import com.tarek.tekanet.data.local.AppPreferences
 import com.tarek.tekanet.data.local.SettingsCodec
 import com.tarek.tekanet.data.local.db.UsageDao
+import com.tarek.tekanet.data.local.db.isCurrentToday
 import com.tarek.tekanet.data.repository.SessionRepository
 import com.tarek.tekanet.domain.Dates
 import com.tarek.tekanet.domain.Size
@@ -72,7 +73,9 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 // monitored phone fills. On the parent's phone it could only ever show 0,
                 // so it says what it is instead of lying with a zero.
                 val session = runCatching { entry.sessionRepository().current() }.getOrNull()
-                if (session == null || !session.isChild) {
+                // The preview is not the role: it drew the parent's own numbers in the
+                // child's template.
+                if (session == null || !entry.sessionRepository().isReallyChild()) {
                     views.setTextViewText(R.id.widget_usage, context.getString(R.string.widget_usage_na))
                     views.setTextViewText(R.id.widget_quota, context.getString(R.string.widget_parent_body))
                     manager.updateAppWidget(widgetId, views)
@@ -87,12 +90,15 @@ class UsageWidgetProvider : AppWidgetProvider() {
                     ?.let { SettingsCodec.decode(it.payload) }
 
                 // A day with no row is a day this phone did not report: "0 بايت" was a
-                // measurement the app never made.
+                // measurement the app never made. A row that is hours old is not today
+                // either: every parent screen shows a dash for the same row, so the widget
+                // was the one place a three-hour-old number read as this morning's.
                 views.setTextViewText(
                     R.id.widget_usage,
                     // A day with no row is not a dash with no meaning: it says it was not
                     // measured, the same way the app does.
-                    day?.let { Size.format(it.wifiBytes) }
+                    day?.takeIf { it.isCurrentToday() }
+                        ?.let { Size.format(context, it.wifiBytes) }
                         ?: context.getString(R.string.widget_day_unknown),
                 )
 
@@ -106,17 +112,32 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 val storedMonth = entry.appPreferences().marker("monthKey")
                 val monthBytes = entry.appPreferences().marker("monthBytes")?.toLongOrNull()
                     ?.takeIf { storedMonth == thisMonth }
-                val quotaOn = settings?.wifiQuotaEnabled == true
+                // The per-feature switch decides: a widget switched off in the app was
+                // still drawing the month as if it were on.
+                val widgetOn = settings == null || com.tarek.tekanet.domain.features.FeatureFlags
+                    .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.WIDGET)
+                // The feature switch, not the stored field: with the quota switched off the
+                // parent's and the child's screens both said so and this kept showing
+                // «فاضل X من الحصة».
+                val quotaOn = widgetOn && settings != null &&
+                    com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(settings)
                 val totalMb = if (quotaOn) settings?.wifiQuotaMb ?: 0 else 0
                 val usedMb = (monthBytes ?: 0L) / (1_000_000.0)
                 // Unknown is not zero: with no counter published the line says so
                 // instead of showing the whole quota as still available.
-                val quotaText = if (monthBytes == null) {
+                val quotaText = if (!widgetOn) {
+                    context.getString(R.string.widget_off_by_parent)
+                } else if (monthBytes == null || settings == null) {
+                    // No cached settings is an empty cache, not a quota switched off: the
+                    // widget told the parent the quota was off for a family that has one.
                     context.getString(R.string.widget_quota_unknown)
                 } else if (totalMb > 0) {
                     context.getString(
                         R.string.widget_quota_value,
-                        Size.format(((totalMb - usedMb).coerceAtLeast(0.0) * 1_000_000).toLong()),
+                        Size.format(
+                            context,
+                            ((totalMb - usedMb).coerceAtLeast(0.0) * 1_000_000).toLong(),
+                        ),
                     )
                 } else if (quotaOn) {
                     context.getString(R.string.widget_quota_unset)

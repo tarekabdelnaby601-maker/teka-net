@@ -183,7 +183,8 @@ service cloud.firestore {
                'deviceModel', 'androidVersion', 'monitoringActive', 'vpnActive',
                'usageAccessGranted', 'batteryOptimized', 'onWifi',
                'monthBytes', 'monthKey', 'vpnConsent', 'lastCheckAt',
-               'manufacturer', 'androidRelease', 'notificationsGranted', 'monthDays'
+               'manufacturer', 'androidRelease', 'notificationsGranted', 'monthDays',
+               'displayName'
              ])
         )
       );
@@ -349,7 +350,7 @@ service cloud.firestore {
         // parent's newest-first list.
         && request.resource.data.createdAt == request.time
         && request.resource.data.kind in [
-             'limitQuarter', 'limitHalf', 'limitThreeQuarters', 'appLimitReached',
+             'limitQuarter', 'limitHalf', 'limitThreeQuarters', 'limitNinety', 'appLimitReached',
              'quotaExhausted', 'vpnStopped', 'usageAccessRevoked', 'childBlocksLost',
              'blockDropped', 'timeRulesRemoved', 'monitoringRefused', 'whitelistLost',
              'other'
@@ -370,8 +371,11 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------ updates
-    // One document: what the latest build is. The parent writes it; every device reads
-    // it to see whether it is behind. The APK itself lives in Storage, same family path.
+    // One document per package: what that app's latest build is. The family publishes two
+    // apps - the parent's phone and the child's - with the same versionCode, so a single
+    // document offered the child's phone the parent's file. The document id is the package
+    // name. The parent writes; every device reads its own. The APK lives in Storage, same
+    // family path, its file name prefixed with the package.
     match /families/{familyId}/updates/{docId} {
       // A device needs to read the one document; it does not need to enumerate the
       // collection, and listing every family's updates to any signed-in account leaked

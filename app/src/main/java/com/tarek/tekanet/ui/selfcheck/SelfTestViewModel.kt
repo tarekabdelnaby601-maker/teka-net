@@ -16,6 +16,7 @@ import com.tarek.tekanet.data.repository.SettingsRepository
 import com.tarek.tekanet.data.repository.VpnState
 import com.tarek.tekanet.data.usage.DevicePermissions
 import com.tarek.tekanet.data.usage.UsageCollector
+import com.tarek.tekanet.domain.enforcedBlocks
 import com.tarek.tekanet.domain.selfcheck.SelfCheckGroup
 import com.tarek.tekanet.domain.selfcheck.SelfCheckReport
 import com.tarek.tekanet.domain.selfcheck.SelfCheckRow
@@ -57,6 +58,7 @@ class SelfTestViewModel @Inject constructor(
     private val usageRepository: com.tarek.tekanet.data.repository.UsageRepository,
     private val catalog: com.tarek.tekanet.data.usage.AppCatalog,
     private val featureChecks: FeatureChecks,
+    private val syncManager: com.tarek.tekanet.data.repository.SyncManager,
 ) : ViewModel() {
 
     init {
@@ -121,7 +123,8 @@ class SelfTestViewModel @Inject constructor(
     val guided: StateFlow<GuidedState> = _guided.asStateFlow()
 
     /** What the measured package had used when the step began. */
-    private var guidedBaseline: Long = 0L
+    /** Null when the step before it could not be measured: no baseline is not zero. */
+    private var guidedBaseline: Long? = null
 
     /**
      * Starts the guided run: the app names what to open and waits for his word.
@@ -140,31 +143,31 @@ class SelfTestViewModel @Inject constructor(
                 if (blocked != null && label != null) {
                     add(
                         GuidedStep(
-                            title = "التطبيق المحجوب",
-                            instruction = "افتح «$label» دلوقتي وجرّب تستخدمه. المفروض ميفتحش خالص. ارجع هنا وقول عملت.",
+                            title = context.getString(com.tarek.tekanet.R.string.st_t1),
+                            instruction = context.getString(com.tarek.tekanet.R.string.st_x1, label),
                             measure = blocked,
                         ),
                     )
                 }
                 add(
                     GuidedStep(
-                        title = "تطبيق مش محجوب",
-                        instruction = "افتح أي تطبيق تاني مش في قايمة الحجب، واتأكد إنه شغال. ارجع هنا وقول عملت.",
+                        title = context.getString(com.tarek.tekanet.R.string.st_t2),
+                        instruction = context.getString(com.tarek.tekanet.R.string.st_t3),
                     ),
                 )
                 if (blocked != null && label != null) {
                     add(
                         GuidedStep(
-                            title = "شيل الحجب",
-                            instruction = "من صفحة التطبيقات، دوس «سيب النت» على «$label»، وارجع هنا وقول عملت.",
+                            title = context.getString(com.tarek.tekanet.R.string.st_t4),
+                            instruction = context.getString(com.tarek.tekanet.R.string.st_x2, label),
                             measure = blocked,
                             expectUnblocked = true,
                         ),
                     )
                     add(
                         GuidedStep(
-                            title = "افتحه تاني",
-                            instruction = "افتح «$label» تاني. المفروض يشتغل دلوقتي من غير ما تقفل التطبيق.",
+                            title = context.getString(com.tarek.tekanet.R.string.st_t5),
+                            instruction = context.getString(com.tarek.tekanet.R.string.st_x3, label),
                             measure = blocked,
                         ),
                     )
@@ -180,7 +183,9 @@ class SelfTestViewModel @Inject constructor(
         val state = _guided.value
         val step = state.current ?: return
         viewModelScope.launch {
-            val line = runCatching { judge(step) }.getOrDefault("${step.title}: مش قادر أقيس")
+            val line = runCatching { judge(step) }.getOrDefault(
+                context.getString(com.tarek.tekanet.R.string.st_x4, step.title),
+            )
             _guided.value = state.copy(
                 answers = state.answers + line,
                 index = state.index + 1,
@@ -195,7 +200,7 @@ class SelfTestViewModel @Inject constructor(
         val state = _guided.value
         val step = state.current ?: return
         _guided.value = state.copy(
-            answers = state.answers + "${step.title}: اتخطى",
+            answers = state.answers + context.getString(com.tarek.tekanet.R.string.st_x5, step.title),
             index = state.index + 1,
             waiting = false,
         )
@@ -213,21 +218,30 @@ class SelfTestViewModel @Inject constructor(
             _guided.value = state.copy(finished = true, waiting = false)
             return
         }
+        // Collected before the baseline, not read from the stored row: the row is written
+        // by a sync every fifteen minutes or by opening the child's screen, so opening the
+        // blocked app and coming back inside the same minute moved the number by nothing.
+        runCatching { syncManager.collectToday(fill = false) }
         guidedBaseline = bytesNow(next.measure)
         _guided.value = state.copy(waiting = true)
     }
 
-    /** Today's bytes for one package, or null when the day has no row for it. */
-    private suspend fun bytesNow(packageName: String?): Long {
-        if (packageName == null) return 0L
+    /**
+     * Today's bytes for one package, or null when it could not be measured.
+     *
+     * Null, not zero: a failed read and a row that has not been written yet both used to
+     * come back as 0, so a step that could not measure anything reported the app as stopped
+     * - the one step that is supposed to prove the block works.
+     */
+    private suspend fun bytesNow(packageName: String?): Long? {
+        if (packageName == null) return null
         return runCatching {
             val session = sessionRepository.current()
             usageRepository.observeCachedApps(session.deviceId, usageCollector.todayKey())
                 .first()
                 .firstOrNull { it.packageName == packageName }
                 ?.wifiBytes
-                ?: 0L
-        }.getOrDefault(0L)
+        }.getOrNull()
     }
 
     /**
@@ -246,19 +260,29 @@ class SelfTestViewModel @Inject constructor(
                 .getOrDefault(emptySet())
                 .contains(step.measure)
             return if (stillBlocked || parentBlocked) {
-                "${step.title}: لسه متحجب — الحجب ما اتشالش"
+                context.getString(com.tarek.tekanet.R.string.st_x6, step.title)
             } else {
-                "${step.title}: اتشال"
+                context.getString(com.tarek.tekanet.R.string.st_x7, step.title)
             }
         }
         val measure = step.measure
-        if (measure == null) return "${step.title}: تمام (كلامك)"
+        if (measure == null) {
+            return context.getString(com.tarek.tekanet.R.string.st_x8, step.title)
+        }
+        // The real counter, collected now: the stored row lags by up to a quarter of an
+        // hour, so this step - the only one that proves the block works - always measured
+        // zero and said «متوقف».
+        runCatching { syncManager.collectToday(fill = false) }
         val now = bytesNow(measure)
-        val moved = now - guidedBaseline
+        val base = guidedBaseline
+        if (now == null || base == null) {
+            return context.getString(com.tarek.tekanet.R.string.st_x_measure_failed, step.title)
+        }
+        val moved = now - base
         return if (moved > 0L) {
-            "${step.title}: اشتغل ونقل $moved بايت"
+            context.getString(com.tarek.tekanet.R.string.st_x9, step.title, moved.toString())
         } else {
-            "${step.title}: مفيش ولا بايت — متوقف"
+            context.getString(com.tarek.tekanet.R.string.st_x10, step.title)
         }
     }
 
@@ -296,7 +320,7 @@ class SelfTestViewModel @Inject constructor(
                 val report = liveRunner.run(_facts.value) { step ->
                     _liveSteps.update { it + step }
                 }
-                _liveReport.value = report.toPlainText()
+                _liveReport.value = report.toPlainText(context)
             } finally {
                 _liveRunning.value = false
             }
@@ -313,9 +337,13 @@ class SelfTestViewModel @Inject constructor(
         _running.value = true
         _report.value = null
         _rows.value = CHECKS.mapIndexed { index, check ->
-            SelfCheckRow(id = index, title = check.first, group = check.second)
+            SelfCheckRow(id = index, title = context.getString(check.first), group = check.second)
         } + featureChecks.checks.mapIndexed { index, check ->
-            SelfCheckRow(id = CHECKS.size + index, title = check.first, group = SelfCheckGroup.FEATURES)
+            SelfCheckRow(
+                id = CHECKS.size + index,
+                title = check.first,
+                group = SelfCheckGroup.FEATURES,
+            )
         }
         viewModelScope.launch {
             // Inside the coroutine, for the same reason as the live run's facts.
@@ -331,10 +359,11 @@ class SelfTestViewModel @Inject constructor(
             step(6) { usageAccess() }
             step(7) { notifications() }
             step(8) { tunnel() }
-            step(9) { collector() }
-            step(10) { markers() }
-            step(11) { pairingOrMint() }
-            step(12) { widget() }
+            step(9) { Result(true, tunnelDecision()) }
+            step(10) { collector() }
+            step(11) { markers() }
+            step(12) { pairingOrMint() }
+            step(13) { widget() }
             featureChecks.checks.forEachIndexed { index, check ->
                 step(CHECKS.size + index) {
                     val result = check.second()
@@ -346,7 +375,7 @@ class SelfTestViewModel @Inject constructor(
                 rows = _rows.value,
                 facts = _facts.value,
                 settings = _settings.value,
-            ).toPlainText()
+            ).toPlainText(context)
             _running.value = false
         }
     }
@@ -357,7 +386,9 @@ class SelfTestViewModel @Inject constructor(
         val result = try {
             withTimeout(budget) { block() }
         } catch (error: Throwable) {
-            Result(false, error.javaClass.simpleName)
+            // A class name is not a sentence: the report is Arabic and "IOException" says
+            // nothing to the person reading it.
+            Result(false, context.getString(com.tarek.tekanet.R.string.selfcheck_step_failed))
         }
         val state = when {
             result.skipped -> SelfCheckState.SKIPPED
@@ -381,13 +412,59 @@ class SelfTestViewModel @Inject constructor(
         val skipped: Boolean = false,
     )
 
+    /**
+     * The tunnel's last decision, as its own row in the report.
+     *
+     * A phone with a tunnel up and no rule to explain it could only say "the tunnel is up".
+     * This prints the inputs that produced it and the moment it was computed, so the next
+     * report from the field answers the question instead of asking it again. When the
+     * decision and the live flag disagree, the row says the decision is the older of the two
+     * rather than printing two answers as if they were one.
+     */
+    private fun tunnelDecision(): String {
+        val upNow = context.getString(
+            if (vpnState.isActive.value) {
+                com.tarek.tekanet.R.string.st_x_tunnel_up
+            } else {
+                com.tarek.tekanet.R.string.st_x_tunnel_down
+            },
+        )
+        val decision = vpnState.decision.value
+            ?: return context.getString(com.tarek.tekanet.R.string.st_x_tunnel_decision_none, upNow)
+        val at = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+            .format(java.util.Date(decision.atMillis))
+        val line = context.getString(
+            com.tarek.tekanet.R.string.st_x_tunnel_decision,
+            upNow,
+            decision.active.toString(),
+            decision.cutAll.toString(),
+            decision.restricted.toString(),
+            decision.blocked,
+            decision.excluded,
+            decision.foreground ?: "-",
+            at,
+            decision.reason,
+            if (decision.quotaExhausted) "quota" else "-",
+            if (decision.nothingInFront) "screenOff" else "-",
+            decision.onWifi?.let { if (it) "wifi" else "mobile" } ?: "-",
+            // The phone in the field took a platform update mid-test, and the app still
+            // targets 34: the API level belongs next to the decision it may be deciding.
+            android.os.Build.VERSION.SDK_INT,
+        )
+        return if (decision.active == vpnState.isActive.value) {
+            line
+        } else {
+            line + " " + context.getString(com.tarek.tekanet.R.string.st_x_tunnel_decision_stale)
+        }
+    }
+
     private suspend fun buildFacts(): List<String> = try {
         listOf(
-            "النسخة: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-            "أندرويد: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})",
-            "الجهاز: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
-            "المساحة: ${spaceLabel()}",
-            "معرّف التثبيت: ${installId()}",
+            context.getString(com.tarek.tekanet.R.string.st_x11, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()),
+            context.getString(com.tarek.tekanet.R.string.st_x12, android.os.Build.VERSION.RELEASE, android.os.Build.VERSION.SDK_INT.toString()),
+            context.getString(com.tarek.tekanet.R.string.st_x13, android.os.Build.MANUFACTURER, android.os.Build.MODEL),
+            context.getString(com.tarek.tekanet.R.string.st_x14, spaceLabel()),
+            context.getString(com.tarek.tekanet.R.string.st_x15, installId()),
         )
     } catch (error: Throwable) {
         emptyList()
@@ -404,73 +481,124 @@ class SelfTestViewModel @Inject constructor(
         val session = sessionRepository.current()
         val cached = runCatching { settingsRepository.cachedOrNull(session.deviceId) }.getOrNull()
         val settings = cached ?: com.tarek.tekanet.data.model.DeviceSettings()
+        // The card is a reading of this phone's settings, so it says which of the three
+        // states it is in. The cache holds defaults for a document with no settings, and
+        // showing those said «المتابعة مفعّلة» and «مفيش حصة» about a phone nobody had read.
+        val document = runCatching {
+            settingsRepository.documentState(session.familyId.orEmpty(), session.deviceId)
+        }.getOrNull()
+        val known = document is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Settings ||
+            document is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.NoSettings
+        val placeholder = context.getString(
+            if (known) {
+                com.tarek.tekanet.R.string.st_x_settings_none
+            } else {
+                com.tarek.tekanet.R.string.st_x_settings_unread
+            },
+        )
+        fun doc(value: String): String =
+            if (document is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Settings) {
+                value
+            } else {
+                placeholder
+            }
         val childBlocks = runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet())
         val limitBlocks = runCatching { preferences.perAppBlockedApps() }.getOrDefault(emptySet())
         val notices = runCatching { preferences.dataNoticesEnabled() }.getOrDefault(true)
         val appLock = runCatching { pinRepository.hasAppLock() }.getOrDefault(false)
         val code = runCatching { pinRepository.hasPin() }.getOrDefault(false)
-        val offFeatures = com.tarek.tekanet.domain.features.FeatureId.entries.filter {
+        // The switches that exist: the screen hides two, and a count of ten with nine rows
+        // read as a feature he could not find.
+        val offFeatures = com.tarek.tekanet.domain.features.FeatureFlags.switchable.filter {
             !com.tarek.tekanet.domain.features.FeatureFlags.isOn(settings, it)
         }
-        fun onOff(value: Boolean): String = if (value) "شغال" else "مقفول"
+        fun onOff(value: Boolean): String = context.getString(
+            if (value) com.tarek.tekanet.R.string.common_on else com.tarek.tekanet.R.string.common_off,
+        )
         listOf(
             SettingRow(
-                label = "الإيميل",
-                value = auth.currentEmail ?: "مش مربوط",
+                label = context.getString(com.tarek.tekanet.R.string.st_t6),
+                value = auth.currentEmail ?: context.getString(com.tarek.tekanet.R.string.st_t7),
                 target = SettingTarget.ACCOUNT,
             ),
             SettingRow(
-                label = "قفل التطبيق",
-                value = if (appLock) "شغال" else "مقفول",
+                label = context.getString(com.tarek.tekanet.R.string.st_t8),
+                value = onOff(appLock),
                 target = SettingTarget.SETTINGS,
             ),
             SettingRow(
-                label = "الدور",
+                label = context.getString(com.tarek.tekanet.R.string.st_t9),
                 value = when {
-                    session.isParent -> "الجهاز الرئيسي"
-                    session.isChild -> "جهاز"
-                    else -> "مش متظبط"
+                    session.isParent -> context.getString(com.tarek.tekanet.R.string.st_t10)
+                    session.isChild -> context.getString(com.tarek.tekanet.R.string.st_t11)
+                    else -> context.getString(com.tarek.tekanet.R.string.st_t12)
                 },
                 target = SettingTarget.SETTINGS,
             ),
-            SettingRow(label = "الفاميلي", value = session.familyName ?: "مش مربوط"),
-            SettingRow(label = "كود التحكم", value = if (code) "متظبط" else "مش متظبط"),
             SettingRow(
-                label = "الميزات المقفولة",
-                value = if (offFeatures.isEmpty()) {
-                    "كل الميزات شغالة"
-                } else {
-                    "${offFeatures.size} من ${com.tarek.tekanet.domain.features.FeatureId.entries.size}"
-                },
+                label = context.getString(com.tarek.tekanet.R.string.st_x24),
+                value = session.familyName
+                    ?: context.getString(com.tarek.tekanet.R.string.st_x25),
+            ),
+            SettingRow(
+                label = context.getString(com.tarek.tekanet.R.string.st_x26),
+                value = context.getString(
+                    if (code) com.tarek.tekanet.R.string.st_x27 else com.tarek.tekanet.R.string.st_x28,
+                ),
+            ),
+            SettingRow(
+                label = context.getString(com.tarek.tekanet.R.string.st_t13),
+                value = doc(
+                    if (offFeatures.isEmpty()) {
+                        context.getString(com.tarek.tekanet.R.string.st_t14)
+                    } else {
+                        context.getString(
+                            com.tarek.tekanet.R.string.st_x16,
+                            offFeatures.size.toString(),
+                            com.tarek.tekanet.domain.features.FeatureFlags.switchable.size.toString(),
+                        )
+                    },
+                ),
                 target = SettingTarget.FEATURES,
             ),
             SettingRow(
-                label = "متابعة الاستخدام",
-                value = onOff(settings.monitoringEnabled),
-            ),
-            SettingRow(label = "مزامنة الاستخدام", value = onOff(settings.syncEnabled)),
-            SettingRow(
-                label = "وضع المقدمة بس",
-                value = onOff(settings.foregroundOnly),
+                label = context.getString(com.tarek.tekanet.R.string.st_t15),
+                value = doc(onOff(settings.monitoringEnabled)),
             ),
             SettingRow(
-                label = "الحصة الشهرية",
-                value = if (settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0) {
-                    "${settings.wifiQuotaMb} ميجا"
-                } else {
-                    "مقفولة"
-                },
+                label = context.getString(com.tarek.tekanet.R.string.st_t16),
+                value = doc(onOff(settings.syncEnabled)),
             ),
             SettingRow(
-                label = "حجم الباقة",
-                value = if (settings.packageMb > 0) "${settings.packageMb} ميجا" else "مش متحدد",
+                label = context.getString(com.tarek.tekanet.R.string.st_t17),
+                value = doc(onOff(settings.foregroundOnly)),
             ),
             SettingRow(
-                label = "تطبيقات متوقفة",
-                value = "${settings.blockedApps.size + childBlocks.size + limitBlocks.size}",
+                label = context.getString(com.tarek.tekanet.R.string.st_t18),
+                value = doc(
+                    if (settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0) {
+                        context.getString(com.tarek.tekanet.R.string.st_x17, settings.wifiQuotaMb.toString())
+                    } else {
+                        context.getString(com.tarek.tekanet.R.string.st_t19)
+                    },
+                ),
             ),
             SettingRow(
-                label = "تنبيهات البيانات على الجهاز ده",
+                label = context.getString(com.tarek.tekanet.R.string.st_t20),
+                value = doc(
+                    if (settings.packageMb > 0) {
+                        context.getString(com.tarek.tekanet.R.string.st_x17, settings.packageMb.toString())
+                    } else {
+                        context.getString(com.tarek.tekanet.R.string.st_x18)
+                    },
+                ),
+            ),
+            SettingRow(
+                label = context.getString(com.tarek.tekanet.R.string.st_t21),
+                value = doc("${settings.blockedApps.size + childBlocks.size + limitBlocks.size}"),
+            ),
+            SettingRow(
+                label = context.getString(com.tarek.tekanet.R.string.st_t22),
                 value = onOff(notices),
             ),
         )
@@ -485,9 +613,15 @@ class SelfTestViewModel @Inject constructor(
      * that otherwise look identical, and the data directory is the thing that differs.
      */
     private fun spaceLabel(): String = try {
-        if (context.filesDir.absolutePath.contains("/user/")) "المساحة التانية" else "المساحة الرئيسية"
+        context.getString(
+            if (context.filesDir.absolutePath.contains("/user/")) {
+                com.tarek.tekanet.R.string.st_x31
+            } else {
+                com.tarek.tekanet.R.string.st_x32
+            },
+        )
     } catch (error: Throwable) {
-        "مش معروف"
+        context.getString(com.tarek.tekanet.R.string.st_t23)
     }
 
     // Suspend: the preference store's reads are suspend functions, and a plain fun that
@@ -504,83 +638,155 @@ class SelfTestViewModel @Inject constructor(
             fresh
         }
     } catch (error: Throwable) {
-        "مش متسجل"
+        context.getString(com.tarek.tekanet.R.string.st_t24)
     }
 
     // ---- the checks ----------------------------------------------------------------
 
     private suspend fun account(): Result = try {
-        val uid = auth.currentUid
-        val email = auth.currentEmail
+        // A child phone is anonymous by design and has no account card: this row was red on
+        // every child phone for ever.
+        if (sessionRepository.isReallyChild()) {
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_t25), skipped = true)
+        } else {
+            val uid = auth.currentUid
+            val email = auth.currentEmail
         when {
-            uid.isNullOrBlank() -> Result(false, "مفيش حساب مسجل على الجهاز")
-            email.isNullOrBlank() -> Result(false, "الحساب مسجل من غير إيميل")
-            else -> Result(true, email)
+                uid.isNullOrBlank() -> Result(false, context.getString(com.tarek.tekanet.R.string.st_t26))
+                email.isNullOrBlank() -> Result(false, context.getString(com.tarek.tekanet.R.string.st_t27))
+                else -> Result(true, email)
+            }
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أقرا حالة الحساب")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t28))
     }
 
     private suspend fun firestore(): Result = try {
         val familyId = sessionRepository.current().familyId
         if (familyId.isNullOrBlank()) {
             // Nothing to read yet: it says nothing about the app, so it is skipped, not red.
-            Result(true, "اتخطى: لسه مفيش فاميلي", skipped = true)
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_t29), skipped = true)
+        } else if (sessionRepository.isReallyChild()) {
+            // A child may read its own device document, not the family's list of devices:
+            // the list rule is the parent's, so this row was red on every child phone.
+            val own = runCatching {
+                settingsRepository.documentState(familyId, sessionRepository.current().deviceId)
+            }.getOrNull()
+            when (own) {
+                // No document yet, or a read that failed: this is the failure it looks like.
+                null, is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Missing ->
+                    Result(false, context.getString(com.tarek.tekanet.R.string.st_t30))
+                // A document with no settings is a phone that paired and whose parent has
+                // not opened its settings yet: nothing is wrong, so it is not a red row.
+                com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.NoSettings ->
+                    Result(
+                        true,
+                        context.getString(com.tarek.tekanet.R.string.st_x_document_no_settings),
+                        skipped = true,
+                    )
+                // An offline cache with no document in it says nothing: red here was a
+                // failure reported over a document that had never been synced yet.
+                com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Unknown ->
+                    Result(
+                        true,
+                        context.getString(com.tarek.tekanet.R.string.st_x_document_unknown),
+                        skipped = true,
+                    )
+                is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Settings ->
+                    Result(true, context.getString(com.tarek.tekanet.R.string.st_t31))
+            }
         } else {
             val devices = familyRepository.fetchDevicesOnce(familyId)
-            Result(true, "${devices.size} جهاز")
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_x19, devices.size.toString()))
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أوصل لقاعدة البيانات")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t32))
     }
 
     private suspend fun family(): Result = try {
         val session = sessionRepository.current()
         when {
-            session.familyId.isNullOrBlank() -> Result(false, "الجهاز مش مربوط بفاميلي")
-            session.isChild -> Result(true, "جهاز")
-            session.isParent -> Result(true, "الجهاز الرئيسي")
-            else -> Result(false, "الدور مش معروف")
+            session.familyId.isNullOrBlank() -> Result(false, context.getString(com.tarek.tekanet.R.string.st_t33))
+            session.isChild -> Result(true, context.getString(com.tarek.tekanet.R.string.st_t11))
+            session.isParent -> Result(true, context.getString(com.tarek.tekanet.R.string.st_t10))
+            else -> Result(false, context.getString(com.tarek.tekanet.R.string.st_t34))
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أقرا الجلسة")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t35))
     }
 
     private suspend fun settingsDocument(): Result = try {
         val session = sessionRepository.current()
-        val cached = settingsRepository.cachedOrNull(session.deviceId)
+        val document = settingsRepository.documentState(session.familyId.orEmpty(), session.deviceId)
+        val cached = (document as? com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Settings)
+            ?.settings
         if (cached == null) {
-            Result(false, "مفيش إعدادات متخزنة على الجهاز")
+            // Two different reasons, two different rows: nothing written yet is not the
+            // same as a document that could not be read.
+            val state = if (document is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.NoSettings) {
+                // The same state, named for whoever is holding the phone: on the main
+                // device the settings come from this phone, not from a parent's one.
+                val text = if (sessionRepository.isReallyChild()) {
+                    com.tarek.tekanet.R.string.st_x_document_no_settings
+                } else {
+                    com.tarek.tekanet.R.string.st_x_document_no_settings_parent
+                }
+                Result(true, context.getString(text), skipped = true)
+            } else if (document is com.tarek.tekanet.data.repository.SettingsRepository.DocumentState.Unknown) {
+                Result(
+                    true,
+                    context.getString(com.tarek.tekanet.R.string.st_x_document_unknown),
+                    skipped = true,
+                )
+            } else {
+                Result(false, context.getString(com.tarek.tekanet.R.string.st_t36))
+            }
+            state
         } else {
             Result(
                 true,
-                if (cached.monitoringEnabled) "المتابعة شغالة" else "المتابعة مقفولة",
+                if (cached.monitoringEnabled) {
+                    context.getString(com.tarek.tekanet.R.string.st_x33)
+                } else {
+                    context.getString(com.tarek.tekanet.R.string.st_x34)
+                },
             )
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أقرا الإعدادات")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t37))
     }
 
-    private fun vpnConsent(): Result = try {
-        if (VpnService.prepare(context) == null) Result(true, "متأكد") else Result(false, "لسه محتاج موافقة")
+    private suspend fun vpnConsent(): Result = try {
+        // A parent phone runs no tunnel, so a missing VPN consent there is not a fault.
+        if (!sessionRepository.isReallyChild()) {
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_t38), skipped = true)
+        } else if (VpnService.prepare(context) == null) {
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_t39))
+        } else {
+            Result(false, context.getString(com.tarek.tekanet.R.string.st_t40))
+        }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أتحقق")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t41))
     }
 
     private fun usageAccess(): Result = try {
-        if (permissions.hasUsageAccess()) Result(true, "متأكد") else Result(false, "لسه محتاج إذن")
+        if (permissions.hasUsageAccess()) {
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_x35))
+        } else {
+            Result(false, context.getString(com.tarek.tekanet.R.string.st_x36))
+        }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أتحقق")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t41))
     }
 
     private fun notifications(): Result = try {
         if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-            Result(true, "متأكد")
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_t39))
         } else {
-            Result(false, "التنبيهات مقفولة")
+            Result(false, context.getString(com.tarek.tekanet.R.string.st_t42))
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أتحقق")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t41))
     }
 
     /**
@@ -598,35 +804,68 @@ class SelfTestViewModel @Inject constructor(
         val child = runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet())
         val limits = runCatching { preferences.perAppBlockedApps() }.getOrDefault(emptySet())
         val cached = runCatching { settingsRepository.cachedOrNull(session.deviceId) }.getOrNull()
-        val rules = child.size + limits.size + (cached?.blockedApps?.size ?: 0)
-        val allowed = cached?.whitelist?.size ?: 0
+        // The switches decide, not the stored lists: a document keeps the names of an area
+        // that is switched off, so counting them raw turned this row red for a parent who
+        // had switched blocking off on purpose.
+        val parentRules = cached?.enforcedBlocks().orEmpty().size
+        val capOn = cached != null &&
+            com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(cached, com.tarek.tekanet.domain.features.FeatureId.APP_CAP) &&
+            cached.perAppDataLimitsEnabled
+        val rules = child.size + (if (capOn) limits.size else 0) + parentRules
         when {
-            // The tunnel is down and nothing is set: stopped, and that is the whole truth.
-            !active && rules == 0 && allowed == 0 -> Result(true, "الحجب متوقف، ومفيش تطبيق متوقف")
+            // An unread document is not "nothing is set": the parent's list could be in it,
+            // and this row said «الحجب متوقف ومفيش حاجة متوقفة» over a phone that never
+            // read what the parent set.
+            cached == null -> Result(
+                false,
+                context.getString(com.tarek.tekanet.R.string.st_x_settings_unread_tunnel),
+            )
+            // The tunnel is down and no rule is set: stopped, and that is the whole truth.
+            // The always-allowed list is not a rule - the app says so itself, on the screen
+            // that holds it - so counting it here turned this row red on a phone whose
+            // tunnel was correctly down.
+            !active && rules == 0 -> Result(true, context.getString(com.tarek.tekanet.R.string.st_t43))
             // The tunnel is down while apps are still set: the block exists on paper and
             // nothing is enforcing it.
-            !active -> Result(false, "الحجب متوقف وفيه $rules تطبيق المفروض متوقف")
-            applied.cutAll -> Result(true, "الحجب شغال: كل النت مقطوع")
+            !active -> Result(
+                false,
+                context.getString(com.tarek.tekanet.R.string.st_x20, rules.toString()),
+            )
+            applied.cutAll -> Result(true, context.getString(com.tarek.tekanet.R.string.st_t44))
             applied.blocked.isNotEmpty() ->
-                Result(true, "الحجب شغال: ${applied.blocked.size} تطبيق")
+                Result(
+                    true,
+                    context.getString(com.tarek.tekanet.R.string.st_x21, applied.blocked.size.toString()),
+                )
             applied.excluded.isNotEmpty() ->
-                Result(true, "الحجب شغال: ${applied.excluded.size} تطبيق مسموح والباقي متوقف")
-            else -> Result(true, "الحجب شغال")
+                Result(
+                    true,
+                    context.getString(com.tarek.tekanet.R.string.st_x22, applied.excluded.size.toString()),
+                )
+            else -> Result(true, context.getString(com.tarek.tekanet.R.string.st_t45))
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أقرا حالة الحجب")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t46))
     }
 
     private suspend fun collector(): Result = try {
         val session = sessionRepository.current()
         val day = usageCollector.collectToday(session.deviceId, emptySet())
         if (day == null) {
-            Result(false, "القراءة رجعت فاضية")
+            Result(false, context.getString(com.tarek.tekanet.R.string.st_t47))
         } else {
-            Result(true, "${day.apps.size} تطبيق، ${day.wifiBytes} بايت")
+            Result(
+                true,
+                context.getString(
+                    com.tarek.tekanet.R.string.st_x23,
+                    day.apps.size.toString(),
+                    day.wifiBytes.toString(),
+                ),
+            )
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أقرا الاستهلاك")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t48))
     }
 
     private suspend fun markers(): Result = try {
@@ -636,23 +875,37 @@ class SelfTestViewModel @Inject constructor(
         val value = "ok|1"
         preferences.setMarker(key, value)
         val read = preferences.marker(key)
-        if (read != value) Result(false, "العلامة رجعت مختلفة") else Result(true, "متأكد")
+        if (read != value) {
+            Result(false, context.getString(com.tarek.tekanet.R.string.st_x37))
+        } else {
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_x35))
+        }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أكتب العلامة")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t49))
     }
 
     private suspend fun pairingOrMint(): Result = try {
         val session = sessionRepository.current()
         if (session.isChild) {
-            // What a child phone really has: its own stored state, not the parent's code
-            // document, which a child cannot read.
-            val code = preferences.marker("pairedCode")
-            if (code.isNullOrBlank()) Result(true, "الجهاز مربوط") else Result(true, "الكود: $code")
+            // A child cannot read the family's code document, so the row says what it can
+            // say: this phone is paired.
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_t50), skipped = true)
         } else {
-            Result(true, "الجهاز الرئيسي بيقدر يعمل كود")
+            // A real round trip on the parent's own phone: write the pairing marker, read it
+            // back, clear it. The row used to return true without measuring anything.
+            val key = "selfcheckPairing"
+            val value = System.currentTimeMillis().toString()
+            preferences.setMarker(key, value)
+            val read = preferences.marker(key)
+            preferences.setMarker(key, "")
+            if (read != value) {
+                Result(false, context.getString(com.tarek.tekanet.R.string.selfcheck_code_failed))
+            } else {
+                Result(true, context.getString(com.tarek.tekanet.R.string.st_t51))
+            }
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أتحقق من الكود")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t52))
     }
 
     private fun widget(): Result = try {
@@ -661,12 +914,20 @@ class SelfTestViewModel @Inject constructor(
         )
         // Not on the home screen is not a fault: it is skipped, with the reason.
         if (ids.isEmpty()) {
-            Result(true, "اتخطى: الويدجت مش محطوط على الشاشة", skipped = true)
+            Result(true, context.getString(com.tarek.tekanet.R.string.st_t53), skipped = true)
         } else {
-            Result(true, "${ids.size}")
+            // A count on its own read as a stray digit next to rows that are sentences, and
+            // «%1$s جهاز» is the device count elsewhere in this same report.
+            Result(
+                true,
+                context.getString(
+                    com.tarek.tekanet.R.string.selfcheck_widget_count,
+                    ids.size.toString(),
+                ),
+            )
         }
     } catch (error: Throwable) {
-        Result(false, "مقدرتش أتحقق من الويدجت")
+        Result(false, context.getString(com.tarek.tekanet.R.string.st_t54))
     }
 
     /**
@@ -677,19 +938,20 @@ class SelfTestViewModel @Inject constructor(
      */
     private companion object {
         val CHECKS = listOf(
-            "النسخة والجهاز" to SelfCheckGroup.VERSION,
-            "الحساب" to SelfCheckGroup.ACCOUNT,
-            "الاتصال بقاعدة البيانات" to SelfCheckGroup.DATA,
-            "الفاميلي" to SelfCheckGroup.ACCOUNT,
-            "إعدادات الجهاز" to SelfCheckGroup.DATA,
-            "إذن الـ VPN" to SelfCheckGroup.PERMISSIONS,
-            "إذن الاستخدام" to SelfCheckGroup.PERMISSIONS,
-            "التنبيهات" to SelfCheckGroup.PERMISSIONS,
-            "حالة الحجب" to SelfCheckGroup.BLOCKING,
-            "قراءة الاستهلاك" to SelfCheckGroup.BLOCKING,
-            "مخزن العلامات" to SelfCheckGroup.DATA,
-            "الكود" to SelfCheckGroup.DATA,
-            "الويدجت" to SelfCheckGroup.WIDGET,
+            com.tarek.tekanet.R.string.st_t55 to SelfCheckGroup.VERSION,
+            com.tarek.tekanet.R.string.st_t56 to SelfCheckGroup.ACCOUNT,
+            com.tarek.tekanet.R.string.st_t57 to SelfCheckGroup.DATA,
+            com.tarek.tekanet.R.string.st_t58 to SelfCheckGroup.ACCOUNT,
+            com.tarek.tekanet.R.string.st_t59 to SelfCheckGroup.DATA,
+            com.tarek.tekanet.R.string.st_t60 to SelfCheckGroup.PERMISSIONS,
+            com.tarek.tekanet.R.string.st_t61 to SelfCheckGroup.PERMISSIONS,
+            com.tarek.tekanet.R.string.st_t62 to SelfCheckGroup.PERMISSIONS,
+            com.tarek.tekanet.R.string.st_t63 to SelfCheckGroup.BLOCKING,
+            com.tarek.tekanet.R.string.st_t68 to SelfCheckGroup.BLOCKING,
+            com.tarek.tekanet.R.string.st_t64 to SelfCheckGroup.BLOCKING,
+            com.tarek.tekanet.R.string.st_t65 to SelfCheckGroup.DATA,
+            com.tarek.tekanet.R.string.st_t66 to SelfCheckGroup.DATA,
+            com.tarek.tekanet.R.string.st_t67 to SelfCheckGroup.WIDGET,
         )
     }
 }

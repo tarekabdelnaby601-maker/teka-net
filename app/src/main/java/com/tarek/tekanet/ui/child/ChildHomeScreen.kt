@@ -1,5 +1,9 @@
 package com.tarek.tekanet.ui.child
 
+import androidx.compose.ui.graphics.Color
+import com.tarek.tekanet.ui.theme.Space
+import com.tarek.tekanet.ui.theme.Radius
+import androidx.compose.foundation.background
 import android.content.Intent
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,12 +11,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChip
@@ -26,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tarek.tekanet.R
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.BugReport
 import com.tarek.tekanet.ui.components.ListRow
 import com.tarek.tekanet.ui.theme.LocalPalette
@@ -53,6 +62,9 @@ import com.tarek.tekanet.ui.components.NoticeCard
 import com.tarek.tekanet.ui.components.NoticeTone
 import com.tarek.tekanet.ui.components.PrimaryButton
 import com.tarek.tekanet.ui.components.ProgressBar
+import com.tarek.tekanet.ui.components.BottomBar
+import com.tarek.tekanet.ui.components.BarItem
+import androidx.compose.material.icons.filled.Apps
 import com.tarek.tekanet.ui.components.RingGauge
 import com.tarek.tekanet.ui.components.ScreenScaffold
 import com.tarek.tekanet.ui.components.SecondaryButton
@@ -77,8 +89,10 @@ fun ChildHomeScreen(
     onJoinFamily: () -> Unit = {},
     onOpenApps: () -> Unit,
     onOpenPermissions: () -> Unit,
-    /** The self test. Low on the page, and reachable without a code: a child phone has none. */
-    onOpenSelfTest: () -> Unit = {},
+    /** The child's own settings page, from the middle bar. */
+    onOpenSettings: () -> Unit = {},
+    /** The usage panel: the ranges and the charts live there, not on this screen. */
+    onOpenUsage: () -> Unit = {},
     viewModel: ChildHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -109,7 +123,10 @@ fun ChildHomeScreen(
     // The app cannot do its job without these two, so the home waits behind them - but not
     // when this phone has been removed from the family: the permissions screen hid the card
     // that says so, so a removed phone with one revoked permission never learned it was out.
-    if (!state.hasUsageAccess || !state.vpnPrepared) {
+    // Not in the preview: the parent's phone never gave the tunnel its consent, so the gate
+    // stopped the preview on the permissions screen and its only button asked for a child
+    // tunnel consent on the parent's own phone.
+    if (!state.previewChild && (!state.hasUsageAccess || !state.vpnPrepared)) {
         if (state.orphaned) {
             ScreenScaffold(title = stringResource(R.string.app_name)) {
                 NoticeCard(stringResource(R.string.child_orphan_title), NoticeTone.Warning)
@@ -146,7 +163,14 @@ fun ChildHomeScreen(
     // protected, so being in the app is reason enough to start it again. The service is
     // idempotent, so a filter that is already up ignores this.
     androidx.lifecycle.compose.LifecycleResumeEffect(state.vpnActive) {
-        if (!state.vpnActive && state.hasBlocks && state.onWifi) viewModel.startProtection()
+        if (com.tarek.tekanet.domain.FilterRule.shouldStart(
+                vpnActive = state.vpnActive,
+                hasBlocks = state.hasBlocks,
+                onWifi = state.onWifi,
+            )
+        ) {
+            viewModel.startProtection()
+        }
         onPauseOrDispose { }
     }
 
@@ -157,7 +181,6 @@ fun ChildHomeScreen(
             onJoinFamily = onJoinFamily,
             onOpenApps = onOpenApps,
             onOpenPermissions = onOpenPermissions,
-            onOpenSelfTest = onOpenSelfTest,
             onResetPairing = viewModel::resetPairing,
             onRetryMembers = viewModel::retryMembersWrite,
             onRefresh = viewModel::refresh,
@@ -165,6 +188,8 @@ fun ChildHomeScreen(
             onRetryUpdate = viewModel::retryUpdate,
             onRunSpeedTest = viewModel::runSpeedTest,
             onSetDataNotices = viewModel::setDataNotices,
+            onOpenUsage = onOpenUsage,
+            onOpenSettings = onOpenSettings,
             onExitPreview = viewModel::exitPreview,
             onClearPreviewError = viewModel::clearPreviewCodeError,
             onInstallUpdate = viewModel::installUpdate,
@@ -186,8 +211,8 @@ fun ChildHomeScreen(
 data class ChildHomeActions(
     val onJoinFamily: () -> Unit = {},
     val onOpenApps: () -> Unit = {},
+    val onOpenSettings: () -> Unit = {},
     val onOpenPermissions: () -> Unit = {},
-    val onOpenSelfTest: () -> Unit = {},
     val onResetPairing: () -> Unit = {},
     val onRetryMembers: () -> Unit = {},
     val onRefresh: () -> Unit = {},
@@ -195,6 +220,8 @@ data class ChildHomeActions(
     val onRetryUpdate: () -> Unit = {},
     val onRunSpeedTest: () -> Unit = {},
     val onSetDataNotices: (Boolean) -> Unit = {},
+    /** The usage panel: the ranges and the charts live there, not on this screen. */
+    val onOpenUsage: () -> Unit = {},
     /** Back to the parent's side from a preview, after the control code. */
     val onExitPreview: (String) -> Unit = {},
     val onClearPreviewError: () -> Unit = {},
@@ -220,6 +247,16 @@ fun ChildHomeContent(
     ScreenScaffold(
         title = stringResource(R.string.child_home_title),
         subtitle = state.familyName.takeIf { it.isNotBlank() },
+        // The chosen design has two destinations on the child's side, home and apps,
+        // with the same bar the parent's screens use.
+        bottomBar = {
+            ChildBar(
+                selected = 0,
+                onHome = {},
+                onApps = actions.onOpenApps,
+                onSettings = actions.onOpenSettings,
+            )
+        },
     ) {
         if (state.previewChild) {
             NoticeCard(
@@ -242,7 +279,9 @@ fun ChildHomeContent(
             }
         }
         state.error?.let { NoticeCard(it.asString(), NoticeTone.Error) }
-        if (state.orphaned) {
+        // Not in the preview: the parent's own phone is nobody's orphan, and the card's
+        // button wipes the parent's pairing.
+        if (!state.previewChild && state.orphaned) {
             NoticeCard(stringResource(R.string.child_orphan_title), NoticeTone.Warning)
             Text(
                 text = stringResource(R.string.child_orphan_body),
@@ -281,124 +320,181 @@ fun ChildHomeContent(
                 Spacer(Modifier.height(10.dp))
                 SkeletonBlock(height = 14.dp, widthFraction = 0.6f, small = true)
             } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The chosen design: one full ring in the middle of the card, and every
+            // number inside it. Nothing sits beside the ring.
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // The ring answers the selector: the run's own total over the share of the
+                // quota those days carry. For الشهر that is exactly month/quota, and for
+                // the shorter runs it is the same pressure measured over the days shown.
+                val rangeQuota = rangeQuotaBytes(state)
+                // Colour is the month against the month's quota, whatever the selector
+                // shows: a quiet day inside a month that is nearly gone is still a warning.
+                val ringColor = warningColor(state.monthBytes, state.quotaBytes)
                 RingGauge(
-                    progress = if (state.quotaBytes > 0L) {
-                        state.monthBytes.toFloat() / state.quotaBytes.toFloat()
+                    progress = if (rangeQuota > 0L) {
+                        state.rangeBytes.toFloat() / rangeQuota.toFloat()
                     } else {
                         0f
                     },
-                    // The arc is the month, so the middle of the ring is the month too.
-                    // It used to put today's bytes in the middle of a month's arc.
-                    // A month that could not be read is not zero: dash it rather than show
-                    // the whole quota as still available.
-                    centerValue = if (state.monthMeasured) {
-                        Size.format(state.monthBytes)
-                    } else {
-                        "—"
-                    },
-                    centerCaption = stringResource(
-                        R.string.child_ring_caption,
-                        if (state.todayMeasured) {
-                            Size.format(state.todayBytes)
-                        } else {
-                            stringResource(R.string.report_not_measured)
-                        },
-                    ),
-                    modifier = Modifier.size(148.dp),
-                )
-                Spacer(Modifier.width(18.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.child_hero_remaining),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (state.quotaBytes > 0L) {
+                    centerValue = "",
+                    centerCaption = "",
+                    modifier = Modifier.size(196.dp),
+                    progressColor = ringColor,
+                    center = {
                         Text(
-                            text = if (state.monthMeasured) {
-                                Size.format(state.remainingBytes)
-                            } else {
-                                "—"
-                            },
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.child_hero_of_quota,
-                                gigabytes(state.quotaBytes),
-                            ),
+                            text = stringResource(R.string.child_hero_used),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
-                    } else {
-                        Text(
-                            // A quota that is switched off is the parent's choice, not a
-                            // number nobody set: both used to read "no quota".
-                            text = stringResource(
-                                if (state.quotaEnabled) R.string.child_no_quota
-                                else R.string.child_quota_off,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                        // No measured day in the window at all: a fresh install, a cleared
+                        // database, a phone that was off. A zero there reads as "used
+                        // nothing", which is a different statement.
+                        // The ring is today, so today's row is the whole question: no row
+                        // at all, or a row that is not current, both draw a dash.
+                        val todayUnmeasured = state.bars.none { it.measured }
+                        if (todayUnmeasured) {
+                            Text(
+                                text = "—",
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Text(
+                                text = stringResource(R.string.report_not_measured),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        } else {
+                            // The number is the run's usage, and it shows whether or not a
+                            // quota is switched on: with the quota off the screen used to
+                            // replace the figure with a sentence and never showed how much
+                            // the phone had used at all.
+                            val parts = (Size.format(state.rangeBytes).asString()).split(" ", limit = 2)
+                            Text(
+                                text = parts[0],
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            if (parts.size > 1) {
+                                Text(
+                                    text = parts[1],
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            Text(
+                                // The quota is a caption under the figure, not a stand-in
+                                // for it: off, it says so in one short line.
+                                text = if (rangeQuota > 0L) {
+                                    stringResource(
+                                        R.string.child_hero_of_quota,
+                                        gigabytes(rangeQuota),
+                                    )
+                                } else {
+                                    stringResource(
+                                        if (state.quotaEnabled) R.string.child_no_quota
+                                        else R.string.child_quota_off,
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2,
+                            )
+                        }
+                    },
+                )
+
             }
             }
         }
 
-        // Low on the page and quiet: a child phone has no parent code, so this has to be
-        // reachable without one, but it must not become something a child taps by accident.
-        // A row like every other entry, not bare text: floating between two cards it read
-        // as something that had fallen out of the layout.
-        Panel(palette = LocalPalette.current, onClick = actions.onOpenSelfTest) {
-            ListRow(
-                icon = Icons.Filled.BugReport,
-                title = stringResource(R.string.self_test_entry),
-                meta = stringResource(R.string.self_test_subtitle),
+        // The chosen design fits twice as much on one screen: two half-width cards, then
+        // a short list of the apps that used the most, then one quiet line.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.x3),
+        ) {
+            MiniStat(
+                modifier = Modifier.weight(1f),
+                title = stringResource(R.string.child_hero_left),
+                // No quota is not zero gigabytes, and an unread month is not a measured one.
+                value = when {
+                    !state.quotaEnabled || state.quotaBytes <= 0L -> "—"
+                    !state.monthMeasured -> "—"
+                    else -> Size.format(state.remainingBytes).asString()
+                },
+            )
+            MiniStat(
+                modifier = Modifier.weight(1f),
+                title = stringResource(R.string.child_top_consumer),
+                value = state.topApps.firstOrNull()?.label ?: "—",
             )
         }
 
-        // The apps live on their own page now: the grid is one tap away, not a wall of
-        // tiles in the middle of this screen.
-        SectionCard(modifier = Modifier.clickable(onClick = actions.onOpenApps)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.child_apps_panel_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.child_apps_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.tile_open),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+        // One card, one line, one button: the ranges and the charts moved to their own
+        // panel, so nothing on this screen changes meaning with a chip.
+        SectionCard {
+            Text(
+                text = stringResource(R.string.child_home_usage_card),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.child_home_usage_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SecondaryButton(
+                text = stringResource(R.string.child_home_usage_open),
+                onClick = actions.onOpenUsage,
+            )
         }
-
-        // Speed is measured when he asks, never on its own.
-        SpeedTestCard(state = speedTest, onWifi = state.onWifi, onRun = actions.onRunSpeedTest)
 
         SectionCard {
-            SwitchRow(
-                title = stringResource(R.string.child_alerts_title),
-                subtitle = stringResource(R.string.child_alerts_hint),
-                checked = state.dataNoticesEnabled,
-                onCheckedChange = actions.onSetDataNotices,
+            Text(
+                text = stringResource(R.string.child_top_apps),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.topApps.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.child_top_apps_empty),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                state.topApps.forEach { app ->
+                    TopAppRow(app = app)
+                }
+            }
+        }
+
+        if (state.lastSyncAt > 0L) {
+            Text(
+                text = stringResource(
+                    R.string.child_last_update,
+                    com.tarek.tekanet.core.Formatters.relative(state.lastSyncAt).asString(),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
+
+
+
+
 
         // Plain lines, no cards: three facts a child can read at a glance.
         Column(
@@ -572,8 +668,8 @@ fun ChildHomeContent(
                 )
             } else {
                 accuracy.report?.let { report ->
-                    KeyValueRow(stringResource(R.string.accuracy_app), Size.format(report.appBytes))
-                    KeyValueRow(stringResource(R.string.accuracy_android), Size.format(report.androidBytes))
+                    KeyValueRow(stringResource(R.string.accuracy_app), Size.format(report.appBytes).asString())
+                    KeyValueRow(stringResource(R.string.accuracy_android), Size.format(report.androidBytes).asString())
                     when {
                         report.androidBytes <= 0L -> Text(
                             text = stringResource(R.string.accuracy_unavailable_android),
@@ -589,7 +685,7 @@ fun ChildHomeContent(
                             Text(
                                 text = stringResource(
                                     R.string.accuracy_diff,
-                                    Size.format(kotlin.math.abs(report.diffBytes)),
+                                    Size.format(kotlin.math.abs(report.diffBytes)).asString(),
                                     report.diffPercent.toString(),
                                 ),
                                 style = MaterialTheme.typography.titleMedium,
@@ -675,7 +771,7 @@ private fun ExitPreviewDialog(
 }
 
 @Composable
-private fun SpeedTestCard(
+internal fun ChildSpeedTestCard(
     state: ChildHomeViewModel.SpeedTestState,
     onWifi: Boolean,
     onRun: () -> Unit,
@@ -748,7 +844,7 @@ private fun SpeedTestCard(
 }
 
 /** One decimal place, Latin digits, no unit: the unit is in the sentence. */
-private fun mbps(value: Double): String = String.format(java.util.Locale.US, "%.1f", value)
+internal fun mbps(value: Double): String = String.format(java.util.Locale.US, "%.1f", value)
 
 @Composable
 private fun StatusLine(ok: Boolean, text: String, onClick: (() -> Unit)? = null) {
@@ -785,3 +881,97 @@ private fun gigabytes(bytes: Long): String {
     }
 }
 
+
+/** A half-width card: one word on top, one value under it. */
+@Composable
+private fun MiniStat(
+    modifier: Modifier = Modifier,
+    title: String,
+    value: String,
+) {
+    SectionCard(modifier = modifier) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** One app in the top-apps card: icon, name, size and a bar against the biggest. */
+@Composable
+private fun TopAppRow(app: ChildHomeViewModel.TopApp) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.x3),
+    ) {
+        AppAvatar(packageName = app.packageName, label = app.label, png = app.icon, size = 24.dp)
+        Text(
+            text = app.label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = com.tarek.tekanet.domain.Size.format(app.bytes).asString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Box(
+            modifier = Modifier
+                .width(64.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(Radius.pill))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(app.share.coerceIn(0f, 1f))
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+    }
+}
+
+/**
+ * The share of the monthly quota today carries.
+ *
+ * The ring is today, so this is the month's quota spread over the month's days: the ring
+ * keeps meaning "how much of what today is allowed" rather than a sliver of a month.
+ */
+private fun rangeQuotaBytes(state: ChildHomeViewModel.UiState): Long {
+    if (state.quotaBytes <= 0L) return 0L
+    // The day the ring was built from, not the wall clock: the two disagreed across
+    // midnight and around a moved phone date.
+    val today = com.tarek.tekanet.domain.Dates.dateOf(state.rangeStart) ?: return 0L
+    return com.tarek.tekanet.domain.RangeMath.quotaShare(
+        state.quotaBytes,
+        state.rangeDays,
+        today,
+        today,
+    )
+}
+
+/** The ring's colour: the accent until the quota is three quarters gone, then warning. */
+private fun warningColor(used: Long, quota: Long): Color =
+    when (com.tarek.tekanet.domain.RangeMath.warning(used, quota)) {
+        com.tarek.tekanet.domain.RangeMath.Warning.CRITICAL -> Color(0xFFC0563A)
+        com.tarek.tekanet.domain.RangeMath.Warning.HIGH -> Color(0xFFE0913A)
+        com.tarek.tekanet.domain.RangeMath.Warning.NONE -> Color(0xFF0FA98F)
+    }

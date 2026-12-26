@@ -130,8 +130,30 @@ class FeatureControlViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The keys this screen changed, so a save writes them and not the whole document.
+     *
+     * Synchronized: edit() touches it on the main thread and the background save reads and
+     * clears it on IO, and a plain HashSet walked by one thread while the other adds is a
+     * ConcurrentModificationException on the way out of the screen.
+     */
+    private val touchedKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** A snapshot that can be handed to another thread without racing the edit. */
+    private fun takeTouched(): Set<String> = synchronized(touchedKeys) { touchedKeys.toSet() }
+
+    private fun clearTouched(taken: Set<String>) = synchronized(touchedKeys) {
+        touchedKeys.removeAll(taken)
+    }
+
     fun edit(transform: (DeviceSettings) -> DeviceSettings) {
-        _state.update { it.copy(settings = transform(it.settings), saved = false, dirty = true) }
+        _state.update { current ->
+            val next = transform(current.settings)
+            // Collected here, from what the parent moved. Diffing against the cached copy
+            // sent every key that differs from a default for a device it had never read.
+            touchedKeys += next.changedFrom(current.settings).keys
+            current.copy(settings = next, saved = false, dirty = true)
+        }
     }
 
     /**
@@ -142,6 +164,64 @@ class FeatureControlViewModel @Inject constructor(
      * for a package that was not there. A phone whose list has never arrived gets the
      * switches only; its own app lists are left exactly as they were.
      */
+    /**
+     * Writes what the parent moved as the app leaves the screen.
+     *
+     * The app lock is drawn on pause and cuts the graph, so a write started in
+     * [viewModelScope] was cancelled by the lock that followed it and the switches came back
+     * as they were.
+     */
+    fun saveFromBackground() {
+        if (!_state.value.settingsLoaded || !_state.value.dirty) return
+        val family = familyId
+        if (family.isBlank()) return
+        val touched = takeTouched()
+        if (touched.isEmpty()) return
+        val targets = if (_state.value.applyToAll) {
+            _state.value.devices
+                .filter { it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD }
+                .map { it.deviceId }
+        } else {
+            listOf(deviceId)
+        }.filter { it.isNotBlank() }
+        // Apply-to-all with the device list not yet arrived is not "nothing to do": it is a
+        // switch the parent moved and a write with nowhere to go. The page stays dirty and
+        // still offers the save, instead of quietly calling it saved.
+        if (targets.isEmpty()) return
+        // Pause and stop both call this, and the second call has nothing left to write.
+        if (!backgroundSave.compareAndSet(false, true)) return
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        ).launch {
+            try {
+                val skipped = mutableListOf<String>()
+                var landed = 0
+                targets.forEach { target ->
+                    val settings = settingsFor(family, target, skipped) ?: return@forEach
+                    val written = runCatching {
+                        settingsRepository.write(family, target, settings, changedKeys = touched)
+                    }
+                    if (written.isSuccess) {
+                        landed++
+                        runCatching { commandRepository.send(family, target, CommandType.RELOAD_SETTINGS) }
+                    }
+                }
+                if (landed > 0) {
+                    // Written is saved: the keys this save took are cleared, so the next
+                    // pause does not write them again and the page stops offering to save.
+                    // Anything moved while the write was in flight stays dirty.
+                    clearTouched(touched)
+                    _state.update { it.copy(saved = true, dirty = takeTouched().isNotEmpty()) }
+                }
+            } finally {
+                backgroundSave.set(false)
+            }
+        }
+    }
+
+    /** One save from the background at a time. */
+    private val backgroundSave = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private suspend fun settingsFor(
         familyId: String,
         deviceId: String,
@@ -245,6 +325,9 @@ class FeatureControlViewModel @Inject constructor(
             _state.update { it.copy(saving = true, error = null, applySkipped = emptyList()) }
             try {
                 val skipped = mutableListOf<String>()
+                // Taken once, before the loop: per target it re-read a set that the first
+                // write had already cleared, so the second target was written with no keys.
+                val touched = takeTouched()
                 var failed = 0
                 var landed = 0
                 targets.forEach { target ->
@@ -252,7 +335,12 @@ class FeatureControlViewModel @Inject constructor(
                     // to abandon every target after it, and a failed reload reported a save
                     // that had landed as failed.
                     val settings = settingsFor(familyId, target, skipped) ?: return@forEach
-                    val written = runCatching { settingsRepository.write(familyId, target, settings) }
+                    // The keys the parent moved, not everything that differs from the
+                    // stored copy: a screen that opened minutes ago must not write back the
+                    // areas it did not touch.
+                    val written = runCatching {
+                        settingsRepository.write(familyId, target, settings, changedKeys = touched)
+                    }
                     if (written.isFailure) {
                         failed++
                         return@forEach
@@ -260,13 +348,19 @@ class FeatureControlViewModel @Inject constructor(
                     landed++
                     runCatching { commandRepository.send(familyId, target, CommandType.RELOAD_SETTINGS) }
                 }
+                if (failed == 0 && landed > 0) clearTouched(touched)
                 _state.update {
                     it.copy(
                         saving = false,
                         // Nothing written is not saved: with apply-to-all on and an empty
                         // target list the screen said اتحفظ while no document changed.
                         saved = failed == 0 && landed > 0,
-                        dirty = if (failed == 0 && landed > 0) false else it.dirty,
+                        // Only clean when nothing new arrived while the write was going.
+                        dirty = if (failed == 0 && landed > 0) {
+                            takeTouched().isNotEmpty()
+                        } else {
+                            it.dirty
+                        },
                         applySkipped = skipped,
                         // Nothing landed and something was skipped is a failure the parent
                         // has to see, not a quiet no-op with the switch left in its new

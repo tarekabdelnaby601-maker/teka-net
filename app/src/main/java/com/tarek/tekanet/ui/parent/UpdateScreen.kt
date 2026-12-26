@@ -42,7 +42,7 @@ fun UpdateScreen(
     val ownUpdate by viewModel.updateState.collectAsStateWithLifecycle()
     val palette = LocalPalette.current
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        viewModel.endPick()
+        // The hold is cleared on resume, not here: this callback runs before onResume.
         if (uri != null) viewModel.publishUpdate(uri)
     }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {

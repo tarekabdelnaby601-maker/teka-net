@@ -1,5 +1,7 @@
 package com.tarek.tekanet.data.remote
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.content.Context
 import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.EmailAuthProvider
@@ -204,5 +206,41 @@ class AuthRepository @Inject constructor(
     suspend fun signOut() {
         runCatching { firebase.auth().signOut() }
         refreshEmail()
+    }
+
+    /**
+     * Checks a link mail's code with Firebase, and answers the address it was sent to.
+     *
+     * The local shape check is not proof of anything: anyone holding the phone can fire an
+     * intent at the app's link host. This asks the server whether the code is real, which
+     * is what the lock's way back has to rest on.
+     */
+    suspend fun verifyLinkCode(link: String): String? = withContext(Dispatchers.IO) {
+        val uri = runCatching { android.net.Uri.parse(link) }.getOrNull() ?: return@withContext null
+        val code = uri.getQueryParameter("oobCode") ?: return@withContext null
+        val mode = uri.getQueryParameter("mode")
+        // A reset-password or verify-email code is not a sign-in link and must not open
+        // this app's lock.
+        if (mode != null && mode != "signIn") return@withContext null
+        // This Firebase's checkActionCode answers ActionCodeResult, not ActionCodeInfo:
+        // the email is on the result itself.
+        val result: com.google.firebase.auth.ActionCodeResult? = runCatching {
+            kotlinx.coroutines.suspendCancellableCoroutine<com.google.firebase.auth.ActionCodeResult?> { cont ->
+                firebase.auth().checkActionCode(code)
+                    .addOnSuccessListener { answer: com.google.firebase.auth.ActionCodeResult ->
+                        if (cont.isActive) cont.resumeWith(Result.success(answer))
+                    }
+                    .addOnFailureListener {
+                        if (cont.isActive) cont.resumeWith(Result.success(null))
+                    }
+            }
+        }.getOrNull()
+        // ActionCodeResult carries the operation and an ActionCodeInfo; the email is on
+        // the info, and the operation has to be a sign-in link for this to mean anything.
+        if (result == null) return@withContext null
+        if (result.operation != com.google.firebase.auth.ActionCodeResult.SIGN_IN_WITH_EMAIL_LINK) {
+            return@withContext null
+        }
+        result.info?.email
     }
 }

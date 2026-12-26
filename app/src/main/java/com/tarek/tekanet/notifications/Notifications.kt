@@ -53,7 +53,9 @@ class Notifications @Inject constructor(
     fun monitoringNotification(text: String): Notification =
         NotificationCompat.Builder(context, CHANNEL_MONITORING)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.app_name))
+            // The Arabic name, not app_name: the label is «تكا نت» and the notification
+            // title was the Latin "Teka net" in the middle of an Arabic sentence.
+            .setContentTitle(context.getString(R.string.notif_title))
             .setContentText(text)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)

@@ -45,6 +45,20 @@ fun PackageScreen(
     viewModel: PackageViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Written as the app leaves the screen: the lock is drawn on pause and clears this view
+    // model, so an unwritten change came back as it was.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE ||
+                event == androidx.lifecycle.Lifecycle.Event.ON_STOP
+            ) {
+                viewModel.saveFromBackground()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val measuredMb = state.measuredBytes / (1_000_000.0)
 
     // The system back gesture takes the same route as the arrow, so a change is written
@@ -70,7 +84,7 @@ fun PackageScreen(
                     )
                     Text(
                         text = if (state.monthMeasured) {
-                            Size.format(state.measuredBytes)
+                            Size.format(state.measuredBytes).asString()
                         } else {
                             stringResource(R.string.stats_month_missing)
                         },
@@ -81,10 +95,10 @@ fun PackageScreen(
                         text = if (state.packageMb > 0) {
                             stringResource(
                                 R.string.package_of,
-                                Size.format(state.packageMb.toLong() * 1_000_000L),
+                                Size.format(state.packageMb.toLong() * 1_000_000L).asString(),
                                 Size.format(
                                     ((state.packageMb - measuredMb).coerceAtLeast(0.0) * 1_000_000).toLong(),
-                                ),
+                                ).asString(),
                             )
                         } else {
                             stringResource(R.string.package_not_set)
@@ -170,7 +184,7 @@ private fun DevicePackageRow(row: PackageViewModel.Row) {
                 Text(
                     text = stringResource(
                         R.string.package_row_used,
-                        if (row.monthFresh) Size.format(row.monthBytes) else "—",
+                        if (row.monthFresh) Size.format(row.monthBytes).asString() else "—",
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,7 +196,7 @@ private fun DevicePackageRow(row: PackageViewModel.Row) {
                     // computed from those same hidden bytes contradicts it.
                     stringResource(R.string.report_not_measured)
                 } else if (row.quotaOn) {
-                    stringResource(R.string.package_row_left, Size.format(row.remainingBytes))
+                    stringResource(R.string.package_row_left, Size.format(row.remainingBytes).asString())
                 } else {
                     stringResource(R.string.package_row_no_quota)
                 },
@@ -198,7 +212,7 @@ private fun DevicePackageRow(row: PackageViewModel.Row) {
             Text(
                 text = stringResource(
                     R.string.package_row_quota,
-                    Size.format(row.quotaMb.toLong() * 1_000_000L),
+                    Size.format(row.quotaMb.toLong() * 1_000_000L).asString(),
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -159,9 +159,11 @@ class UsageCollector @Inject constructor(
      *
      * [keepTrailingBucket] is the seam rule. A past day's window ends at midnight, and the
      * system's bucket that straddles midnight holds bytes from both sides. Android cannot
-     * split a bucket, so that bucket is counted wholly into the earlier day and wholly out
-     * of the later one (whose head bucket is dropped). The seam is then never counted twice
-     * and never lost, which is what keeps a month equal to the sum of its days.
+     * split a bucket, so the bucket belongs to the day it ENDS in: the earlier day drops it
+     * ([keepTrailingBucket] = false, which is what finalizing and filling pass) and the
+     * later day keeps it as its head bucket. The seam is then never counted twice and never
+     * lost, which is what keeps a month equal to the sum of its days. Keeping it in both
+     * days - the default - double-counts one bucket per day and makes the month read high.
      */
     /** A finished day, and whether the bucket straddling its end has closed yet. */
     data class PastDay(val day: UsageDay?, val windowClosed: Boolean)
@@ -170,7 +172,9 @@ class UsageCollector @Inject constructor(
         deviceId: String,
         from: Long,
         to: Long,
-        keepTrailingBucket: Boolean = true,
+        // No default: every real caller passes false, and the default true silently
+        // counted the straddling bucket in two days.
+        keepTrailingBucket: Boolean,
     ): PastDay =
         withContext(Dispatchers.IO) {
             if (!permissions.hasUsageAccess()) return@withContext PastDay(null, false)
@@ -194,7 +198,12 @@ class UsageCollector @Inject constructor(
             // property of the grid, true for the bucket containing midnight whenever it was
             // asked, so on a phone whose buckets do not start at local midnight a day was
             // never finalized and yesterday was re-queried on every sync.
-            val closed = buckets.none { it.end > to - offset }
+            // Against now, not against the window's end: `to` is midnight, so a bucket
+            // that straddles midnight always ends after it and the day was never marked
+            // settled - every sync re-read the whole day and kept the live row that still
+            // held the straddling bucket.
+            val nowDevice = com.tarek.tekanet.core.TrustedClock.now() - offset
+            val closed = buckets.none { it.end > nowDevice }
             val kept = windowBuckets(buckets, from - offset, to - offset, keepTrailingBucket)
             // No buckets at all is a day the system cannot account for, not a day with no
             // traffic: written as zero it broke the never-zero rule in the writer itself.
@@ -316,9 +325,11 @@ class UsageCollector @Inject constructor(
     /**
      * The buckets of one query that lie inside the window.
      *
-     * A bucket that begins before the window is partial and is dropped (rule 3 above). A
-     * closed window also drops a bucket that ends after it; an open window, one that ends
-     * now, keeps the last bucket because those bytes have already happened.
+     * A bucket that begins before the window and ends inside it is the head bucket: it is
+     * kept, because the previous day dropped it at its own seam. A bucket that begins at or
+     * after the end of the window belongs to the next day. A closed window also drops a
+     * bucket that ends after it, unless the caller asks to keep it; an open window, one that
+     * ends now, keeps the last bucket because those bytes have already happened.
      */
     private fun insideWindow(
         query: () -> NetworkStats?,
@@ -353,9 +364,11 @@ class UsageCollector @Inject constructor(
     /**
      * The buckets that belong to the window.
      *
-     * A bucket that begins before the window is partial and is dropped (rule 3 above). A
-     * closed window also drops a bucket that ends after it; an open window, one that ends
-     * now, keeps the last bucket because those bytes have already happened.
+     * A bucket that begins before the window and ends inside it is the head bucket and is
+     * kept: the previous day dropped it at its own seam. A bucket that begins at or after
+     * the end of the window belongs to the next day. A bucket that ends after the window is
+     * dropped whether the window is still open or not - tomorrow's head bucket takes it in
+     * full, so nothing is lost and nothing is counted twice.
      */
     private fun windowBuckets(
         buckets: List<Bucket>,
@@ -363,20 +376,22 @@ class UsageCollector @Inject constructor(
         to: Long,
         keepTrailing: Boolean,
     ): List<Bucket> {
-        // In the counters' own clock: `to` is a device-clock instant, so comparing it with
-        // the trusted now made a window look closed while its last bucket was still filling.
-        val now = com.tarek.tekanet.core.TrustedClock.now() - deviceOffsetMillis()
-        val open = to >= now - OPEN_WINDOW_SLACK_MILLIS
-        return buckets.filter { bucket ->
-            // A bucket that began before this window and is still running inside it - the
-            // one that straddles midnight - is part of the window. Dropped, today's row and
-            // a BLOCK_ALL quota were short for the whole first bucket of every day.
-            if (bucket.end <= from) return@filter false
-            // A bucket that begins at or after the end of this window belongs to the next
-            // day: kept here, it was counted in the earlier day and again in the next.
-            if (bucket.start >= to) return@filter false
-            if (!open && !keepTrailing && bucket.end > to) return@filter false
-            true
+        // No live-window exception: keeping the last bucket of a window that ends now put
+        // the pre-midnight part of the straddling bucket in today's row, and tomorrow's
+        // head bucket then counted the same bytes again.
+        // The rule itself lives in BucketSeam so the seam can be tested without a phone.
+        val kept = com.tarek.tekanet.domain.BucketSeam
+            .keep(
+                spans = buckets.map {
+                    com.tarek.tekanet.domain.BucketSeam.Span(it.start, it.end)
+                },
+                from = from,
+                to = to,
+                keepTrailing = keepTrailing,
+            )
+            .toSet()
+        return buckets.filter {
+            com.tarek.tekanet.domain.BucketSeam.Span(it.start, it.end) in kept
         }
     }
 
@@ -415,9 +430,12 @@ class UsageCollector @Inject constructor(
      * The per-app rows: every package the system reported traffic for, plus the packages a
      * rule is set on, bounded so one document stays small.
      *
-     * A uid shared by several packages is attributed to the package with the most
-     * foreground time, because the bytes cannot be split and inventing a split would be
-     * worse than naming the app that was actually in use.
+     * A uid shared by several packages has its bytes split between them, and the split is
+     * exactly even (the remainder, at most a few bytes, goes to the first packages). The
+     * system reports the counters per uid, not per package, so there is no measured way to
+     * tell which of two packages on one uid spent them. Naming one of them - the one with
+     * the most foreground time, which an earlier comment here claimed - would hand it bytes
+     * another app spent and make a cap on it fire on someone else's traffic.
      */
     private fun appRows(
         byUid: Map<Int, Long>,
@@ -432,9 +450,10 @@ class UsageCollector @Inject constructor(
             val packages = runCatching { context.packageManager.getPackagesForUid(uid) }
                 .getOrNull()?.toList().orEmpty()
             if (packages.isEmpty()) return@forEach
-            // A package a cap or a block is set on keeps the bytes even when it shares its
-            // uid with another package: given away, its limit was judged against 0 and
-            // never fired, and the parent saw a cap that never bit.
+            // A uid with one package keeps its bytes whole. A uid shared by several
+            // packages is split equally below, because the system reports traffic per uid
+            // and nothing finer: the bytes cannot be attributed to one of them, and giving
+            // them all to the first would judge that app's cap on traffic another app spent.
             if (packages.size == 1) {
                 val only = packages.first()
                 rows[only] = (rows[only] ?: 0L) + bytes
@@ -525,13 +544,7 @@ class UsageCollector @Inject constructor(
         /** How many apps without a rule are kept, on top of the rule-carrying ones. */
         const val MAX_CONSUMERS = 40
 
-        /**
-         * How close to "now" an end still counts as an open window.
-         *
-         * A closed window must not take a bucket that runs past its end; a window that ends
-         * at the moment it is read must take the bucket that is still filling, or the last
-         * few minutes of every reading would be missing.
-         */
-        const val OPEN_WINDOW_SLACK_MILLIS = 60_000L
+        // No slack constant here: the open-window exception it described was removed when a
+        // bucket that ends past the window stopped counting, and nothing read it.
     }
 }

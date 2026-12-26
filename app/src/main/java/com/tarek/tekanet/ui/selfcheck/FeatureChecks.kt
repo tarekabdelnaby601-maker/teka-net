@@ -50,18 +50,18 @@ class FeatureChecks @Inject constructor(
 ) {
 
     val checks: List<Pair<String, suspend () -> FeatureResult>> = listOf(
-        "المتابعة في الخلفية" to { monitoring() },
-        "مزامنة الاستهلاك" to { sync() },
-        "حجب التطبيقات" to { blocking() },
-        "حد البيانات لكل تطبيق" to { appCap() },
-        "حصة الواي فاي" to { quota() },
-        "التطبيق المفتوح بس" to { foregroundOnly() },
-        "التطبيقات المسموحة" to { whitelist() },
-        "قطع النت اليدوي" to { manualCut() },
-        "استثناء البطارية" to { battery() },
-        "تحديث التطبيق" to { update() },
-        "رقم ولي الأمر" to { pin() },
-        "أجهزة الأولاد" to { children() },
+        context.getString(com.tarek.tekanet.R.string.fc_t120) to { monitoring() },
+        context.getString(com.tarek.tekanet.R.string.fc_t121) to { sync() },
+        context.getString(com.tarek.tekanet.R.string.fc_t122) to { blocking() },
+        context.getString(com.tarek.tekanet.R.string.fc_t123) to { appCap() },
+        context.getString(com.tarek.tekanet.R.string.fc_t124) to { quota() },
+        context.getString(com.tarek.tekanet.R.string.fc_t125) to { foregroundOnly() },
+        context.getString(com.tarek.tekanet.R.string.fc_t126) to { whitelist() },
+        context.getString(com.tarek.tekanet.R.string.fc_t127) to { manualCut() },
+        context.getString(com.tarek.tekanet.R.string.fc_t128) to { battery() },
+        context.getString(com.tarek.tekanet.R.string.fc_t129) to { update() },
+        context.getString(com.tarek.tekanet.R.string.fc_t130) to { pin() },
+        context.getString(com.tarek.tekanet.R.string.fc_t131) to { children() },
     )
 
     private fun ok(detail: String) = FeatureResult(true, detail)
@@ -73,9 +73,13 @@ class FeatureChecks @Inject constructor(
         block: suspend (LocalSession, DeviceSettings) -> FeatureResult,
     ): FeatureResult {
         val session = sessionRepository.current()
-        if (!session.isChild) return skip("بيتفحص على جهاز الطفل")
+        // isReallyChild, not isChild: a parent previewing the child's side ran the child's
+        // checks against his own phone.
+        if (!sessionRepository.isReallyChild()) {
+            return skip(context.getString(com.tarek.tekanet.R.string.fc_t132))
+        }
         val settings = settingsRepository.cachedOrNull(session.deviceId)
-            ?: return fail("إعدادات الجهاز لسه ماوصلتش")
+            ?: return fail(context.getString(com.tarek.tekanet.R.string.fc_t133))
         return block(session, settings)
     }
 
@@ -89,28 +93,39 @@ class FeatureChecks @Inject constructor(
     private fun isOn(settings: DeviceSettings, id: FeatureId) = FeatureFlags.isOn(settings, id)
 
     private suspend fun recent(marker: String, done: String, late: String): FeatureResult {
-        val at = preferences.marker(marker)?.toLongOrNull() ?: return fail(late)
+        // Nothing recorded yet is not a stale check: it is a check that has not run, and it
+        // used to go red with the same sentence as one that stopped.
+        val at = preferences.marker(marker)?.toLongOrNull()
+            ?: return skip(context.getString(com.tarek.tekanet.R.string.fc_t_recent_none))
         val minutes = (com.tarek.tekanet.core.TrustedClock.now() - at) / 60_000L
         return if (minutes <= STALE_MINUTES) {
-            ok("$done من $minutes دقيقة")
+            ok(context.getString(com.tarek.tekanet.R.string.fc_x1, done.toString(), minutes.toString()))
         } else {
-            fail("$late، آخر مرة من $minutes دقيقة")
+            fail(context.getString(com.tarek.tekanet.R.string.fc_x2, late.toString(), minutes.toString()))
         }
     }
 
     private suspend fun monitoring() = onChild { _, settings ->
         if (!settings.monitoringEnabled) {
-            skip("المتابعة مقفولة")
+            skip(context.getString(com.tarek.tekanet.R.string.lr_t90))
         } else {
-            recent("lastCheckDone", "آخر فحص", "المتابعة مش بتفحص")
+            recent(
+                "lastCheckDone",
+                context.getString(com.tarek.tekanet.R.string.fc_x14),
+                context.getString(com.tarek.tekanet.R.string.fc_x15),
+            )
         }
     }
 
     private suspend fun sync() = onChild { _, settings ->
         if (!settings.syncEnabled || !settings.monitoringEnabled) {
-            skip("المزامنة مقفولة")
+            skip(context.getString(com.tarek.tekanet.R.string.lr_t94))
         } else {
-            recent("lastSyncAt", "آخر رفع", "البيانات مش بتترفع")
+            recent(
+                "lastSyncAt",
+                context.getString(com.tarek.tekanet.R.string.fc_x16),
+                context.getString(com.tarek.tekanet.R.string.fc_x17),
+            )
         }
     }
 
@@ -133,18 +148,18 @@ class FeatureChecks @Inject constructor(
             // the parent has to send it, the filter has to be started, the filter has to
             // catch up, or nothing is wrong.
             missing.isNotEmpty() ->
-                fail("ولي الأمر حاجب ${missing.size} تطبيق، والحجب لسه موصلش للجهاز. اتأكد إن الجهاز على النت.")
-            wanted.isEmpty() -> skip("مفيش تطبيق محجوب")
-            !onWifi() -> skip("الجهاز مش على واي فاي")
+                fail(context.getString(com.tarek.tekanet.R.string.fc_x3, missing.size.toString()))
+            wanted.isEmpty() -> skip(context.getString(com.tarek.tekanet.R.string.fc_t134))
+            !onWifi() -> skip(context.getString(com.tarek.tekanet.R.string.fc_t135))
             // Three states, three lines, because they send the parent to three different
             // places: the filter is down (start it), the filter is up and the rules are
             // still catching up (wait a moment), or the rules are enforced.
             !vpnState.isActive.value ->
-                fail("الفلتر واقف: ${wanted.size} تطبيق محجوب مش بيتنفذ. شغّل الفلتر.")
+                fail(context.getString(com.tarek.tekanet.R.string.fc_x4, wanted.size.toString()))
             applied.cutAll || applied.blocked.containsAll(wanted) ->
-                ok("الفلتر شغال و${wanted.size} تطبيق محجوب")
+                ok(context.getString(com.tarek.tekanet.R.string.fc_x5, wanted.size.toString()))
             else ->
-                fail("الفلتر شغال، بس ${wanted.size} تطبيق محجوب لسه مش متطبق")
+                fail(context.getString(com.tarek.tekanet.R.string.fc_x6, wanted.size.toString()))
         }
     }
 
@@ -152,17 +167,17 @@ class FeatureChecks @Inject constructor(
         if (!isOn(settings, FeatureId.APP_CAP) || !settings.perAppDataLimitsEnabled ||
             settings.perAppDataLimitsMb.isEmpty()
         ) {
-            return@onChild skip("مفيش حدود شغالة")
+            return@onChild skip(context.getString(com.tarek.tekanet.R.string.fc_t136))
         }
-        if (!permissions.hasUsageAccess()) return@onChild fail("إذن الاستخدام مقفول")
+        if (!permissions.hasUsageAccess()) return@onChild fail(context.getString(com.tarek.tekanet.R.string.fc_t137))
         val day = usageCollector.collectToday(session.deviceId, settings.perAppDataLimitsMb.keys)
-            ?: return@onChild fail("مقدرتش أقرا استهلاك النهارده")
+            ?: return@onChild fail(context.getString(com.tarek.tekanet.R.string.fc_t138))
         val over = AppLimits.blocked(settings, day.apps.associate { it.packageName to it.wifiBytes }).keys
         val missing = over - preferences.perAppBlockedApps()
         if (missing.isEmpty()) {
-            ok("${over.size} تطبيق عدى حده ومتوقف")
+            ok(context.getString(com.tarek.tekanet.R.string.fc_x7, over.size.toString()))
         } else {
-            fail("${missing.size} تطبيق عدى حده ولسه شغال")
+            fail(context.getString(com.tarek.tekanet.R.string.fc_x8, missing.size.toString()))
         }
     }
 
@@ -170,92 +185,109 @@ class FeatureChecks @Inject constructor(
         if (!isOn(settings, FeatureId.QUOTA) || !settings.wifiQuotaEnabled ||
             settings.wifiQuotaMb <= 0 || settings.cutMode == CutMode.MANUAL
         ) {
-            return@onChild skip("الحصة مش شغالة")
+            return@onChild skip(context.getString(com.tarek.tekanet.R.string.fc_t139))
         }
         val used = usageRepository.monthBytes(session.deviceId, usageCollector.monthKey())
-            ?: return@onChild fail("مفيش قياس للشهر ده")
+            ?: return@onChild fail(context.getString(com.tarek.tekanet.R.string.fc_t140))
         val applied = vpnState.applied.value
         val reached = used >= settings.wifiQuotaMb.toLong() * 1_000_000L
         when {
-            !reached -> ok("الحصة لسه ماخلصتش")
-            settings.wifiQuotaAction == QuotaAction.ALERT -> ok("الحصة خلصت، والمطلوب تنبيه بس")
-            !onWifi() -> skip("الجهاز مش على واي فاي")
+            !reached -> ok(context.getString(com.tarek.tekanet.R.string.fc_t141))
+            settings.wifiQuotaAction == QuotaAction.ALERT -> ok(context.getString(com.tarek.tekanet.R.string.fc_t142))
+            !onWifi() -> skip(context.getString(com.tarek.tekanet.R.string.fc_t135))
             vpnState.isActive.value && (applied.cutAll || applied.excluded.isNotEmpty()) ->
-                ok("الحصة خلصت والنت متقطع")
-            else -> fail("الحصة خلصت والنت لسه شغال")
+                ok(context.getString(com.tarek.tekanet.R.string.fc_t143))
+            else -> fail(context.getString(com.tarek.tekanet.R.string.fc_t144))
         }
     }
 
     private suspend fun foregroundOnly() = onChild { _, settings ->
         when {
             !settings.foregroundOnly || !isOn(settings, FeatureId.FOREGROUND_ONLY) ->
-                skip("الميزة مقفولة")
-            !permissions.hasUsageAccess() -> fail("إذن الاستخدام مقفول")
-            usageCollector.foregroundPackage() == null -> fail("مش قادر يعرف التطبيق المفتوح")
-            else -> ok("بيعرف التطبيق المفتوح")
+                skip(context.getString(com.tarek.tekanet.R.string.fc_t145))
+            !permissions.hasUsageAccess() -> fail(context.getString(com.tarek.tekanet.R.string.fc_t137))
+            usageCollector.foregroundPackage() == null -> fail(context.getString(com.tarek.tekanet.R.string.fc_t146))
+            else -> ok(context.getString(com.tarek.tekanet.R.string.fc_t147))
         }
     }
 
     private suspend fun whitelist() = onChild { _, settings ->
         if (settings.whitelist.isEmpty() || !isOn(settings, FeatureId.WHITELIST)) {
-            return@onChild skip("مفيش قايمة مسموح")
+            return@onChild skip(context.getString(com.tarek.tekanet.R.string.fc_t148))
         }
         val installed = catalog.installedApps().map { it.packageName }.toSet()
         val count = settings.whitelist.count { it in installed }
-        if (count == 0) fail("ولا تطبيق مسموح متسطب") else ok("$count تطبيق مسموح")
+        if (count == 0) {
+            fail(context.getString(com.tarek.tekanet.R.string.fc_x9))
+        } else {
+            ok(context.getString(com.tarek.tekanet.R.string.fc_x10, count.toString()))
+        }
     }
 
     private suspend fun manualCut() = onChild { _, settings ->
         when {
-            settings.cutMode != CutMode.MANUAL || !settings.cutInternet -> skip("القطع مش مطلوب")
-            !onWifi() -> skip("الجهاز مش على واي فاي")
-            vpnState.isActive.value && vpnState.applied.value.cutAll -> ok("النت متقطع")
-            else -> fail("المطلوب قطع النت وهو لسه شغال")
+            settings.cutMode != CutMode.MANUAL || !settings.cutInternet -> skip(context.getString(com.tarek.tekanet.R.string.fc_t149))
+            !onWifi() -> skip(context.getString(com.tarek.tekanet.R.string.fc_t135))
+            vpnState.isActive.value && vpnState.applied.value.cutAll -> ok(context.getString(com.tarek.tekanet.R.string.fc_t150))
+            else -> fail(context.getString(com.tarek.tekanet.R.string.fc_t151))
         }
     }
 
     private suspend fun battery(): FeatureResult = when {
-        !sessionRepository.current().isChild -> skip("بيتفحص على جهاز الطفل")
-        permissions.isIgnoringBatteryOptimizations() -> ok("التطبيق مستثنى من توفير البطارية")
-        else -> fail("توفير البطارية ممكن يوقف التطبيق، اقفله من الأذونات")
+        // The stored role, not the preview: on the parent's phone the preview measured the
+        // parent's battery and reported it as the child's result.
+        !sessionRepository.isReallyChild() -> skip(context.getString(com.tarek.tekanet.R.string.fc_t132))
+        permissions.isIgnoringBatteryOptimizations() -> ok(context.getString(com.tarek.tekanet.R.string.fc_t152))
+        else -> fail(context.getString(com.tarek.tekanet.R.string.fc_t153))
     }
 
     private suspend fun update(): FeatureResult {
         val familyId = sessionRepository.current().familyId.orEmpty()
-        if (familyId.isBlank()) return skip("الجهاز مش مربوط")
-        val info = updateRepository.observeLatest(familyId).first().info
-            ?: return skip("مفيش نسخة منشورة")
+        if (familyId.isBlank()) return skip(context.getString(com.tarek.tekanet.R.string.fc_t154))
+        // The server, not the flow's first emission: that one can come from an empty cache
+        // and report "nothing published" for a family that has a build up.
+        val info = updateRepository.published(familyId, context.packageName)
+            ?: return skip(context.getString(com.tarek.tekanet.R.string.fc_t155))
         return if (info.versionCode > BuildConfig.VERSION_CODE) {
-            fail("فيه نسخة أحدث ${info.versionName}")
+            fail(context.getString(com.tarek.tekanet.R.string.fc_x11, info.versionName.orEmpty()))
         } else {
-            ok("معاك آخر نسخة")
+            ok(context.getString(com.tarek.tekanet.R.string.fc_t156))
         }
     }
 
     private suspend fun pin(): FeatureResult = when {
-        !sessionRepository.current().isParent -> skip("للجهاز الرئيسي بس")
-        pinRepository.hasPin() -> ok("متسجل")
-        else -> skip("مش متسجل")
+        // The stored role: with the preview on, the parent's own code line disappeared.
+        !sessionRepository.isReallyParent() -> skip(context.getString(com.tarek.tekanet.R.string.fc_t157))
+        pinRepository.hasPin() -> ok(context.getString(com.tarek.tekanet.R.string.fc_t158))
+        else -> skip(context.getString(com.tarek.tekanet.R.string.st_t24))
     }
 
     private suspend fun children(): FeatureResult {
         val session = sessionRepository.current()
-        if (!session.isParent) return skip("للجهاز الرئيسي بس")
+        if (!session.isParent) return skip(context.getString(com.tarek.tekanet.R.string.fc_t157))
         val children = familyRepository.fetchDevicesOnce(session.familyId.orEmpty())
             .filter { it.role == DeviceRole.CHILD }
-        if (children.isEmpty()) return skip("مفيش أجهزة أولاد")
+        if (children.isEmpty()) return skip(context.getString(com.tarek.tekanet.R.string.fc_t159))
         val now = com.tarek.tekanet.core.TrustedClock.now()
         val problems = children.mapNotNull { child ->
             val faults = buildList {
-                if (now - child.lastSeenAt > STALE_MINUTES * 60_000L) add("مش بيتصل")
-                if (!child.usageAccessGranted) add("إذن الاستخدام مقفول")
-                if (!child.vpnConsent) add("إذن الـ VPN مقفول")
-                if (!child.notificationsGranted) add("التنبيهات مقفولة")
+                if (now - child.lastSeenAt > STALE_MINUTES * 60_000L) add(context.getString(com.tarek.tekanet.R.string.fc_t160))
+                if (!child.usageAccessGranted) add(context.getString(com.tarek.tekanet.R.string.fc_t137))
+                if (!child.vpnConsent) add(context.getString(com.tarek.tekanet.R.string.fc_t161))
+                if (!child.notificationsGranted) add(context.getString(com.tarek.tekanet.R.string.st_t42))
             }
-            if (faults.isEmpty()) null else "${child.displayName}: ${faults.joinToString("، ")}"
+            if (faults.isEmpty()) {
+                null
+            } else {
+                context.getString(
+                    com.tarek.tekanet.R.string.fc_x12,
+                    child.displayName,
+                    faults.joinToString(context.getString(com.tarek.tekanet.R.string.common_list_separator)),
+                )
+            }
         }
         return if (problems.isEmpty()) {
-            ok("${children.size} جهاز من غير مشاكل")
+            ok(context.getString(com.tarek.tekanet.R.string.fc_x13, children.size.toString()))
         } else {
             fail(problems.joinToString(" | "))
         }

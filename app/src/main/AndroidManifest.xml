@@ -50,6 +50,12 @@
                 from google-services.json at build time. The path is left open because the
                 action page redirects into this app with the continue URL it was given.
             -->
+            <!--
+                 No autoVerify: verification needs assetlinks.json on the host, and
+                 firebaseapp.com is not ours to publish it on. Unverifiable, Android 12+
+                 opens the mail's link in the browser, which is why the app also lets the
+                 link be pasted in from the lock screen.
+             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

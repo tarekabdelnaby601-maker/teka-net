@@ -149,7 +149,7 @@ class ReportViewModel @Inject constructor(
                     ReportRow(
                         label = context.getString(R.string.report_this_week),
                         value = if (report.thisWeekMeasured) {
-                            Size.format(report.thisWeekBytes)
+                            Size.format(context, report.thisWeekBytes)
                         } else {
                             context.getString(R.string.report_not_measured)
                         },
@@ -157,14 +157,14 @@ class ReportViewModel @Inject constructor(
                     ReportRow(
                         label = context.getString(R.string.report_last_week),
                         value = if (report.lastWeekMeasured) {
-                            Size.format(report.lastWeekBytes)
+                            Size.format(context, report.lastWeekBytes)
                         } else {
                             context.getString(R.string.report_not_measured)
                         },
                     ),
                 ),
                 topAppsTitle = context.getString(R.string.report_top_apps),
-                topApps = report.topApps.map { ReportRow(it.label, Size.format(it.totalBytes)) },
+                topApps = report.topApps.map { ReportRow(it.label, Size.format(context, it.totalBytes)) },
             )
         }
 

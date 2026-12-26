@@ -6,14 +6,14 @@ package com.tarek.tekanet.domain.selfcheck
  * One card per section on the screen and one block per section in the copied text: the
  * report used to be a single flat list of thirteen lines, which is a log, not a panel.
  */
-enum class SelfCheckGroup(val title: String) {
-    VERSION("النسخة والجهاز"),
-    ACCOUNT("الحساب والدور"),
-    PERMISSIONS("الأذونات"),
-    DATA("قاعدة البيانات والربط"),
-    BLOCKING("الحجب والاستهلاك"),
-    WIDGET("الويدجت"),
-    FEATURES("الميزات"),
+enum class SelfCheckGroup(@androidx.annotation.StringRes val titleRes: Int) {
+    VERSION(com.tarek.tekanet.R.string.selfcheck_group_version),
+    ACCOUNT(com.tarek.tekanet.R.string.selfcheck_group_account),
+    PERMISSIONS(com.tarek.tekanet.R.string.selfcheck_group_permissions),
+    DATA(com.tarek.tekanet.R.string.selfcheck_group_data),
+    BLOCKING(com.tarek.tekanet.R.string.selfcheck_group_blocking),
+    WIDGET(com.tarek.tekanet.R.string.selfcheck_group_widget),
+    FEATURES(com.tarek.tekanet.R.string.selfcheck_group_features),
 }
 
 /**
@@ -87,14 +87,14 @@ data class SelfCheckReport(
      * and the widget in one column, so the one red line he had to act on was somewhere in
      * the middle of thirteen.
      */
-    fun toPlainText(): String = buildString {
-        appendLine("Teka net - نتيجة الفحص الذاتي")
+    fun toPlainText(context: android.content.Context): String = buildString {
+        appendLine(context.getString(com.tarek.tekanet.R.string.selfcheck_report_title))
         facts.forEach { appendLine(it) }
         appendLine()
         SelfCheckGroup.entries.forEach { group ->
             val groupRows = rowsOf(group)
             if (groupRows.isEmpty()) return@forEach
-            appendLine("— ${group.title} —")
+            appendLine("— ${context.getString(group.titleRes)} —")
             groupRows.forEach { row ->
                 val mark = when (row.state) {
                     SelfCheckState.PASSED -> "✔"
@@ -115,19 +115,44 @@ data class SelfCheckReport(
             appendLine()
         }
         if (settings.isNotEmpty()) {
-            appendLine("— الإعدادات العامة —")
+            appendLine(
+                "— " + context.getString(com.tarek.tekanet.R.string.selfcheck_group_settings) + " —",
+            )
             settings.forEach { setting ->
                 appendLine("${setting.label}: ${setting.value}")
             }
             appendLine()
         }
-        appendLine("نجح $passed، فشل $failed، اتخطى $skipped")
+        appendLine(
+                context.getString(
+                    com.tarek.tekanet.R.string.selfcheck_tally,
+                    passed.toString(),
+                    failed.toString(),
+                    skipped.toString(),
+                ),
+            )
         val first = firstFailure
         if (first != null) {
-            appendLine("أول مشكلة: ${first.title} - ${first.detail}")
+            appendLine(
+                    context.getString(
+                        com.tarek.tekanet.R.string.selfcheck_first_problem,
+                        first.title,
+                        first.detail,
+                    ),
+                )
         } else if (failed == 0) {
-            appendLine("مفيش أي مشكلة في الفحص ده.")
+            appendLine(context.getString(com.tarek.tekanet.R.string.selfcheck_no_problems))
         }
-        append("النسخة: ${facts.firstOrNull { it.startsWith("النسخة") }.orEmpty()}")
+        append(
+                context.getString(
+                    com.tarek.tekanet.R.string.selfcheck_version_line,
+                    // The installed build, read from the build itself. Taking it from the
+                    // facts list put a fact that already starts with «النسخة:» inside a
+                    // template that starts with «النسخة:», and the report read
+                    // «النسخة: النسخة: 0.9.76 (976)».
+                    "${com.tarek.tekanet.BuildConfig.VERSION_NAME} " +
+                        "(${com.tarek.tekanet.BuildConfig.VERSION_CODE})",
+                ),
+            )
     }
 }

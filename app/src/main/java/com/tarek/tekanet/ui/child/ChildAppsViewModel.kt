@@ -11,6 +11,7 @@ import com.tarek.tekanet.data.repository.SessionRepository
 import com.tarek.tekanet.data.repository.SettingsRepository
 import com.tarek.tekanet.data.repository.UsageRepository
 import com.tarek.tekanet.data.usage.AppCatalog
+import com.tarek.tekanet.data.usage.DevicePermissions
 import com.tarek.tekanet.data.usage.AppIconRenderer
 import com.tarek.tekanet.data.usage.InstalledApp
 import com.tarek.tekanet.data.usage.UsageCollector
@@ -43,6 +44,7 @@ class ChildAppsViewModel @Inject constructor(
     private val childBlockRepository: ChildBlockRepository,
     private val vpnController: VpnController,
     private val vpnState: com.tarek.tekanet.data.repository.VpnState,
+    private val permissions: DevicePermissions,
 ) : ViewModel() {
 
     data class Tile(
@@ -77,10 +79,22 @@ class ChildAppsViewModel @Inject constructor(
          * which is what "blocking does not work" looks like from the phone.
          */
         val tunnelUp: Boolean = false,
-        /** A block was just written and the tunnel is not up to enforce it. */
-        val blockNotApplied: Boolean = false,
         /** A second read of the app list failed too: the retry button is not a dead end. */
         val appsRetryFailed: Boolean = false,
+        /** The phone is on the network the filter works on, as of the last resume. */
+        val onWifi: Boolean = true,
+        /**
+         * Whether the tunnel has anything to enforce right now.
+         *
+         * The same decision the tunnel makes, from the policy: the count of blocked apps in
+         * this list is not it. A spent per-app cap and a blocked package that is not
+         * installed both need a tunnel and neither is a row here.
+         */
+        val enforcing: Boolean = false,
+        /** Apps the day's own cap is holding shut right now. */
+        val capStopped: Int = 0,
+        /** This is the parent's preview of a child's phone: nothing here may ask for a tunnel. */
+        val preview: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -98,6 +112,14 @@ class ChildAppsViewModel @Inject constructor(
     private var todayMeasured = false
 
     init {
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    preview = runCatching { sessionRepository.previewChildEnabled() }
+                        .getOrDefault(false),
+                )
+            }
+        }
         viewModelScope.launch {
             vpnState.isActive.collect { active ->
                 _state.update { it.copy(tunnelUp = active) }
@@ -149,7 +171,10 @@ class ChildAppsViewModel @Inject constructor(
                         // The day row, not the app list, decides this: a measured day with
                         // no app rows read as not measured on every row.
                         todayMeasured = runCatching {
-                            usageRepository.storedDayBytes(deviceId, usageCollector.todayKey()) != null
+                            usageRepository.storedDayIsCurrent(
+                                deviceId,
+                                usageCollector.todayKey(),
+                            )
                         }.getOrDefault(false)
                         rebuild()
                     }
@@ -184,7 +209,12 @@ class ChildAppsViewModel @Inject constructor(
         blockState = blockState.copy(childBlocked = childBlocked)
         rebuild()
         viewModelScope.launch {
-            runCatching { preferences.setChildBlockedApps(childBlocked) }
+            // Read, change, write, all inside the write: this screen and the app's own
+            // screen each hold the set they read when they opened, and writing that whole
+            // set back let one screen's cut silently undo the other's.
+            val stored = runCatching { preferences.childBlockedApps() }.getOrDefault(childBlocked)
+            val next = if (blocked) stored + packageName else stored - packageName
+            runCatching { preferences.setChildBlockedApps(next) }
             // rederiveSoon, not rederive: this coroutine is cancelled with the screen, and a
             // block persisted a moment before the person left the list never reached the
             // tunnel. The controller owns its own scope, so the apply outlives the screen.
@@ -199,7 +229,7 @@ class ChildAppsViewModel @Inject constructor(
             // The tunnel publishes its own state once it is really up, so this reads what
             // happened rather than what was asked for.
             val up = runCatching { vpnState.isActive.value }.getOrDefault(false)
-            _state.update { it.copy(tunnelUp = up, blockNotApplied = blocked && !up) }
+            _state.update { it.copy(tunnelUp = up) }
             // The ongoing notice names what this phone is holding: it is re-posted here,
             // not at the next fifteen-minute check, so it never says "blocking" over a list
             // that was just emptied.
@@ -210,7 +240,7 @@ class ChildAppsViewModel @Inject constructor(
                 if (!runCatching { sessionRepository.childDataMustNotBePublished() }
                         .getOrDefault(false)
                 ) {
-                    runCatching { childBlockRepository.publish(familyId, deviceId, childBlocked) }
+                    runCatching { childBlockRepository.publish(familyId, deviceId, next) }
                 }
             }
         }
@@ -224,6 +254,52 @@ class ChildAppsViewModel @Inject constructor(
      */
     fun startTunnel() {
         vpnController.rederiveSoon(com.tarek.tekanet.service.vpn.VpnController.Reason.CHILD_BLOCKS)
+    }
+
+    /**
+     * The home screen's own rule, run when this screen comes back to the front.
+     *
+     * A filter killed by the system stayed dead until someone opened the home screen: the
+     * list showed every app as cut and none of them was. Same rule as the home screen, from
+     * [com.tarek.tekanet.domain.FilterRule], so the two cannot drift apart.
+     */
+    fun startFilterIfNeeded() {
+        viewModelScope.launch {
+            val onWifi = runCatching { permissions.isOnWifi() }.getOrDefault(false)
+            val monthBytes = runCatching {
+                usageRepository.monthBytes(deviceId, usageCollector.monthKey())
+            }.getOrNull()
+            val live = runCatching { settingsRepository.cached(deviceId) }.getOrNull() ?: settings
+            // The blocks the tunnel would really hold: the child's own stops and the caps
+            // that have already run out. Not every app with a limit set - a limit that has
+            // not run out is not a block, and the policy turned each one into one.
+            val childBlocks = runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet())
+            // The same switch the tunnel reads: a cap that is switched off is not a block.
+            val capsOn = com.tarek.tekanet.domain.features.FeatureFlags
+                .isOn(live, com.tarek.tekanet.domain.features.FeatureId.APP_CAP)
+            val capBlocks = if (capsOn) {
+                runCatching { preferences.perAppBlockedApps() }.getOrDefault(emptySet())
+            } else {
+                emptySet()
+            }
+            val enforcing = com.tarek.tekanet.service.vpn.EnforcementNow.isEnforcing(
+                settings = live,
+                rules = childBlocks + capBlocks,
+                monthBytes = monthBytes,
+                nowMillis = com.tarek.tekanet.core.TrustedClock.now(),
+            )
+            _state.update {
+                it.copy(onWifi = onWifi, enforcing = enforcing, capStopped = capBlocks.size)
+            }
+            if (com.tarek.tekanet.domain.FilterRule.shouldStart(
+                    vpnActive = _state.value.tunnelUp,
+                    hasBlocks = enforcing,
+                    onWifi = onWifi,
+                )
+            ) {
+                startTunnel()
+            }
+        }
     }
 
     /** Reads the installed list again after a failed read. */
@@ -282,6 +358,7 @@ class ChildAppsViewModel @Inject constructor(
             it.copy(
                 tiles = tiles,
                 blockedCount = blockedCount,
+
                 appsReadFailed = appsReadFailed,
                 todayMeasured = todayMeasured,
             )

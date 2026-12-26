@@ -35,15 +35,39 @@ import com.tarek.tekanet.ui.components.SecondaryButton
  */
 @Composable
 fun AppLockScreen(
-    onUnlocked: () -> Unit,
     viewModel: AppLockViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    if (state.unlocked) {
-        onUnlocked()
-        return
-    }
+    // No "unlocked" branch here: this view model is held by the activity, so its own flag
+    // stayed true across a lock and the screen then drew nothing at all - a coloured empty
+    // page after unlocking and coming back. The caller decides, from AppLockState.
+    AppLockContent(
+        state = state,
+        onPasswordChange = viewModel::onPasswordChange,
+        onSubmit = viewModel::submit,
+        onStartRecovery = viewModel::startRecovery,
+        onSendRecoveryLink = viewModel::sendRecoveryLink,
+        onPastedLinkChange = viewModel::onPastedLinkChange,
+        onUsePastedLink = viewModel::usePastedLink,
+    )
+}
 
+/**
+ * The lock's body, drawn from a state rather than from a view model.
+ *
+ * Split out so the screen can be rendered and read without a phone, a Hilt graph or a
+ * password: the layout is the part that has to be looked at.
+ */
+@Composable
+fun AppLockContent(
+    state: AppLockViewModel.UiState,
+    onPasswordChange: (String) -> Unit = {},
+    onSubmit: () -> Unit = {},
+    onStartRecovery: () -> Unit = {},
+    onSendRecoveryLink: () -> Unit = {},
+    onPastedLinkChange: (String) -> Unit = {},
+    onUsePastedLink: () -> Unit = {},
+) {
     ScreenScaffold(
         title = stringResource(R.string.app_lock_title),
         subtitle = stringResource(R.string.app_lock_subtitle),
@@ -51,7 +75,7 @@ fun AppLockScreen(
         if (!state.recovering) {
             OutlinedTextField(
                 value = state.password,
-                onValueChange = viewModel::onPasswordChange,
+                onValueChange = onPasswordChange,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.app_lock_password)) },
                 singleLine = true,
@@ -68,7 +92,7 @@ fun AppLockScreen(
             state.error?.let { error -> NoticeCard(error.asString(), NoticeTone.Error) }
             PrimaryButton(
                 text = stringResource(R.string.app_lock_open),
-                onClick = viewModel::submit,
+                onClick = onSubmit,
                 enabled = state.password.isNotBlank(),
                 loading = state.checking,
             )
@@ -80,7 +104,7 @@ fun AppLockScreen(
             } else {
                 SecondaryButton(
                     text = stringResource(R.string.app_lock_forgot),
-                    onClick = viewModel::startRecovery,
+                    onClick = onStartRecovery,
                     enabled = !state.checking,
                 )
             }
@@ -91,16 +115,34 @@ fun AppLockScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             state.error?.let { error -> NoticeCard(error.asString(), NoticeTone.Error) }
-            if (state.recoverySent) {
-                NoticeCard(stringResource(R.string.app_lock_recovery_sent), NoticeTone.Info)
-            }
             PrimaryButton(
                 text = stringResource(R.string.app_lock_recovery_send),
-                onClick = viewModel::sendRecoveryLink,
+                onClick = onSendRecoveryLink,
                 enabled = state.canSendLinks && !state.recoverySent,
                 loading = state.checking,
             )
-            NoticeCard(stringResource(R.string.app_lock_recovery_note), NoticeTone.Info)
+            if (state.recoverySent) {
+                NoticeCard(stringResource(R.string.app_lock_recovery_sent), NoticeTone.Info)
+                // Only once a mail is actually on its way: before that there is no link to
+                // paste, and a box that does nothing is worse than no box. Android 12 opens
+                // an unverified https link in the browser, so the app never sees the code;
+                // pasting it here is the way back that needs no console change.
+                NoticeCard(stringResource(R.string.app_lock_recovery_note), NoticeTone.Info)
+                OutlinedTextField(
+                    value = state.pastedLink,
+                    onValueChange = onPastedLinkChange,
+                    label = { Text(stringResource(R.string.app_lock_link_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.checking,
+                )
+                PrimaryButton(
+                    text = stringResource(R.string.app_lock_link_use),
+                    onClick = onUsePastedLink,
+                    enabled = state.pastedLink.isNotBlank() && !state.checking,
+                    loading = state.checking,
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
     }

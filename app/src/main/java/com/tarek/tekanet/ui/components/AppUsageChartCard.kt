@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.components
 
+import com.tarek.tekanet.core.asString
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,7 +44,7 @@ fun AppUsageChartCard(
         }
     }
     Text(
-        text = Size.format(total),
+        text = Size.format(total).asString(),
         style = MaterialTheme.typography.headlineMedium,
         color = MaterialTheme.colorScheme.onSurface,
     )

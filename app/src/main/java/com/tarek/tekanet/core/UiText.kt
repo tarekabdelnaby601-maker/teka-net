@@ -16,6 +16,14 @@ sealed interface UiText {
     data class Raw(val value: String) : UiText
 }
 
+/** The same text outside a composition: alerts and notifications carry plain strings. */
+fun UiText.resolve(context: android.content.Context): String = when (this) {
+    is UiText.Res ->
+        if (args.isEmpty()) context.getString(id) else context.getString(id, *args.toTypedArray())
+    is UiText.Plural -> context.resources.getQuantityString(id, count, count)
+    is UiText.Raw -> value
+}
+
 @Composable
 fun UiText.asString(): String = when (this) {
     is UiText.Res -> if (args.isEmpty()) stringResource(id) else stringResource(id, *args.toTypedArray())

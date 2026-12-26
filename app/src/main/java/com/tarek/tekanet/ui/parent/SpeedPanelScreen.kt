@@ -113,7 +113,7 @@ fun SpeedPanelScreen(
                         device.mbps != null -> stringResource(
                             R.string.speed_panel_connected,
                             connectedTime(device.connectedSeconds),
-                            Size.format(device.bytes),
+                            Size.format(device.bytes).asString(),
                         )
                         // A failed read is not a fact about the child's phone.
                         device.readFailed -> stringResource(R.string.speed_panel_read_failed)

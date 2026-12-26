@@ -32,6 +32,7 @@ class SettingsViewModel @Inject constructor(
     private val preferences: com.tarek.tekanet.data.local.AppPreferences,
     private val emailLinks: com.tarek.tekanet.data.repository.EmailLinkReceiver,
     private val familyRepository: com.tarek.tekanet.data.remote.FamilyRepository,
+    private val appLockState: com.tarek.tekanet.data.repository.AppLockState,
 ) : ViewModel() {
 
     data class UiState(
@@ -120,9 +121,16 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null, emailNotice = null) }
-            val sending = runCatching {
-                if (current.linked) auth.verifyBeforeChangeEmail(address) else auth.sendLinkMail(address)
+            if (current.linked) {
+                // Changing the address is a different Firebase operation, and this app has
+                // no path that completes it: the link came back as a sign-in link and was
+                // refused. Sending it from here was a button that always ended in failure.
+                _state.update {
+                    it.copy(emailNotice = UiText.Res(R.string.settings_email_change_on_web))
+                }
+                return@launch
             }
+            val sending = runCatching { auth.sendLinkMail(address) }
             if (sending.isSuccess) {
                 runCatching { emailLinks.remember(EmailLinkPurpose.LINK, address) }
             }
@@ -135,7 +143,7 @@ class SettingsViewModel @Inject constructor(
                         onSuccess = { UiText.Res(R.string.settings_email_link_sent) },
                         // The real reason, not "try again": the usual one is a console
                         // switch, and he cannot guess that from a generic line.
-                        onFailure = { UiText.Raw(emailLinks.describe(it)) },
+                        onFailure = { emailLinks.describe(it) },
                     ),
                 )
             }
@@ -162,6 +170,14 @@ class SettingsViewModel @Inject constructor(
      */
     fun resetRole() {
         viewModelScope.launch {
+            // The role is checked here, before anything is written, not only by the
+            // screen that shows the row: this wipes the phone's pairing, and a child's
+            // phone reaching this panel must not be able to do it.
+            val parent = runCatching { sessionRepository.current().isParent }.getOrDefault(false)
+            if (!parent) {
+                _state.update { it.copy(error = UiText.Res(R.string.settings_parent_only)) }
+                return@launch
+            }
             _state.update { it.copy(busy = true, error = null) }
             runCatching { scheduler.stop() }
             runCatching { sessionRepository.clearLocalState() }
@@ -209,7 +225,12 @@ class SettingsViewModel @Inject constructor(
     fun setAppLock(password: String) {
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }
-            val saved = runCatching { pinRepository.setAppLock(password) }
+            val saved = runCatching {
+                pinRepository.setAppLock(password)
+                // The session he is in is already his: without this the gate saw a password
+                // appear and covered the settings he had just used.
+                appLockState.unlock()
+            }
             _state.update {
                 it.copy(
                     busy = false,

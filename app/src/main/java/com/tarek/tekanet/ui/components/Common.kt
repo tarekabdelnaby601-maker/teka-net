@@ -63,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tarek.tekanet.R
@@ -120,7 +121,8 @@ fun AskForNotificationPermission(
             // The dialog pauses the activity, and the parent's re-lock fires on pause: the
             // graph popped to the code screen while the dialog was still up, so the parent
             // typed the code, saw the dashboard, got the dialog, and landed back on the
-            // code. The picker hold is the same guard the file picker uses.
+            // code. The caller raises its own hold for the dialog, separate from the file
+            // picker's, and the app locks again as soon as it resumes.
             onOpen()
             launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -183,10 +185,26 @@ fun ScreenScaffold(
                 }
                 if (subtitle != null) {
                     Spacer(Modifier.height(6.dp))
+                    // A family name is whatever the parent typed. One line, and if it is
+                    // wider than the phone it ends in an ellipsis rather than being cut
+                    // mid-word: a name that stops at "بيت حسّي" reads as a different name.
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth(),
+                        // 15/600, not 13.5/400: at the smaller size the dot of ن sits
+                        // on the shoulder of the ي and the name reads as if it carried a
+                        // shadda. One step up and one weight heavier separates them.
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = androidx.compose.ui.unit.TextUnit(
+                                15f,
+                                androidx.compose.ui.unit.TextUnitType.Sp,
+                            ),
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(Modifier.height(18.dp))
@@ -322,27 +340,38 @@ fun PrimaryButton(
             .heightIn(min = 56.dp)
             .pressScale(interaction)
             .shadow(
-                elevation = elevation,
+                // No lift while disabled: a shadow under a dead button is what made it
+                // read as live with grey text on it.
+                elevation = if (enabled && !loading) elevation else 0.dp,
                 shape = shape,
                 ambientColor = if (dark) Mint else Color.Black,
                 spotColor = if (dark) Mint else Color.Black,
             )
             .clip(shape)
             .drawBehind {
-                drawRect(
-                    Brush.linearGradient(
-                        colors = listOf(MintBright, MintDeep),
-                        start = Offset(0f, 0f),
-                        end = Offset(size.width * 0.3f, size.height),
-                    ),
-                )
-                drawRect(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-                        startY = 0f,
-                        endY = size.height * 0.45f,
-                    ),
-                )
+                if (enabled && !loading) {
+                    drawRect(
+                        Brush.linearGradient(
+                            colors = listOf(MintBright, MintDeep),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width * 0.3f, size.height),
+                        ),
+                    )
+                    drawRect(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                            startY = 0f,
+                            endY = size.height * 0.45f,
+                        ),
+                    )
+                } else {
+                    // A flat, faded surface, not the live gradient with grey text on it:
+                    // the two read the same at a glance, so "disabled" was invisible.
+                    drawRect(
+                        if (dark) Color.White.copy(alpha = 0.07f)
+                        else Color(0xFF0A3C36).copy(alpha = 0.09f),
+                    )
+                }
             }
             .clickable(
                 interactionSource = interaction,
@@ -365,7 +394,13 @@ fun PrimaryButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (enabled) Color(0xFF04231D) else Color(0xFF04231D).copy(alpha = 0.5f),
+                color = if (enabled && !loading) {
+                    Color(0xFF04231D)
+                } else if (dark) {
+                    Color(0xFF7FA8A1)
+                } else {
+                    Color(0xFF5B7A75)
+                },
             )
         }
     }

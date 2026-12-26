@@ -26,9 +26,6 @@ object TrustedClock {
     @Volatile
     private var elapsedAtServer: Long = 0L
 
-    @Volatile
-    private var deviceClockUntrusted: Boolean = false
-
     /** Newest stored day key, so a clock moved back can never rewrite a day. */
     @Volatile
     private var newestStoredDay: String = ""
@@ -145,7 +142,6 @@ object TrustedClock {
             }
             persist()
         }
-        deviceClockUntrusted = kotlin.math.abs(device - now()) > UNTRUSTED_SKEW_MILLIS
     }
 
     /**

@@ -38,7 +38,9 @@ class AppInventoryPublisher @Inject constructor(
     suspend fun publishIfDue(today: UsageDay?) {
         val session = sessionRepository.current()
         val familyId = session.familyId ?: return
-        if (familyId.isBlank() || session.role != DeviceRole.CHILD) return
+        // The preview is not the role: publishing from a parent phone put its own app list
+        // on its own device record.
+        if (familyId.isBlank() || !sessionRepository.isReallyChild()) return
 
         // The installed list is a PackageManager query over every app on the phone, and it
         // ran on every fifteen-minute sync for a list that changes a few times a month. It

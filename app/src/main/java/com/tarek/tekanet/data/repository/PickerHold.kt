@@ -4,16 +4,30 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * True while a system picker is open on top of the parent's screen.
+ * Something is up that the parent's code lock must not interrupt.
  *
- * The picker pauses the activity, the parent's re-lock fires on pause, and the graph pops
- * to the lock screen, which takes the screen that is waiting for the result out of
- * composition. The result then arrives at nobody: the picked APK was lost and the parent
- * landed on the code screen with no explanation. The lock waits for the picker to close.
+ * Locking pops the whole graph, and the screen holding a picker's launcher or a system
+ * dialog goes with it: the picked file came back to nobody, and the permission dialog
+ * reappeared over the code screen. Two things hold the lock off, each with its own flag so
+ * one cannot clear the other: a publish picker, and the notification permission dialog.
+ * `MainActivity` locks again the moment the app resumes with either set, so the code is
+ * never skipped for longer than the thing that held it.
  */
 @Singleton
 class PickerHold @Inject constructor() {
 
+    /** A publish picker is open. */
     @Volatile
-    var open: Boolean = false
+    var picker: Boolean = false
+
+    /** The notification permission dialog is up. */
+    @Volatile
+    var dialog: Boolean = false
+
+    val open: Boolean get() = picker || dialog
+
+    fun clear() {
+        picker = false
+        dialog = false
+    }
 }

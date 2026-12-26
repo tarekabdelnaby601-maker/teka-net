@@ -12,8 +12,11 @@ import javax.inject.Singleton
  * Every per-app rule in this app is a package name: a block or a data limit.
  * When the app is uninstalled the name stays in the settings document, and the parent's
  * screens go on showing a rule for something that is not there. The tunnel filters those
- * names now, but a rule that cannot apply should not be stored at all, so this removes it
- * and reports one alert saying which rules went and why.
+ * names out, and this reports one alert saying which rules match nothing on the phone.
+ *
+ * It reports, it does not remove: the installed list is the child's own report, so a rule
+ * dropped because an app vanished for a day is a rule the child can delete by uninstalling,
+ * waiting for the next push and reinstalling. The parent gets the notice and decides.
  *
  * Only the parent phone runs this: the rules let only the parent write a device's
  * settings, and only the parent reads every device's list.
@@ -61,9 +64,11 @@ class BlockReconciler @Inject constructor(
             // parent gets one notice and decides, and the tunnel already ignores a rule
             // that matches nothing on the phone.
             runCatching {
-                if (!preferences.claimMarker("rulesNotSeen:${device.deviceId}:${today()}")) {
-                    return@forEach
-                }
+                // The notice goes first and the marker follows it, the rule this tree
+                // already follows in MonitoringService.reportOnce and UsageSyncWorker:
+                // claiming first marked the day done even when the alert never left.
+                val marker = "rulesNotSeen:${device.deviceId}:${today()}"
+                if (preferences.marker(marker) == "1") return@forEach
                 alertRepository.report(
                     familyId = familyId,
                     deviceId = device.deviceId,
@@ -74,6 +79,7 @@ class BlockReconciler @Inject constructor(
                     // never learned which rules had gone.
                     detail = gone.joinToString("، ") { labels[it] ?: it }.take(500),
                 )
+                preferences.claimMarker(marker)
             }.onSuccess { changed = true }
         }
         return changed

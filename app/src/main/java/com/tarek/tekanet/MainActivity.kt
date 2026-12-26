@@ -6,6 +6,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.tarek.tekanet.core.DeepLinkRelay
@@ -42,6 +45,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var unlockState: com.tarek.tekanet.data.repository.ParentUnlockState
 
+    /** A publish picker is open: the lock waits, and comes back the moment the app does. */
     @Inject
     lateinit var pickerHold: com.tarek.tekanet.data.repository.PickerHold
 
@@ -100,29 +104,37 @@ class MainActivity : ComponentActivity() {
                             onDismissRequest = emailLinks::dismiss,
                             confirmButton = {
                                 androidx.compose.material3.TextButton(onClick = emailLinks::dismiss) {
-                                    androidx.compose.material3.Text("تمام")
+                                    androidx.compose.material3.Text(
+                                        androidx.compose.ui.res.stringResource(R.string.email_link_ok),
+                                    )
                                 }
                             },
                             title = {
                                 androidx.compose.material3.Text(
-                                    if (outcome.ok) "الإيميل" else "الرابط",
+                                    androidx.compose.ui.res.stringResource(
+                                        if (outcome.ok) R.string.email_link_title_ok
+                                        else R.string.email_link_title_failed,
+                                    ),
                                 )
                             },
-                            text = { androidx.compose.material3.Text(outcome.message) },
+                            text = {
+                                androidx.compose.material3.Text(
+                                    outcome.text(androidx.compose.ui.platform.LocalContext.current),
+                                )
+                            },
                         )
                     }
                     val appUnlocked by appLockState.unlocked.collectAsState()
                     androidx.compose.runtime.LaunchedEffect(Unit) {
-                        // The password lock is off from this build: one stored password used
-                        // to put a prompt in front of the whole app, and it is cleared here
-                        // once so nobody is asked for a password they set months ago. The
-                        // switch in the settings still sets a new one, and that one works.
-                        val migration = getSharedPreferences("lock-migration", MODE_PRIVATE)
-                        if (!migration.getBoolean("app-lock-cleared", false)) {
-                            runCatching { pinRepository.clearAppLock() }
-                            migration.edit().putBoolean("app-lock-cleared", true).apply()
+                        // Followed, never cleared: an update must not open a lock the parent
+                        // set, and a password switched on while this composition is alive
+                        // has to close the app at once. Read once, the gate remembered "off"
+                        // and left the app open to anyone until the next relaunch.
+                        runCatching {
+                            pinRepository.appLockEnabled.collect { on -> appLockOn = on }
+                        }.onFailure {
+                            appLockOn = runCatching { pinRepository.hasAppLock() }.getOrDefault(false)
                         }
-                        appLockOn = runCatching { pinRepository.hasAppLock() }.getOrDefault(false)
                     }
                     // A link mail that cleared the lock has to take effect on this screen
                     // too: the read above happens once, so a lock cleared while the
@@ -140,6 +152,23 @@ class MainActivity : ComponentActivity() {
                     // The parent's own phone is never gated: it is the only phone that can
                     // publish a fix, so locking it out would leave the family stuck.
                     var isParent by remember { mutableStateOf(false) }
+                    // No code, no lock: the switch in settings decides, and with it off the
+                    // dashboard has to open like any other screen.
+                    // One source, read here and followed by the gate and the graph. A code
+                    // set in settings mid-session has to start locking, and one cleared
+                    // there has to stop, so this is re-read on every return.
+                    val codeSet by unlockState.hasCode.collectAsState()
+                    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                        // The read is a suspend call, and this effect is not a coroutine
+                        // scope. A cancelled scope leaves the answer unknown, which counts
+                        // as "a code is set": the lock screen opens by itself when there is
+                        // none, so the worst case is a short flash, never an open dashboard.
+                        lifecycleScope.launch {
+                            runCatching { pinRepository.hasPin() }
+                                .onSuccess { unlockState.setHasCode(it) }
+                        }
+                        onPauseOrDispose { }
+                    }
 
                     androidx.compose.runtime.LaunchedEffect(Unit) {
                         // Followed, not read once: a parent who creates the family and
@@ -157,34 +186,59 @@ class MainActivity : ComponentActivity() {
 
                     if (appLockOn == null) {
                         com.tarek.tekanet.ui.components.LoadingScreen()
-                    } else if (appLockOn == true && !appUnlocked) {
-                        // Before the update gate and before the graph: nothing behind this
-                        // can be seen, tapped or read off the recents thumbnail.
-                        com.tarek.tekanet.ui.lock.AppLockScreen(onUnlocked = {})
-                    } else if (update.required && !isParent) {
-                        // Coming back from the installer has to re-read the installed
-                        // version, or a download that succeeded and an install that did
-                        // nothing left the phone on this screen with a dead button.
-                        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-                            updater.refreshPermission()
-                            onPauseOrDispose { }
-                        }
-                        ForcedUpdateScreen(
-                            state = update,
-                            onDownload = updater::download,
-                            onInstall = { updater.install() },
-                            onOpenSettings = updater::openInstallSettings,
-                            onEscape = updater::bypassGate,
-                        )
                     } else {
-                        // The pending route is handed to the graph, which applies it only
-                        // after the gate resolves. Pushing it here put the report on top of
-                        // the lock screen for a locked parent phone.
-                        AppNavHost(
-                            parentUnlocked = parentUnlocked,
-                            pendingRoute = pendingRoute.value,
-                            onRouteConsumed = { pendingRoute.value = null },
-                        )
+                        // The graph stays composed under the app lock, and the lock is drawn
+                        // over it. Replacing the graph with the lock tore down the screen
+                        // waiting for a file picker or a permission dialog, and the result
+                        // came back to nobody - which is why the lock used to be skipped
+                        // while a picker was open, and then never came back at all.
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                            if (update.required && !isParent) {
+                                // Coming back from the installer has to re-read the installed
+                                // version, or a download that succeeded and an install that did
+                                // nothing left the phone on this screen with a dead button.
+                                androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                                    updater.refreshPermission()
+                                    onPauseOrDispose { }
+                                }
+                                ForcedUpdateScreen(
+                                    state = update,
+                                    onDownload = updater::download,
+                                    onInstall = { updater.install() },
+                                    onOpenSettings = updater::openInstallSettings,
+                                    onEscape = updater::bypassGate,
+                                )
+                            } else {
+                                // The pending route is handed to the graph, which applies it
+                                // only after the gate resolves. Pushing it here put the report
+                                // on top of the lock screen for a locked parent phone.
+                                AppNavHost(
+                                    parentUnlocked = parentUnlocked,
+                                    // Unknown counts as set: locking a phone whose code
+                                    // could not be read is the safe half of the doubt.
+                                    codeSet = codeSet != false,
+                                    // The lock follows the role, not a list of routes: a
+                                    // screen added later on the parent's side was unlocked
+                                    // until someone remembered to list it (the self test was).
+                                    parentSession = isParent,
+                                    pendingRoute = pendingRoute.value,
+                                    onRouteConsumed = { pendingRoute.value = null },
+                                )
+                            }
+                            if (appLockOn == true && !appUnlocked) {
+                                // Nothing behind this can be seen, tapped or read off the
+                                // recents thumbnail: the overlay covers the screen and takes
+                                // the taps, while the graph underneath stays alive.
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.background)
+                                        .pointerInput(Unit) { detectTapGestures { } },
+                                ) {
+                                    com.tarek.tekanet.ui.lock.AppLockScreen()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -205,10 +259,43 @@ class MainActivity : ComponentActivity() {
      */
     override fun onPause() {
         super.onPause()
-        // Not while a picker is open: locking would pop the graph and destroy the screen
-        // that is waiting for the picked file, and the file would come back to nobody.
-        if (pickerHold.open) return
-        runCatching { unlockState.lock() }
+        // A picker that is open keeps the graph: locking would pop the screen that is
+        // waiting for the picked file, and the file would come back to nobody. It must not
+        // keep the app unlocked: returning here skipped the lock AND the app-lock clear, so
+        // leaving the app with the picker or a permission dialog open left it open to
+        // whoever picked the phone up.
+        // The publish picker is the one thing that holds the lock off: locking pops the
+        // graph, and the screen holding the picker's launcher goes with it, so the picked
+        // file came back to nobody. Every other pause locks.
+        // Synchronous, and from the answer already read: no coroutine that onDestroy can
+        // cancel, and no second read racing the first. Locking a phone with no code costs
+        // nothing - the gate skips the lock screen when none is set.
+        // Read from the one source, synchronously, and never from a local copy that could be
+        // a resume behind: unknown (null) counts as set, because locking a phone with no code
+        // costs nothing - the gate skips the lock screen when none is set.
+        if (!pickerHold.open && unlockState.hasCode.value != false) runCatching { unlockState.lock() }
+        // The app's own password lock closes on every pause, picker or not. It was only ever
+        // cleared by the mail, so a phone left in the recents list stayed open to anyone who
+        // picked it up.
+        lifecycleScope.launch {
+            runCatching {
+                if (pinRepository.hasAppLock()) appLockState.clear()
+            }
+        }
+    }
+
+    /**
+     * Coming back with the hold set locks now.
+     *
+     * The hold used to be cleared here and nothing else: the code was skipped for the
+     * picker and never asked for again until the process died.
+     */
+    override fun onResume() {
+        super.onResume()
+        if (pickerHold.open) {
+            pickerHold.clear()
+            runCatching { unlockState.lock() }
+        }
     }
 
     companion object {

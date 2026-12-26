@@ -165,18 +165,38 @@ class SyncManager @Inject constructor(
         // One whole-day aggregation per finished day, not one per fifteen-minute check.
         val settled = "finalized:${date}"
         if (preferences.marker(settled) == "1") return
-        val read = usageCollector.collectPastDay(deviceId, from, to)
-        val fresh = read.day ?: return
+        // keepTrailingBucket = false: the bucket that straddles midnight is counted in the
+        // day it ends in, not in this one. Left true it was counted here and again in the
+        // next day's head bucket, so a month read higher than the sum of its days and the
+        // child was cut before the quota was really gone.
+        val read = usageCollector.collectPastDay(deviceId, from, to, keepTrailingBucket = false)
+        val fresh = read.day
+        if (fresh == null) {
+            // No buckets at all: the phone was off or the system aged them out. The day is
+            // still finished, and without the marker it was read again every fifteen
+            // minutes for ever.
+            if (read.windowClosed) preferences.setMarker(settled, "1")
+            return
+        }
         // A failed read is not an absent row: null here means "no row yet" and the day is
         // then written as-is, so a transient Room failure could lower a finished day.
         val storedRead = runCatching { usageRepository.storedDayBytesOrThrow(deviceId, date.toString()) }
         if (storedRead.isFailure) return
         val stored = storedRead.getOrNull()
-        if (stored != null && stored >= fresh.wifiBytes) {
-            // Nothing new to write, but the day is only settled once the bucket that
-            // straddles midnight has closed: before that it is still filling.
-            if (read.windowClosed) preferences.setMarker(settled, "1")
-            return
+        // A closed window is the final word: the live row may still hold the straddling
+        // bucket, so it is replaced rather than max-ed. While the window is open, max keeps
+        // a day from shrinking between reads.
+        when (com.tarek.tekanet.domain.DaySettle.decide(read.windowClosed, stored, fresh.wifiBytes)) {
+            com.tarek.tekanet.domain.DaySettle.Action.REPLACE -> {
+                if (stored == null || stored != fresh.wifiBytes) usageRepository.replaceClosedDay(fresh)
+                // A closed window is the final word, and the only place the marker is set.
+                preferences.setMarker(settled, "1")
+                return
+            }
+            // The window is open here, so the day is not settled yet: the bucket that
+            // straddles midnight is still filling and this runs again after it closes.
+            com.tarek.tekanet.domain.DaySettle.Action.KEEP -> return
+            com.tarek.tekanet.domain.DaySettle.Action.REPAIR -> Unit
         }
         // max, never replace: an earlier read of the same day can hold bytes the system has
         // since rolled up differently, and a day may only grow.
@@ -186,11 +206,12 @@ class SyncManager @Inject constructor(
         // bucket straddling midnight was still filling. Yesterday was then frozen at what it
         // held at 00:0x, and today dropped that whole bucket because it starts before
         // today: the rest of the seam was counted in neither day, every day.
-        if (read.windowClosed) preferences.setMarker(settled, "1")
         // The repair used to stop at the phone. The family's copy kept the short number, so
         // the parent's day detail, the report and the shared image all read low while the
         // phone's own total was right. Only the number is pushed: a full set would replace
         // that day's app rows with the empty list a finished day carries.
+        // No marker here: the only path that reaches it has an open window, and the closed
+        // one returned above. It was set here and could never run.
         val session = runCatching { sessionRepository.current() }.getOrNull()
         val familyId = session?.familyId.orEmpty()
         if (familyId.isNotBlank() && session?.deviceId == deviceId) {
@@ -217,48 +238,60 @@ class SyncManager @Inject constructor(
      * and a child who force-stopped on the first of the month escaped the quota for the
      * rest of it.
      *
-     * Bounded: the current month, and at most [MAX_FILL_DAYS] days in one run. A phone that
-     * is up to date does no query at all here.
+     * Bounded: from the first missing day, which may be the tail of last month, and at most
+     * [MAX_FILL_DAYS] days in one run. [FILL_MAX_AGE_DAYS] is the real ceiling on how far
+     * back a day can still be read - past it the system's counters are gone - so
+     * [MAX_FILL_DAYS] only caps the walk, not the age. A phone that is up to date does no
+     * per-day work at all here.
      */
     private suspend fun fillMissingDays(deviceId: String): List<UsageDay> {
         val filledDays = mutableListOf<UsageDay>()
         if (deviceId.isBlank()) return filledDays
         val today = usageCollector.todayKey()
-        val latest = usageRepository.latestDate(deviceId)
-        if (latest != null && latest >= today) return filledDays
         val todayDate = runCatching { java.time.LocalDate.parse(today) }.getOrNull() ?: return filledDays
-        val startDate = runCatching {
-            val monthStart = todayDate.withDayOfMonth(1)
-            val afterLatest = latest?.let { java.time.LocalDate.parse(it).plusDays(1) }
-            // LocalDate is Comparable<ChronoLocalDate>, not Comparable<LocalDate>, so
-            // maxOf(a, b) would not compile here; a plain comparison does.
-            if (afterLatest != null && afterLatest > monthStart) afterLatest else monthStart
+        // The days that are actually missing, read from the rows this phone has - not
+        // "everything after the latest row". A gap in the middle of the month (the app was
+        // stopped, the phone was off, no Wi-Fi) was never filled: the walk started after
+        // the newest row, found nothing to do, and the month stayed short.
+        //
+        // The walk starts at the earliest gap, which on the 2nd of a month is often the
+        // tail of the month before: a phone that stopped reporting on the 28th left the
+        // 29th to the 31st unmeasured for ever, because the window always began on the 1st.
+        val lookback = todayDate.minusDays(MAX_FILL_DAYS.toLong()).toString()
+        val stored = runCatching {
+            usageRepository.storedDatesSince(deviceId, lookback).toSet()
         }.getOrNull() ?: return filledDays
+        // Today is excluded, and the walk starts at the earliest gap - which on the 2nd of a
+        // month is often the tail of the month before. Both rules live in the pure object so
+        // they can be tested at the midnight seam.
+        val missing = com.tarek.tekanet.domain.DaySettle
+            .missingDays(todayDate, stored, MAX_FILL_DAYS)
+        if (missing.isEmpty()) return filledDays
 
         val zone = java.time.ZoneId.systemDefault()
         // The system keeps its buckets for about a week. Past that a read returns nothing,
         // and an explicit zero row for a day nobody can measure is worse than no row.
         val oldest = todayDate.minusDays(FILL_MAX_AGE_DAYS)
-        var date = if (startDate < oldest) oldest else startDate
         var filled = 0
-        while (date < todayDate && filled < MAX_FILL_DAYS) {
+        for (candidate in missing) {
+            if (filled >= MAX_FILL_DAYS) break
+            if (candidate.isBefore(oldest)) continue
+            var date: java.time.LocalDate = candidate
             val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
             val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             // Three outcomes, not two: a day with no buckets at all (the phone was off, or
             // the system has aged the data out) is skipped, and a failed read stops the
             // fill. Treated as one, a single empty day aborted the whole fill and every
             // later day with real bytes stayed missing from the month for the rest of it.
-            val read = usageCollector.collectPastDay(deviceId, from, to)
+            val read = usageCollector.collectPastDay(deviceId, from, to, keepTrailingBucket = false)
             val day = read.day
             if (day == null) {
                 if (!read.windowClosed) return filledDays
-                date = date.plusDays(1)
                 filled++
                 continue
             }
             usageRepository.cache(day)
             filledDays += day
-            date = date.plusDays(1)
             filled++
         }
         return filledDays
@@ -269,7 +302,11 @@ class SyncManager @Inject constructor(
         runCatching { preferences.marker("lastCheckDone")?.toLongOrNull() }.getOrNull() ?: 0L
 
     private companion object {
-        /** One month is the most that can be missing and still matter to the quota. */
+        /**
+         * How many days one run may walk over. The age of a day is capped by
+         * [FILL_MAX_AGE_DAYS], which is what the system's counters still hold; this only
+         * stops a phone with months of holes from doing a long walk in one go.
+         */
         const val MAX_FILL_DAYS = 35
 
         /** Older than this the system's own counters are gone, and a zero would be a lie. */

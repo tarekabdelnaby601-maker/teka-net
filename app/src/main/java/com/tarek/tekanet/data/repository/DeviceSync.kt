@@ -67,19 +67,24 @@ class DeviceSync @Inject constructor(
             // The month's number, written only when the read succeeded: a zero from a
             // failed read told the parent the child had used nothing this month.
             *runCatching {
-                val month = usageRepository.monthBytes(deviceId, monthKey())
+                // One key for the three reads below: read three times, a write that crossed
+                // midnight put last month's bytes under this month's key with zero days
+                // covered, and the dashboard dropped the device while the widget showed the
+                // old month.
+                val key = monthKey()
+                val month = usageRepository.monthBytes(deviceId, key)
                 if (month == null) {
                     emptyArray()
                 } else {
                     arrayOf<Pair<String, Any>>(
                         "monthBytes" to month,
-                        "monthKey" to monthKey(),
+                        "monthKey" to key,
                         // How many days of this month the phone actually has rows for. A
                         // month is a sum over the rows that exist, and without this the
                         // parent read a short month as a complete one.
                         // Skipped rather than published as 0 when the count failed: 0 beside
                         // a real monthBytes made every quota card blank the month.
-                        "monthDays" to usageRepository.daysCoveredOrThrow(deviceId, monthKey()),
+                        "monthDays" to usageRepository.daysCoveredOrThrow(deviceId, key),
                     )
                 }
             }.getOrDefault(emptyArray()),

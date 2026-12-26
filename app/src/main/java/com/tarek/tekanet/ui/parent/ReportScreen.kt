@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.parent
 
+import com.tarek.tekanet.core.asString
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -100,7 +101,7 @@ fun ReportScreen(
                     )
                     Text(
                         text = if (report.thisWeekMeasured) {
-                            Size.format(report.thisWeekBytes)
+                            Size.format(report.thisWeekBytes).asString()
                         } else {
                             stringResource(R.string.report_not_measured)
                         },
@@ -118,7 +119,7 @@ fun ReportScreen(
                     )
                     Text(
                         text = if (report.lastWeekMeasured) {
-                            Size.format(report.lastWeekBytes)
+                            Size.format(report.lastWeekBytes).asString()
                         } else {
                             stringResource(R.string.report_not_measured)
                         },
@@ -138,7 +139,7 @@ fun ReportScreen(
                         ) {
                             Text(app.label, style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                text = Size.format(app.totalBytes),
+                                text = Size.format(app.totalBytes).asString(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

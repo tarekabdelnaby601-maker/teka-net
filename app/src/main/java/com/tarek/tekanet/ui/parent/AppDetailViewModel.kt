@@ -267,8 +267,26 @@ class AppDetailViewModel @Inject constructor(
         }
     }
 
+    /** The keys this screen changed, so the save writes them and nothing else. */
+    private val touchedKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** One background save at a time: ON_PAUSE and ON_STOP both fire, and both wrote. */
+    private val backgroundSave = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun takeTouched(): Set<String> = synchronized(touchedKeys) { touchedKeys.toSet() }
+
+    /** Clears only the keys that were written, so an edit made meanwhile stays unsaved. */
+    private fun clearTouched(taken: Set<String>) = synchronized(touchedKeys) {
+        touchedKeys.removeAll(taken)
+    }
+
+
     fun edit(transform: (DeviceSettings) -> DeviceSettings) {
-        _state.update { it.copy(settings = transform(it.settings), saved = false, dirty = true) }
+        _state.update { current ->
+            val next = transform(current.settings)
+            touchedKeys.addAll(next.changedFrom(current.settings).keys)
+            current.copy(settings = next, saved = false, dirty = true)
+        }
     }
 
     /** Cut this app off the network entirely, whatever else is switched on. */
@@ -311,12 +329,61 @@ class AppDetailViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(saving = true, error = null) }
             try {
-                settingsRepository.write(familyId, deviceId, _state.value.settings)
-                commandRepository.send(familyId, deviceId, CommandType.RELOAD_SETTINGS)
-                _state.update { it.copy(saving = false, saved = true, dirty = false) }
+                // Only the keys this screen touched: its copy of the settings is from the
+                // moment it opened, and writing the whole of it put stale values back over
+                // whatever another screen changed in between.
+                val taken = takeTouched()
+                settingsRepository.write(
+                    familyId,
+                    deviceId,
+                    _state.value.settings,
+                    changedKeys = taken,
+                )
+                clearTouched(taken)
+                // Refused reload is not a failed save: the settings are written, and an
+                // exception here showed an error with the change already stored.
+                runCatching { commandRepository.send(familyId, deviceId, CommandType.RELOAD_SETTINGS) }
+                _state.update {
+                    it.copy(saving = false, saved = true, dirty = takeTouched().isNotEmpty())
+                }
                 onSaved?.invoke()
             } catch (error: Throwable) {
                 _state.update { it.copy(saving = false, error = error.toUiText()) }
+            }
+        }
+    }
+
+
+    /**
+     * Saves from a scope that outlives this view model.
+     *
+     * The app lock is drawn on pause, which cuts the graph and clears this view model with
+     * it, so a write launched on [viewModelScope] was cancelled by the very lock that
+     * arrived right after it: the switch went back to whatever the document said and the
+     * parent saw a change that had never been written.
+     */
+    fun saveFromBackground() {
+        if (!_state.value.settingsLoaded || !_state.value.dirty) return
+        val keys = takeTouched()
+        if (keys.isEmpty() || familyId.isBlank() || deviceId.isBlank()) return
+        // Pause and stop both call this, and the second call has nothing left to write.
+        if (!backgroundSave.compareAndSet(false, true)) return
+        val snapshot = _state.value.settings
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+        ).launch {
+            try {
+                runCatching {
+                    settingsRepository.write(familyId, deviceId, snapshot, changedKeys = keys)
+                }.onSuccess {
+                    clearTouched(keys)
+                    // Written is saved: the page must not keep offering to save it - but an
+                    // edit made while this write was in flight is still unsaved.
+                    _state.update { it.copy(saved = true, dirty = takeTouched().isNotEmpty()) }
+                    runCatching { commandRepository.send(familyId, deviceId, CommandType.RELOAD_SETTINGS) }
+                }
+            } finally {
+                backgroundSave.set(false)
             }
         }
     }

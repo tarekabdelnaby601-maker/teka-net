@@ -28,6 +28,8 @@ object AlertText {
             AlertKind.LIMIT_HALF -> context.getString(R.string.alert_limit_half, name, alert.detail)
             AlertKind.LIMIT_THREE_QUARTERS ->
                 context.getString(R.string.alert_limit_three_quarters, name, alert.detail)
+            AlertKind.LIMIT_NINETY ->
+                context.getString(R.string.alert_limit_ninety, name, alert.detail)
             AlertKind.APP_LIMIT_REACHED ->
                 if (nameInTitle) context.getString(R.string.alert_app_limit_plain, alert.detail)
                 else context.getString(R.string.alert_app_limit, name, alert.detail)

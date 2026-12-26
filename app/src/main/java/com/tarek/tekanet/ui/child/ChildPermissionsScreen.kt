@@ -1,6 +1,7 @@
 package com.tarek.tekanet.ui.child
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -127,13 +128,18 @@ private fun PermissionCard(
                 highlighted = required,
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             StatusDot(online = granted)
-            Spacer(Modifier.width(8.dp))
+            // The text takes the remaining width, so the dot stays beside it instead of
+            // being pushed to the far edge by a long sentence.
             Text(
                 text = reason,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
         if (!granted) {

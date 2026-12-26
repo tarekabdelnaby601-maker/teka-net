@@ -91,7 +91,7 @@ fun SelfTestScreen(
             SelfCheckGroup.entries.forEach { group ->
                 val groupRows = rows.filter { it.group == group }
                 if (groupRows.isEmpty()) return@forEach
-                SectionCard(title = group.title) {
+                SectionCard(title = stringResource(group.titleRes)) {
                     groupRows.forEach { row -> SelfCheckLine(row) }
                     if (group == SelfCheckGroup.VERSION && facts.isNotEmpty()) {
                         facts.forEach { fact ->
@@ -238,7 +238,8 @@ fun SelfTestScreen(
                             color = when (step.verdict) {
                                 com.tarek.tekanet.domain.selfcheck.LiveVerdict.FAILED ->
                                     MaterialTheme.colorScheme.error
-                                com.tarek.tekanet.domain.selfcheck.LiveVerdict.NEEDS_CONFIRMATION ->
+                                com.tarek.tekanet.domain.selfcheck.LiveVerdict.NEEDS_CONFIRMATION,
+                                com.tarek.tekanet.domain.selfcheck.LiveVerdict.NOT_APPLICABLE ->
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 else -> MaterialTheme.colorScheme.onSurface
                             },

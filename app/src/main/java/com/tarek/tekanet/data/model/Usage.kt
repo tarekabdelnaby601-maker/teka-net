@@ -108,4 +108,4 @@ fun UsageDay?.isCurrentToday(
 }
 
 /** Three syncs' worth. Past that the number is history, not today. */
-private const val STALE_AFTER_MILLIS = 3L * 60L * 60L * 1000L
+internal const val STALE_AFTER_MILLIS = 3L * 60L * 60L * 1000L

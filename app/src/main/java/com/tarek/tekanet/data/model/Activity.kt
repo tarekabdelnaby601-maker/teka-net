@@ -22,6 +22,7 @@ enum class AlertKind(val wire: String) {
     LIMIT_QUARTER("limitQuarter"),
     LIMIT_HALF("limitHalf"),
     LIMIT_THREE_QUARTERS("limitThreeQuarters"),
+    LIMIT_NINETY("limitNinety"),
     APP_LIMIT_REACHED("appLimitReached"),
     QUOTA_EXHAUSTED("quotaExhausted"),
     VPN_STOPPED("vpnStopped"),

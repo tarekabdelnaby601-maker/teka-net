@@ -50,6 +50,35 @@ class VpnState @Inject constructor() {
     private val _applied = MutableStateFlow(Applied())
     val applied: StateFlow<Applied> = _applied.asStateFlow()
 
+    /**
+     * The last derivation, with every input that produced it.
+     *
+     * A phone with a tunnel up and no rule to explain it could only report "the tunnel is
+     * up": the decision was computed inside the controller and never left it, so the field
+     * report could not say why. This is that decision, printed by the self test.
+     */
+    data class Decision(
+        val atMillis: Long,
+        val reason: String,
+        val active: Boolean,
+        val cutAll: Boolean,
+        val restricted: Boolean,
+        val blocked: Int,
+        val excluded: Int,
+        val foreground: String?,
+        val quotaExhausted: Boolean,
+        val nothingInFront: Boolean,
+        /** Null when the derivation stopped before the environment was read at all. */
+        val onWifi: Boolean?,
+    )
+
+    private val _decision = MutableStateFlow<Decision?>(null)
+    val decision: StateFlow<Decision?> = _decision.asStateFlow()
+
+    fun setDecision(decision: Decision) {
+        _decision.value = decision
+    }
+
     fun setApplied(applied: Applied) {
         _applied.value = applied
     }
