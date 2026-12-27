@@ -1,0 +1,247 @@
+# تكا نت: ملف البناء والريليز.
+#
+# الفكرة: تطبيق أندرويد عربي للتحكم في نت البيت (Wi-Fi بس). موبايل الأب يشوف استهلاك
+# أجهزة الأولاد ويحظر تطبيقات ويحدد باقة، وموبايل الطفل ينفذ بـ VPN محلي. البيانات على Firebase.
+#
+# طريقة الشغل: ارفع زيب المشروع "الكامل" في أول الـ repo على main. الملف ده بياخد أحدث زيب،
+# يمسح الملفات القديمة (ماعدا .git و .github)، يفكه، يبني التطبيقين ويوقعهم وينزل ريليز.
+# التغييرات بتتحفظ في الـ repo بعد نجاح البناء بس، والنسخ القديمة فاضلة في تاريخ git.
+#
+# التوقيع: نفس المفتاح دايمًا من GitHub Secrets
+# (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). ماتغيرهمش.
+# شرح أكتر لأي محادثة جديدة في HANDOFF.md.
+
+name: Build release APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+# A second push to the same branch cancels the run in flight: two runs signing at
+# once would race for the same release tag.
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Replace the old files with the newest uploaded zip
+        run: |
+          set -euo pipefail
+          ZIP=""; NEWEST=0
+          while IFS= read -r -d '' f; do
+            t=$(git log -1 --format=%ct -- "$f")
+            if [ "$t" -gt "$NEWEST" ]; then NEWEST=$t; ZIP=$f; fi
+          done < <(git -c core.quotepath=false ls-files -z -- '*.zip')
+          if [ -z "$ZIP" ]; then echo "No zip: building the files already in the repo"; exit 0; fi
+          echo "Using $ZIP" | tee -a "$GITHUB_STEP_SUMMARY"
+          X="$RUNNER_TEMP/unzipped"
+          unzip -q "$ZIP" -d "$X"
+          SETTINGS=$(find "$X" -name settings.gradle.kts -not -path '*/__MACOSX/*' -printf '%d %p\n' | sort -n | head -1 | cut -d' ' -f2-)
+          test -n "$SETTINGS" || { echo "::error::$ZIP is not the full project"; exit 1; }
+          ROOT=$(dirname "$SETTINGS")
+          for need in gradlew gradle/wrapper/gradle-wrapper.jar app/build.gradle.kts app/google-services.json; do
+            test -f "$ROOT/$need" || { echo "::error::$ZIP is missing $need"; exit 1; }
+          done
+          code() { grep -m1 'versionCode = ' "$1" | tr -dc '0-9'; }
+          if [ -f app/build.gradle.kts ] && [ "$(code "$ROOT/app/build.gradle.kts")" -lt "$(code app/build.gradle.kts)" ]; then
+            echo "::error::$ZIP is older than the version in the repo"; exit 1
+          fi
+          rm -rf "$ROOT/.github" "$ROOT/.git"
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github -exec rm -rf {} +
+          cp -a "$ROOT"/. .
+          chmod +x gradlew
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -qm "Unpack $ZIP"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up the Android SDK
+        run: |
+          set -euo pipefail
+          # The runner image already carries the SDK; only the pieces the build needs
+          # are installed, and only when they are missing. The setup-android action is
+          # not used: its default install of the 'tools' package fails on current
+          # command-line tools, and this tree needs nothing beyond platform 34 and
+          # build-tools 34.
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          SM=$(command -v sdkmanager || true)
+          if [ -z "$SM" ]; then
+            SM=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true)
+          fi
+          if [ -n "$SM" ]; then
+            yes | "$SM" --licenses >/dev/null 2>&1 || true
+            [ -d "$SDK/platforms/android-34" ] || yes | "$SM" "platforms;android-34" >/dev/null
+            [ -d "$SDK/build-tools/34.0.0" ] || yes | "$SM" "build-tools;34.0.0" >/dev/null
+          fi
+          ls "$SDK/build-tools" | sort -V | tail -3
+
+      - name: Read the version from the build file
+        id: version
+        run: |
+          set -euo pipefail
+          code=$(grep -m1 'versionCode = ' app/build.gradle.kts | tr -dc '0-9')
+          name=$(grep -m1 'versionName = ' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "Building Teka Net $name (versionCode $code), parent and child" >> "$GITHUB_STEP_SUMMARY"
+
+      # Two apps, one project: the parent package and the child package are separate
+      # installs, so each flavor is built and signed on its own. assembleRelease is
+      # ambiguous now that flavors exist.
+      - name: Build both release APKs
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleParentRelease assembleChildRelease
+
+      # Reports test failures without blocking the release.
+      - name: Run the unit tests
+        continue-on-error: true
+        run: ./gradlew --no-daemon testParentReleaseUnitTest testChildReleaseUnitTest
+
+      - name: Decode the release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          mkdir -p "$RUNNER_TEMP/keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/keystore/release.jks"
+
+      - name: Align and sign both flavors
+        id: sign
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
+          for FLAVOR in parent child; do
+            UNSIGNED=$(find "app/build/outputs/apk/${FLAVOR}/release" -maxdepth 1 -name '*.apk' | head -1)
+            test -n "$UNSIGNED"
+            OUT="$RUNNER_TEMP/tekanet-${VERSION_NAME}-${FLAVOR}.apk"
+            "$BT/zipalign" -p -f 4 "$UNSIGNED" "$RUNNER_TEMP/aligned-${FLAVOR}.apk"
+            "$BT/apksigner" sign \
+              --ks "$RUNNER_TEMP/keystore/release.jks" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "pass:$KEYSTORE_PASSWORD" \
+              --key-pass "pass:$KEY_PASSWORD" \
+              --out "$OUT" \
+              "$RUNNER_TEMP/aligned-${FLAVOR}.apk"
+            echo "${FLAVOR}_apk=$OUT" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Verify both signatures and packages
+        env:
+          PARENT_APK: ${{ steps.sign.outputs.parent_apk }}
+          CHILD_APK: ${{ steps.sign.outputs.child_apk }}
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
+          EXPECTED="bf9c182c9d07dca6966d428ee7e0f2eae08a9806cbef6afb1b2ec5265cfbd6bb"
+          echo "| Flavor | Package | Certificate SHA-256 | Size | md5 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          for PAIR in "parent|$PARENT_APK|com.tarek.tekanet" "child|$CHILD_APK|com.tarek.tekanet.child"; do
+            FLAVOR="${PAIR%%|*}"
+            REST="${PAIR#*|}"
+            APK="${REST%%|*}"
+            PKG="${REST##*|}"
+            GOT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1 | tr 'A-F' 'a-f' | tr -d ':')
+            if [ "$GOT" != "$EXPECTED" ]; then
+              echo "::error::$FLAVOR signed with the wrong key: $GOT"
+              exit 1
+            fi
+            FOUND=$("$BT/aapt2" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+            if [ "$FOUND" != "$PKG" ]; then
+              echo "::error::$FLAVOR package is '$FOUND', expected '$PKG'"
+              exit 1
+            fi
+            "$BT/apksigner" verify "$APK"
+            echo "| $FLAVOR | \`$FOUND\` | \`$GOT\` | $(stat -c %s "$APK") bytes | \`$(md5sum "$APK" | cut -d' ' -f1)\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # The release below is the delivery that matters; the artifact is a convenience.
+      # Artifact storage can be full on the account (it happened on the first run), and
+      # that must not stop the APK from reaching the release.
+      - name: Upload the APKs as artifacts
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: tekanet-${{ steps.version.outputs.name }}
+          path: |
+            ${{ steps.sign.outputs.parent_apk }}
+            ${{ steps.sign.outputs.child_apk }}
+          if-no-files-found: error
+
+      - name: Save the unpacked files to the repo
+        if: github.ref == 'refs/heads/main'
+        run: git push origin HEAD:main
+
+      - name: Publish the release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PARENT_APK: ${{ steps.sign.outputs.parent_apk }}
+          CHILD_APK: ${{ steps.sign.outputs.child_apk }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then TAG="$TAG-$GITHUB_RUN_ATTEMPT"; fi
+          BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"/build-tools/* | sort -V | tail -1)
+          {
+            echo "Teka Net $VERSION_NAME (versionCode $VERSION_CODE), both apps."
+            echo
+            echo "- Parent package: com.tarek.tekanet (name under the icon: تكا نت)"
+            echo "- Child package: com.tarek.tekanet.child (name under the icon: تكا نت - الطفل)"
+            echo "- Version: $VERSION_NAME ($VERSION_CODE)"
+            echo "- Built from commit $(git rev-parse HEAD) by run $GITHUB_RUN_NUMBER"
+            echo
+            echo "| Flavor | Package | Certificate SHA-256 | Size | md5 |"
+            echo "| --- | --- | --- | --- | --- |"
+            for PAIR in "parent|$PARENT_APK|com.tarek.tekanet" "child|$CHILD_APK|com.tarek.tekanet.child"; do
+              FLAVOR="${PAIR%%|*}"
+              REST="${PAIR#*|}"
+              APK="${REST%%|*}"
+              PKG="${REST##*|}"
+              CERT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1)
+              echo "| $FLAVOR | \`$PKG\` | $CERT | $(stat -c %s "$APK") bytes | \`$(md5sum "$APK" | cut -d' ' -f1)\` |"
+            done
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$PARENT_APK" "$CHILD_APK" \
+            --title "Teka Net build ${GITHUB_RUN_NUMBER}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --target "$(git rev-parse HEAD)" \
+            --latest
+          {
+            echo
+            echo "Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          } >> "$GITHUB_STEP_SUMMARY"
