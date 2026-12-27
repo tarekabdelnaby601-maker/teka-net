@@ -126,7 +126,22 @@ fun ReportScreen(
         if (ranked.isNotEmpty() && !state.readFailed) {
             val daily = ranked.sumOf { it.thisWeekBytes / it.thisWeekDayCount.coerceAtLeast(1) }
             val week = ranked.map { it.device.displayName to it.thisWeekBytes }
-            WeekHero(week.sumOf { it.second }, week.size)
+            // Daily averages of phones measured in both weeks, so missing days do not skew it.
+            val both = ranked.filter { it.lastWeekMeasured }
+            val nowDaily = both.sumOf { it.thisWeekBytes / it.thisWeekDayCount.coerceAtLeast(1) }
+            val oldDaily = both.sumOf { it.lastWeekBytes / it.lastWeekDayCount.coerceAtLeast(1) }
+            val change = if (oldDaily > 0L) ((nowDaily - oldDaily) * 100 / oldDaily).toInt() else null
+            WeekHero(week.sumOf { it.second }, week.size, change)
+            val monthStart = com.tarek.tekanet.domain.Dates.daysAgoKey(0).take(8) + "01"
+            val capped = state.reports.filter {
+                com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(it.device.settings) &&
+                    com.tarek.tekanet.domain.DailyQuota.monthLimitMb(it.device.settings) > 0
+            }
+            val remaining = capped.sumOf { report ->
+                val used = report.dayBytes.filterKeys { it >= monthStart }.values.sum()
+                (com.tarek.tekanet.domain.DailyQuota.monthLimitMb(report.device.settings) * 1_000_000L - used)
+                    .coerceAtLeast(0L)
+            }
             TwoDevicesCard(week)
             CategoryCard(ranked.map { it.categoryBytes })
             SavingsCard(
@@ -134,6 +149,7 @@ fun ReportScreen(
                 com.tarek.tekanet.data.model.AppCategory.entries.associateWith { category ->
                     ranked.sumOf { (it.categoryBytes[category] ?: 0L) / it.thisWeekDayCount.coerceAtLeast(1) }
                 },
+                remaining,
             )
             FamilyCalendar(state.reports.map { it.device.displayName to it.dayBytes })
             UpdatesCard(

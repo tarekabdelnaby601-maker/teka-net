@@ -40,7 +40,7 @@ fun ChoiceRow(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
 
 /** A projection for display only: nothing here limits any phone. */
 @Composable
-fun SavingsCard(dailyBytes: Long, categoryDaily: Map<com.tarek.tekanet.data.model.AppCategory, Long>) {
+fun SavingsCard(dailyBytes: Long, categoryDaily: Map<com.tarek.tekanet.data.model.AppCategory, Long>, remaining: Long) {
     var pick by remember { mutableStateOf(3) }
     var percent by remember { mutableStateOf(25f) }
     val categories = listOf(
@@ -75,6 +75,14 @@ fun SavingsCard(dailyBytes: Long, categoryDaily: Map<com.tarek.tekanet.data.mode
             stringResource(R.string.saver_new_daily, Size.format((dailyBytes - saved).coerceAtLeast(0L)).asString()),
             style = MaterialTheme.typography.bodySmall,
         )
+        val newDaily = dailyBytes - saved
+        if (remaining > 0L && saved > 0L && newDaily > 0L) {
+            val extraDays = remaining.toDouble() / newDaily - remaining.toDouble() / dailyBytes
+            Text(
+                stringResource(R.string.saver_extra_days, kotlin.math.round(extraDays).toInt()),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
         Text(stringResource(R.string.saver_note), style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -157,12 +165,22 @@ fun CategoryCard(perDevice: List<Map<com.tarek.tekanet.data.model.AppCategory, L
 
 /** This week for every measured phone together, on a hero card. */
 @Composable
-fun WeekHero(bytes: Long, devices: Int) {
+fun WeekHero(bytes: Long, devices: Int, change: Int?) {
     val white = androidx.compose.ui.graphics.Color.White
     Column(modifier = Modifier.fillMaxWidth().heroSurface(0L, 1L).padding(20.dp)) {
         Text(stringResource(R.string.report_this_week), style = MaterialTheme.typography.labelMedium, color = white)
         Text(Size.format(bytes).asString(), style = MaterialTheme.typography.headlineMedium, color = white)
         Text(stringResource(R.string.week_devices, devices), style = MaterialTheme.typography.bodySmall, color = white)
+        if (change != null) {
+            Text(
+                stringResource(
+                    if (change >= 0) R.string.week_more else R.string.week_less,
+                    kotlin.math.abs(change),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = white,
+            )
+        }
     }
 }
 

@@ -133,6 +133,7 @@ fun AppDetailScreen(
                 total = state.chartTotal,
                 points = state.chart,
             )
+            com.tarek.tekanet.ui.components.ChartStats(state.chart)
         }
 
         val blockedNow = packageName in settings.blockedApps

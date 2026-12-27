@@ -441,25 +441,18 @@ class MonitoringService : Service() {
 
     private fun reapplyForNetwork() {
         scope.launch {
+            // Read the counter at the change itself, so bytes fall on the right network.
+            runCatching { com.tarek.tekanet.service.vpn.HomeNetwork.sample(applicationContext) }
             // Connected time, counted from the same callback that follows the link: the
             // average speed panel divides bytes by this, and nothing else measures it.
-            runCatching { if (onWifi()) wifiTracker.onConnected() else wifiTracker.onDisconnected() }
+            runCatching { val atHome = onWifi() && com.tarek.tekanet.service.vpn.HomeNetwork.applies(
+                applicationContext,
+                currentSettings.homeSsid,
+            )
+            if (atHome) wifiTracker.onConnected() else wifiTracker.onDisconnected() }
             // The child's own blocks live in preferences, and a rejoin has to restore
             // them at once rather than at the next quarter-hour check.
             runCatching { refreshChildBlocks(currentSettings) }
-            runCatching {
-                val capped = currentSettings.perAppDataLimitsMb.keys
-                if (capped.isNotEmpty() &&
-                    com.tarek.tekanet.service.vpn.HomeNetwork.wanted(applicationContext).isNotBlank()
-                ) {
-                    syncManager.collectToday(capped.toSet(), fill = false)?.apps?.let { apps ->
-                        com.tarek.tekanet.service.vpn.HomeNetwork.markApps(
-                            applicationContext,
-                            apps.associate { it.packageName to it.wifiBytes },
-                        )
-                    }
-                }
-            }
             rederive()
         }
     }
@@ -548,6 +541,7 @@ class MonitoringService : Service() {
                     step { checkWhitelist(familyId, deviceId, settings, facts) }
                     if (due) step { checkQuotaCut(familyId, deviceId, settings, facts) }
                     step { ensureCutApplied(deviceId, settings) }
+                    step { reportUnsureNetwork(familyId, deviceId, settings) }
                 }
             }
             // The heartbeat is written here, after the work, and on a check that ran off
@@ -747,6 +741,7 @@ class MonitoringService : Service() {
             // screen is off, so without this the app that was in front kept its internet for
             // the whole period: start a download, lock the screen, keep going.
             var wasScreenOn = true
+            var lastNetwork: com.tarek.tekanet.service.vpn.HomeNetwork.Status? = null
             while (isActive) {
                 runCatching { com.tarek.tekanet.service.vpn.HomeNetwork.sample(applicationContext) }
                 // Only a change of the app in front can change what the tunnel allows, so
@@ -771,6 +766,30 @@ class MonitoringService : Service() {
                     }
                 }
                 wasScreenOn = screenOn
+                // The name can arrive after the connection, or go with the location switch.
+                val network = if (onWifi()) {
+                    runCatching {
+                        com.tarek.tekanet.service.vpn.HomeNetwork.status(
+                            applicationContext,
+                            currentSettings.homeSsid,
+                        )
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (network != lastNetwork) {
+                    lastNetwork = network
+                    // Marks where every app stood at this change, capped or not.
+                    runCatching {
+                        com.tarek.tekanet.service.vpn.HomeNetwork.sample(applicationContext)
+                        if (com.tarek.tekanet.service.vpn.HomeNetwork.wanted(applicationContext).isNotBlank()) {
+                            kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                                syncManager.collectToday(fill = false)
+                            }
+                        }
+                    }
+                    runCatching { vpnController.rederive(VpnController.Reason.SETTINGS) }
+                }
                 val following = screenOn && onWifi()
                 val sample = if (following) {
                     runCatching { usageCollector.foregroundPackageRecent() }.getOrNull()
@@ -793,6 +812,26 @@ class MonitoringService : Service() {
                 )
             }
             }
+        }
+    }
+
+    /** Nothing is enforced on a network that is not surely home, so the parent is told. */
+    private suspend fun reportUnsureNetwork(familyId: String, deviceId: String, settings: DeviceSettings) {
+        if (!onWifi()) return
+        val status = com.tarek.tekanet.service.vpn.HomeNetwork.status(applicationContext, settings.homeSsid)
+        if (status != com.tarek.tekanet.service.vpn.HomeNetwork.Status.UNKNOWN &&
+            status != com.tarek.tekanet.service.vpn.HomeNetwork.Status.STRANGE_ROUTER
+        ) {
+            return
+        }
+        reportOnce("netUnknown:${usageCollector.todayKey()}") {
+            alertRepository.report(
+                familyId,
+                deviceId,
+                sessionRepository.current().deviceLabel,
+                com.tarek.tekanet.data.model.AlertKind.OTHER,
+                "netUnknown",
+            )
         }
     }
 
@@ -1206,10 +1245,7 @@ class MonitoringService : Service() {
             }
             return
         }
-        val bytes = com.tarek.tekanet.service.vpn.HomeNetwork.markApps(
-            applicationContext,
-            apps.associate { it.packageName to it.wifiBytes },
-        )
+        val bytes = apps.associate { it.packageName to it.wifiBytes }
         val blocked = AppLimits.blocked(settings = settings, bytesByPackage = bytes)
         if (settings.perAppDataLimitsEnabled &&
             com.tarek.tekanet.domain.features.FeatureFlags

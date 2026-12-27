@@ -264,7 +264,7 @@ fun ChildHomeContent(
     ScreenScaffold(
         onRefresh = actions.onRefresh,
         title = stringResource(R.string.child_home_title),
-        subtitle = state.familyName.takeIf { it.isNotBlank() },
+        subtitle = state.deviceName.ifBlank { state.familyName }.takeIf { it.isNotBlank() },
         // The chosen design has two destinations on the child's side, home and apps,
         // with the same bar the parent's screens use.
         bottomBar = {

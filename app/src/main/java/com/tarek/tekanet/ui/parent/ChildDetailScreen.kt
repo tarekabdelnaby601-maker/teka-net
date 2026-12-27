@@ -314,13 +314,20 @@ fun ChildDetailContent(
                 }
                 Panel(palette = palette) {
                     var ssid by androidx.compose.runtime.remember(settings.homeSsid) {
-                        androidx.compose.runtime.mutableStateOf(settings.homeSsid)
+                        androidx.compose.runtime.mutableStateOf(com.tarek.tekanet.service.vpn.HomeNetwork.name(settings.homeSsid))
+                    }
+                    var marks by androidx.compose.runtime.remember(settings.homeSsid) {
+                        androidx.compose.runtime.mutableStateOf(com.tarek.tekanet.service.vpn.HomeNetwork.marks(settings.homeSsid))
                     }
                     Text(stringResource(R.string.home_net_title), style = com.tarek.tekanet.ui.theme.TekText.body)
                     Text(stringResource(R.string.home_net_parent_hint), style = com.tarek.tekanet.ui.theme.TekText.micro)
                     androidx.compose.material3.OutlinedTextField(
                         value = ssid,
-                        onValueChange = { ssid = it },
+                        onValueChange = {
+                            // Another name is another network: its marks are not this one's.
+                            if (it.trim() != ssid.trim()) marks = emptyList()
+                            ssid = it
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(stringResource(R.string.home_net_field)) },
@@ -332,11 +339,18 @@ fun ChildDetailContent(
                     val current = androidx.compose.runtime.remember(asked) {
                         com.tarek.tekanet.service.vpn.HomeNetwork.currentSsid(context)
                     }
+                    // Takes the name and router of the network this phone is on. Pressed again
+                    // on another extender of the same name, its mark is added.
+                    fun detect(found: String) {
+                        if (found != ssid.trim()) marks = emptyList()
+                        ssid = found
+                        com.tarek.tekanet.service.vpn.HomeNetwork.currentBssid(context)?.let { marks = (marks + it).distinct() }
+                    }
                     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
                         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
                     ) {
                         asked++
-                        com.tarek.tekanet.service.vpn.HomeNetwork.currentSsid(context)?.let { ssid = it }
+                        com.tarek.tekanet.service.vpn.HomeNetwork.currentSsid(context)?.let { detect(it) }
                     }
                     if (current != null && ssid.isNotBlank() && current != ssid.trim()) {
                         Text(
@@ -348,7 +362,7 @@ fun ChildDetailContent(
                         onClick = {
                             val now = com.tarek.tekanet.service.vpn.HomeNetwork.currentSsid(context)
                             if (now != null) {
-                                ssid = now
+                                detect(now)
                                 asked++
                             } else {
                                 askLocation.launch(
@@ -362,9 +376,15 @@ fun ChildDetailContent(
                     ) {
                         Text(stringResource(R.string.home_net_use_current))
                     }
+                    Text(
+                        stringResource(R.string.home_net_marks, marks.size),
+                        style = com.tarek.tekanet.ui.theme.TekText.micro,
+                    )
+                    com.tarek.tekanet.ui.child.NetworkTest(settings.homeSsid)
                     androidx.compose.material3.FilledTonalButton(
-                        enabled = state.settingsLoaded && ssid.trim() != settings.homeSsid,
-                        onClick = { actions.onHomeSsid(ssid) },
+                        // The router mark is required: a name alone can be copied.
+                        enabled = state.settingsLoaded && (ssid.isBlank() || marks.isNotEmpty()),
+                        onClick = { actions.onHomeSsid(com.tarek.tekanet.service.vpn.HomeNetwork.value(ssid, marks)) },
                     ) {
                         Text(stringResource(R.string.device_rename_save))
                     }

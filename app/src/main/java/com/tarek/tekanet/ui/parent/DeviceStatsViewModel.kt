@@ -18,6 +18,7 @@ import com.tarek.tekanet.data.repository.UsageRepository
 import com.tarek.tekanet.domain.Dates
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -118,6 +119,9 @@ class DeviceStatsViewModel @Inject constructor(
      */
     fun retry() {
         if (familyId.isBlank() || deviceId.isBlank()) return
+        // The chart and the calendar are one-off reads, so a refresh has to ask again.
+        loadHistory()
+        if (_state.value.rangeDays > 7 || _state.value.months != null) loadMonths()
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching { settingsRepository.read(familyId, deviceId) }
@@ -149,12 +153,16 @@ class DeviceStatsViewModel @Inject constructor(
         loadHistory()
     }
 
+    private var historyJob: kotlinx.coroutines.Job? = null
+
     private fun loadHistory() {
-        viewModelScope.launch {
+        historyJob?.cancel()
+        historyJob = viewModelScope.launch {
             val range = _state.value.rangeDays
             val read = runCatching {
                 usageRepository.fetchRecent(familyId, deviceId, range, Dates.daysAgoKey(range - 1))
             }
+            ensureActive()
             _state.update {
                 it.copy(
                     days = read.getOrDefault(emptyList()),

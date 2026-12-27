@@ -55,7 +55,12 @@ fun UpdateScreen(
         subtitle = stringResource(R.string.index_update_meta),
         onBack = onBack,
     ) {
-        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.update_publish_title))
+        com.tarek.tekanet.ui.components.CounterHero(
+            listOf(
+                androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_current) to com.tarek.tekanet.BuildConfig.VERSION_NAME,
+                androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_new) to (ownUpdate.available?.versionName?.takeIf { it.isNotBlank() } ?: "—"),
+            ),
+        )
         Panel(palette = palette) {
             Text(
                 text = stringResource(R.string.update_publish_body),

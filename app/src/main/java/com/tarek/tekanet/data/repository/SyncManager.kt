@@ -69,6 +69,8 @@ class SyncManager @Inject constructor(
         val familyId = session.familyId ?: return null
         if (familyId.isBlank()) return null
         val settings = runCatching { settingsRepository.cached(session.deviceId) }.getOrNull()
+        // Before any counting: this phone may never run the service that records the name.
+        settings?.let { usageCollector.rememberHome(it.homeSsid) }
         // The child's own blocks are part of the default too. Left out, the 15-minute
         // worker path re-collected today without them, cache() pruned those rows, and the
         // push replaced the family document's whole apps array - so an app the child had
@@ -413,7 +415,7 @@ class SyncManager @Inject constructor(
             // The day carries how long the phone was on Wi-Fi, so the parent's average
             // speed panel can divide these bytes by real connected time.
             // Fed from here too: on the controller's phone this is the only caller.
-            runCatching { wifiTracker.noteConnection(usageCollector.onWifiNow()) }
+            runCatching { wifiTracker.noteConnection(usageCollector.onHomeWifiNow(settings.homeSsid)) }
             val connected = runCatching { wifiTracker.secondsToday() }.getOrDefault(0L)
             // The widget cannot reach Firestore; it reads this number from the phone.
             runCatching {

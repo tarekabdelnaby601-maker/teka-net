@@ -184,7 +184,7 @@ service cloud.firestore {
                'usageAccessGranted', 'batteryOptimized', 'onWifi',
                'monthBytes', 'monthKey', 'vpnConsent', 'lastCheckAt',
                'manufacturer', 'androidRelease', 'notificationsGranted', 'monthDays',
-               'displayName'
+               'displayName', 'netState'
              ])
         )
       );

@@ -75,7 +75,12 @@ fun SettingsScreen(
         subtitle = state.familyName.takeIf { it.isNotBlank() },
         onBack = onBack,
     ) {
-        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.settings_title))
+        com.tarek.tekanet.ui.components.CounterHero(
+            listOf(
+                androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_email) to
+                    if (state.email.isNullOrBlank()) androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_not_linked) else androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_linked),
+            ),
+        )
         // ---- the address that gets the family back
         SectionCard(title = stringResource(R.string.settings_email_title)) {
             KeyValueRow(
@@ -167,31 +172,34 @@ fun SettingsScreen(
             }
         }
 
-        // ---- this phone's own name
-        SectionCard(title = stringResource(R.string.device_rename_title)) {
-            Text(
-                text = stringResource(R.string.device_rename_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = state.deviceDraft,
-                onValueChange = viewModel::setDeviceDraft,
-                singleLine = true,
-                label = { Text(stringResource(R.string.device_rename_label)) },
-            )
-            PrimaryButton(
-                text = stringResource(R.string.device_rename_save),
-                onClick = viewModel::renameDevice,
-                enabled = state.deviceDraft.isNotBlank() && state.deviceDraft != state.deviceName,
-                loading = state.busy,
-            )
-            state.deviceNotice?.let { notice ->
+        // Only the main device names phones: a child must keep the name it was given.
+        if (state.isParent) {
+            // ---- this phone's own name
+            SectionCard(title = stringResource(R.string.device_rename_title)) {
                 Text(
-                    text = notice.asString(),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = stringResource(R.string.device_rename_body),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                OutlinedTextField(
+                    value = state.deviceDraft,
+                    onValueChange = viewModel::setDeviceDraft,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.device_rename_label)) },
+                )
+                PrimaryButton(
+                    text = stringResource(R.string.device_rename_save),
+                    onClick = viewModel::renameDevice,
+                    enabled = state.deviceDraft.isNotBlank() && state.deviceDraft != state.deviceName,
+                    loading = state.busy,
+                )
+                state.deviceNotice?.let { notice ->
+                    Text(
+                        text = notice.asString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 

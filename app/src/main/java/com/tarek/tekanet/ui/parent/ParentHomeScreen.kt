@@ -504,6 +504,17 @@ fun ParentHomeContent(
                             Text(stringResource(R.string.parent_add_device))
                         }
                     }
+                    state.devices.firstOrNull { com.tarek.tekanet.service.vpn.HomeNetwork.marks(it.device.settings.homeSsid).isEmpty() }?.let { missing ->
+                        Panel(palette = palette) {
+                            Text(
+                                stringResource(R.string.home_net_required),
+                                style = com.tarek.tekanet.ui.theme.TekText.body,
+                            )
+                            androidx.compose.material3.TextButton(
+                                onClick = { actions.onOpenDevice(missing.device.deviceId) },
+                            ) { Text(stringResource(R.string.home_net_set_now)) }
+                        }
+                    }
                     val accents = listOf(palette.accent, palette.accentAlt, palette.tileData, palette.tileDevices)
                     state.devices.forEachIndexed { index, card ->
                         val today = if (card.todayMeasured) {
@@ -706,7 +717,7 @@ fun ParentHomeContent(
                         listOf(
                             stringResource(R.string.home_online) to
                                 "${state.devices.count { it.device.online }} / ${state.devices.size}",
-                            stringResource(R.string.sum_attention) to "$need",
+                            stringResource(R.string.hero_self_paused) to (state.selfPaused?.toString() ?: "—"),
                             stringResource(R.string.sum_today) to todayText,
                         ).forEach { (name, value) ->
                             Panel(palette = palette, modifier = Modifier.weight(1f)) {
@@ -862,13 +873,20 @@ private fun deviceDetail(device: com.tarek.tekanet.data.model.DeviceDoc): String
         if (!device.vpnConsent) add(stringResource(R.string.device_missing_vpn))
         if (!device.notificationsGranted) add(stringResource(R.string.device_missing_notifications))
     }
-    if (missing.isEmpty() && device.online) return null
+    val network = when (device.netState) {
+        "home" -> stringResource(R.string.net_state_home)
+        "unsure" -> stringResource(R.string.net_state_unsure)
+        "other" -> stringResource(R.string.net_state_other)
+        "off" -> stringResource(R.string.net_state_off)
+        else -> null
+    }
+    if (missing.isEmpty() && device.online) return network
     val seen = if (device.lastSeenAt > 0L) {
         stringResource(R.string.device_last_seen, Formatters.relative(device.lastSeenAt).asString())
     } else {
         stringResource(R.string.device_never_seen)
     }
-    return (missing + seen).joinToString(" · ")
+    return (listOfNotNull(network) + missing + seen).joinToString(" · ")
 }
 
 /** The share of the package already used, as a ring on the hero card. */

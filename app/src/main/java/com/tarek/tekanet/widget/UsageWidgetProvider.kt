@@ -42,9 +42,15 @@ class UsageWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { widgetId ->
+        // Keeps the process alive until the reads finish.
+        val pending = goAsync()
+        val jobs = appWidgetIds.map { widgetId ->
             appWidgetManager.updateAppWidget(widgetId, baseViews(context))
             refresh(context, appWidgetManager, widgetId)
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            jobs.forEach { it.join() }
+            pending?.finish()
         }
     }
 
@@ -61,7 +67,7 @@ class UsageWidgetProvider : AppWidgetProvider() {
             setTextViewText(R.id.widget_title, "\u2066" + context.getString(R.string.app_name) + "\u2069")
         }
 
-    private fun refresh(context: Context, manager: AppWidgetManager, widgetId: Int) {
+    private fun refresh(context: Context, manager: AppWidgetManager, widgetId: Int): kotlinx.coroutines.Job =
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             val entry = runCatching {
                 EntryPointAccessors.fromApplication(context, WidgetEntryPoint::class.java)
@@ -149,5 +155,4 @@ class UsageWidgetProvider : AppWidgetProvider() {
                 manager.updateAppWidget(widgetId, views)
             }
         }
-    }
 }

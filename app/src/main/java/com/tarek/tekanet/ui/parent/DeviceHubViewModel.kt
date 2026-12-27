@@ -18,6 +18,7 @@ import com.tarek.tekanet.data.repository.UsageRepository
 import com.tarek.tekanet.domain.Dates
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,8 +72,35 @@ class DeviceHubViewModel @Inject constructor(
         }
     }
 
+    private fun faster(minutes: Int) =
+        if (minutes == com.tarek.tekanet.domain.CheckInterval.DEFAULT_MINUTES) 5 else minutes
+
     fun setHomeSsid(name: String) {
-        viewModelScope.launch { updateSettings { it.copy(homeSsid = name.trim()) } }
+        val home = name.trim()
+        viewModelScope.launch {
+            // Checks every 5 minutes from here on, unless another interval was chosen.
+            updateSettings { it.copy(homeSsid = home, checkEveryMinutes = faster(it.checkEveryMinutes)) }
+            // One home network for the whole family: every other phone gets the same name.
+            if (familyId.isBlank()) return@launch
+            runCatching {
+                familyRepository.observeDevices(familyId).first()
+                    .filter { it.deviceId != deviceId && it.settings.homeSsid != home }
+                    .forEach { other ->
+                        runCatching {
+                            settingsRepository.write(
+                                familyId,
+                                other.deviceId,
+                                other.settings.copy(
+                                    homeSsid = home,
+                                    checkEveryMinutes = faster(other.settings.checkEveryMinutes),
+                                ),
+                                changedKeys = setOf("homeSsid", "checkEveryMinutes"),
+                            )
+                            commandRepository.send(familyId, other.deviceId, CommandType.RELOAD_SETTINGS)
+                        }
+                    }
+            }
+        }
     }
 
     val deviceId: String = savedStateHandle.get<String>("deviceId").orEmpty()
@@ -268,6 +296,16 @@ class DeviceHubViewModel @Inject constructor(
      */
     fun retry() {
         if (familyId.isBlank() || deviceId.isBlank()) return
+        // The rest of the page listens live; the child's own blocks are read once.
+        viewModelScope.launch {
+            val own = childBlockRepository.fetch(familyId, deviceId) ?: return@launch
+            _state.update { it.copy(childOwnBlocks = own, childOwnBlocksRead = true) }
+            val names = runCatching {
+                inventoryRepository.inventoryOnce(familyId, deviceId)?.apps.orEmpty()
+                    .associate { it.packageName to it.label }
+            }.getOrNull() ?: return@launch
+            _state.update { it.copy(childOwnNames = names) }
+        }
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             runCatching { settingsRepository.read(familyId, deviceId) }

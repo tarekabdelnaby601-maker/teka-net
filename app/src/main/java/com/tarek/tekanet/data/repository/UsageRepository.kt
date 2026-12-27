@@ -231,7 +231,7 @@ class UsageRepository @Inject constructor(
 
     /** What the quota counts: traffic on other Wi-Fi networks than the home one is left out. */
     private fun homeOnly(bytes: Long, period: String): Long =
-        (bytes - com.tarek.tekanet.service.vpn.HomeNetwork.awayBytes(context, period)).coerceAtLeast(0L)
+        (bytes - com.tarek.tekanet.service.vpn.HomeNetwork.legacyAwayBytes(context, period)).coerceAtLeast(0L)
 
     /**
      * Whether the stored row for [date] can still speak for today.

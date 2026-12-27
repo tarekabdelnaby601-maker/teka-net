@@ -48,6 +48,7 @@ object AlertText {
             AlertKind.WHITELIST_LOST -> context.getString(R.string.alert_whitelist_lost, name)
             AlertKind.OTHER ->
                 if (alert.detail == "adminOff") context.getString(R.string.alert_admin_off, name)
+                else if (alert.detail == "netUnknown") context.getString(R.string.alert_net_unknown, name)
                 else context.getString(R.string.alert_other, name)
         }
     }

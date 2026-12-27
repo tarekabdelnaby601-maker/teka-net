@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.tarek.tekanet.R
 import com.tarek.tekanet.data.model.DeviceDoc
 import com.tarek.tekanet.data.model.UsageDay
+import com.tarek.tekanet.data.model.isCurrentToday
 import com.tarek.tekanet.data.remote.FamilyRepository
 import com.tarek.tekanet.data.repository.SessionRepository
 import com.tarek.tekanet.data.repository.UsageRepository
@@ -112,7 +113,10 @@ class ReportViewModel @Inject constructor(
                 }
                 if (read.isFailure) readFailed = true
                 if (read.getOrNull()?.second == true) readFailed = true
-                val days: List<UsageDay> = read.getOrNull()?.first.orEmpty()
+                // Same rule as the summary: a stale row for today is not today.
+                val days: List<UsageDay> = read.getOrNull()?.first.orEmpty().filter {
+                    it.date != com.tarek.tekanet.core.TrustedClock.dayKey() || it.isCurrentToday()
+                }
                 val thisWeekDays = days.filter { it.date >= thisWeekFrom }
                 val lastWeekDays = days.filter { it.date >= twoWeeksFrom && it.date < thisWeekFrom }
                 DeviceReport(

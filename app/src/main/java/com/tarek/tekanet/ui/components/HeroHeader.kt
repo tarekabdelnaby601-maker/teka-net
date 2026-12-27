@@ -10,6 +10,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.tarek.tekanet.core.asString
+import com.tarek.tekanet.domain.Size
 import com.tarek.tekanet.ui.theme.TekText
 
 /** The hero card of a screen that has no figure of its own to show. */
@@ -35,4 +37,19 @@ fun CounterHero(counts: List<Pair<String, String>>) {
             }
         }
     }
+}
+
+/** Average and busiest slot of an app's chart; unmeasured slots are not zeros. */
+@Composable
+fun ChartStats(points: List<com.tarek.tekanet.domain.ChartPoint>) {
+    val measured = points.filter { it.measured }
+    val peak = measured.maxByOrNull { it.bytes } ?: return
+    CounterHero(
+        listOf(
+            androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_average) to
+                Size.format(measured.sumOf { it.bytes } / measured.size).asString(),
+            androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_peak, peak.label) to
+                Size.format(peak.bytes).asString(),
+        ),
+    )
 }

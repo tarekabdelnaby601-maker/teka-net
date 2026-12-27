@@ -118,10 +118,14 @@ class UpdateRepository @Inject constructor(
      * temporary file and only renames it after the checksum matches, so a failed or killed
      * download can never be mistaken for a complete one.
      */
-    suspend fun download(path: String, destination: File, onProgress: (Long) -> Unit) {
+    suspend fun download(path: String, destination: File, stop: () -> Boolean, onProgress: (Long) -> Unit) {
         auth.ensureSignedIn()
         val task = reference(path).getFile(destination)
-        task.addOnProgressListener { snapshot -> onProgress(snapshot.bytesTransferred) }
+        task.addOnProgressListener { snapshot ->
+            onProgress(snapshot.bytesTransferred)
+            // Cancelled at once: finishing it would spend mobile data.
+            if (stop()) task.cancel()
+        }
         task.await()
     }
 

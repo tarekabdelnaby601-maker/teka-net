@@ -52,6 +52,7 @@ class ParentHomeViewModel @Inject constructor(
     private val pickerHold: com.tarek.tekanet.data.repository.PickerHold,
     private val publishRunner: com.tarek.tekanet.data.repository.PublishRunner,
     private val deviceSettings: com.tarek.tekanet.data.repository.SettingsRepository,
+    private val childBlocks: com.tarek.tekanet.data.repository.ChildBlockRepository,
 ) : ViewModel() {
 
     /** Cuts or restores the Wi-Fi of every child phone. The answer is how many were written. */
@@ -128,6 +129,8 @@ class ParentHomeViewModel @Inject constructor(
     data class UiState(
         val loading: Boolean = true,
         val familyName: String = "",
+        /** Apps the children paused themselves; null when a list could not be read. */
+        val selfPaused: Int? = null,
         val rangeDays: Int = 7,
         val devices: List<DeviceCard> = emptyList(),
         val todayWifi: Long = 0L,
@@ -292,13 +295,17 @@ class ParentHomeViewModel @Inject constructor(
                 if (usageByDevice.isNotEmpty()) recompute()
             }
             var failed = false
-            devices.forEach { device ->
+            val reads = devices.map { device ->
+                async {
+                    device to runCatching {
+                        usageRepository.fetchRecent(familyId, device.deviceId, HISTORY_DAYS, from)
+                    }.getOrNull()
+                }
+            }.awaitAll()
+            reads.forEach { (device, days) ->
                 // A failed read keeps what was already on screen. Replacing it with an
                 // empty list rendered "the family used nothing today", which is a lie a
                 // bad connection tells very easily.
-                val days = runCatching {
-                    usageRepository.fetchRecent(familyId, device.deviceId, HISTORY_DAYS, from)
-                }.getOrNull()
                 if (days == null) {
                     failed = true
                     usageByDevice[device.deviceId]?.let { collected[device.deviceId] = it }
@@ -310,6 +317,12 @@ class ParentHomeViewModel @Inject constructor(
             _state.update { it.copy(readFailed = failed) }
             lastFetch = System.currentTimeMillis()
             recompute()
+            val paused = devices.filter { it.role == com.tarek.tekanet.data.model.DeviceRole.CHILD }
+                .map { device -> async { childBlocks.fetch(familyId, device.deviceId)?.size } }
+                .awaitAll()
+            _state.update {
+                it.copy(selfPaused = if (paused.any { n -> n == null }) null else paused.filterNotNull().sum())
+            }
             // A rule for an app the phone no longer has is dropped here, not left to the
             // tunnel to ignore. Twice a day is enough: the list changes when a person
             // installs something, and every check costs one read per phone.

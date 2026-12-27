@@ -295,7 +295,7 @@ class AppUpdater @Inject constructor(
             var meteredMid = false
             runCatching {
                 partial.delete()
-                updates.download(info.path, partial) { bytes ->
+                updates.download(info.path, partial, { meteredMid }) { bytes ->
                     // Nothing watched the network after the tap, so a download that started
                     // on Wi-Fi and continued on mobile spent the family's data.
                     if (!meteredMid && isMetered()) meteredMid = true
@@ -342,7 +342,9 @@ class AppUpdater @Inject constructor(
             }.onFailure {
                 // No half file survives a failure: the next check starts from nothing.
                 partial.delete()
-                _state.update { it.copy(downloading = false, ready = false, failed = true) }
+                _state.update {
+                    it.copy(downloading = false, ready = false, failed = !meteredMid, waitingForWifi = meteredMid)
+                }
             }
         }
     }

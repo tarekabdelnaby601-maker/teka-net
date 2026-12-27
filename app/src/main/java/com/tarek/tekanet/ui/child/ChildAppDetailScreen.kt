@@ -104,6 +104,7 @@ fun ChildAppDetailScreen(
                 total = state.chartTotal,
                 points = state.chart,
             )
+            com.tarek.tekanet.ui.components.ChartStats(state.chart)
         }
 
         SectionCard(title = stringResource(R.string.child_app_cut_title)) {

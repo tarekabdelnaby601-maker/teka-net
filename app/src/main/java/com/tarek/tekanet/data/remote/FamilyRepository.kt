@@ -629,19 +629,29 @@ class FamilyRepository @Inject constructor(
     }
 
     /** A single device: the child reads its own document this way. */
-    fun observeDevice(familyId: String, deviceId: String): Flow<DeviceDoc?> {
+    fun observeDevice(
+        familyId: String,
+        deviceId: String,
+        confirmedMissingOnly: Boolean = false,
+    ): Flow<DeviceDoc?> {
         if (!firebase.isConfigured || familyId.isBlank() || deviceId.isBlank()) return flowOf(null)
         val docRef = firebase.firestore()
             .collection(FirestorePaths.FAMILIES).document(familyId)
             .collection(FirestorePaths.DEVICES).document(deviceId)
 
         return callbackFlow {
-            val registration = docRef.addSnapshotListener { snapshot, error ->
+            // Metadata changes too: otherwise the server confirming a cached miss is silent.
+            val registration = docRef.addSnapshotListener(
+                com.google.firebase.firestore.MetadataChanges.INCLUDE,
+            ) { snapshot, error ->
                 if (error != null) {
                     close(error)
                     return@addSnapshotListener
                 }
                 val device = snapshot?.toDeviceDoc()
+                if (confirmedMissingOnly && device == null && snapshot?.metadata?.isFromCache == true) {
+                    return@addSnapshotListener
+                }
                 if (device != null) launch { deviceDao.upsert(device.toEntity()) }
                 trySend(device)
             }
@@ -827,6 +837,7 @@ class FamilyRepository @Inject constructor(
             vpnConsent = getBoolean("vpnConsent") ?: false,
             notificationsGranted = getBoolean("notificationsGranted") ?: false,
             lastCheckAt = getTimestamp("lastCheckAt")?.toDate()?.time ?: 0L,
+            netState = getString("netState").orEmpty(),
         )
     }
 

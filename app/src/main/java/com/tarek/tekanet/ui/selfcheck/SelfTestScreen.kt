@@ -70,7 +70,13 @@ fun SelfTestScreen(
         subtitle = stringResource(R.string.self_test_subtitle),
         onBack = onBack,
     ) {
-        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.self_test_title))
+        com.tarek.tekanet.ui.components.CounterHero(
+            listOf(
+                androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_passed) to "${rows.count { it.state == com.tarek.tekanet.domain.selfcheck.SelfCheckState.PASSED }}",
+                androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_failed) to "${rows.count { it.state == com.tarek.tekanet.domain.selfcheck.SelfCheckState.FAILED }}",
+                androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_skipped) to "${rows.count { it.state == com.tarek.tekanet.domain.selfcheck.SelfCheckState.SKIPPED }}",
+            ),
+        )
         PrimaryButton(
             text = stringResource(
                 if (running) R.string.self_test_running else R.string.self_test_run,

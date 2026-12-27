@@ -17,6 +17,7 @@ import com.tarek.tekanet.domain.SummaryPeriod
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -142,8 +143,11 @@ class SummaryViewModel @Inject constructor(
         load()
     }
 
+    private var loadJob: kotlinx.coroutines.Job? = null
+
     private fun load() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             try {
                 if (familyId.isBlank()) {
                     val session = sessionRepository.current()
@@ -237,6 +241,8 @@ class SummaryViewModel @Inject constructor(
                     )
                 }
 
+                // A newer selection cancelled this read: its numbers must not land.
+                ensureActive()
                 _state.update {
                     it.copy(
                         loading = false,
@@ -250,6 +256,7 @@ class SummaryViewModel @Inject constructor(
                     )
                 }
             } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 _state.update { it.copy(loading = false, error = error.toUiText(), readFailed = true) }
             }
         }

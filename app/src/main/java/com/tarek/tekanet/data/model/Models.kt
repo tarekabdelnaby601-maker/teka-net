@@ -67,6 +67,8 @@ data class DeviceDoc(
     val monthDays: Int = 0,
     /** The last time this phone finished a monitoring check. */
     val lastCheckAt: Long = 0L,
+    /** "home", "unsure", "other", "off" (no Wi-Fi), or empty when not reported. */
+    val netState: String = "",
 )
 
 /** A short-lived pairing code, stored under pairingCodes/{code}. */

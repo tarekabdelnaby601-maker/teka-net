@@ -168,7 +168,7 @@ class AppDetailViewModel @Inject constructor(
                                     .orEmpty(),
                             ).containsKey(packageName)
                         }.getOrDefault(false)
-                        _state.update { it.copy(today = day, capBlocked = cap && it.settings.homeSsid.isBlank()) }
+                        _state.update { it.copy(today = day, capBlocked = cap) }
                     }
             }
             loadHistory()

@@ -130,6 +130,8 @@ class ChildHomeViewModel @Inject constructor(
     data class UiState(
         val loading: Boolean = true,
         val familyName: String = "",
+        /** The name the main device gave this phone. */
+        val deviceName: String = "",
         val monthBytes: Long = 0L,
         /** Whether the month could be read at all: 0 with the whole quota left was a lie. */
         val monthMeasured: Boolean = false,
@@ -220,6 +222,7 @@ class ChildHomeViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     familyName = session.familyName.orEmpty(),
+                    deviceName = session.deviceLabel,
                     // Recorded by the join: without this phone in the member list the rules
                     // refuse the family's update document to it, so a forced publish never
                     // arrives and nothing on screen said so.
@@ -237,7 +240,7 @@ class ChildHomeViewModel @Inject constructor(
             // A phone removed from the family (or whose document was deleted) kept a
             // screen full of zeros forever, with nothing it could do about it.
             viewModelScope.launch {
-                familyRepository.observeDevice(familyId, deviceId)
+                familyRepository.observeDevice(familyId, deviceId, confirmedMissingOnly = true)
                     .catch { error ->
                         // A removed phone is denied its own document, and a denial is not
                         // retried. That error is the only signal it has been removed: it
@@ -253,7 +256,8 @@ class ChildHomeViewModel @Inject constructor(
                         // dashboard should use. Without this the child kept the label from
                         // pairing for ever and every alert carried the old name.
                         val name = device?.displayName.orEmpty()
-                        if (name.isNotBlank() && name != session.deviceLabel) {
+                        if (name.isNotBlank() && name != _state.value.deviceName) {
+                            _state.update { it.copy(deviceName = name) }
                             runCatching { preferences.setDeviceLabel(name) }
                         }
                     }

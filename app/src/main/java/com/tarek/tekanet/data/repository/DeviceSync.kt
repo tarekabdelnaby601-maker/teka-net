@@ -109,6 +109,22 @@ class DeviceSync @Inject constructor(
             .collection(FirestorePaths.DEVICES).document(deviceId)
         document.update(updates).await()
 
+        // On its own: rules published before this field refuse it, and that must not take
+        // the rest of the status down with it.
+        runCatching {
+            val home = com.tarek.tekanet.service.vpn.HomeNetwork.wanted(context)
+            val state = when {
+                !isOnWifi() -> "off"
+                home.isBlank() -> ""
+                else -> when (com.tarek.tekanet.service.vpn.HomeNetwork.status(context, home)) {
+                    com.tarek.tekanet.service.vpn.HomeNetwork.Status.HOME -> "home"
+                    com.tarek.tekanet.service.vpn.HomeNetwork.Status.OTHER -> "other"
+                    else -> "unsure"
+                }
+            }
+            document.update("netState", state).await()
+        }
+
         // The server time this write carried, read straight back. It is the only server
         // time a child phone can see at all: without it the seed never happened on a child
         // device, so the day and month keys came from the phone's own clock and moving the

@@ -95,6 +95,13 @@ class UsageCollector @Inject constructor(
             ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
     }.getOrDefault(false)
 
+    fun rememberHome(homeSsid: String) =
+        com.tarek.tekanet.service.vpn.HomeNetwork.remember(context, homeSsid)
+
+    /** On Wi-Fi, and on the home network. */
+    fun onHomeWifiNow(homeSsid: String): Boolean =
+        onWifiNow() && com.tarek.tekanet.service.vpn.HomeNetwork.applies(context, homeSsid)
+
     private fun deviceOffsetMillis(): Long = runCatching {
         com.tarek.tekanet.core.TrustedClock.now() - System.currentTimeMillis()
     }.getOrDefault(0L)
@@ -137,20 +144,35 @@ class UsageCollector @Inject constructor(
         val total = byUid.values.sum() - (ownUid()?.let { byUid[it] } ?: 0L)
         val foreground = foregroundMillisByPackage(from - offset, now - offset)
 
+        // Home network only, for the total and for every app row, so that every screen,
+        // report and limit reads the same home numbers.
+        val rows = appRows(byUid, foreground, mustInclude)
+        // Samples the network first, so the total below sees the newest away figure.
+        val homeRows = com.tarek.tekanet.service.vpn.HomeNetwork.markApps(
+            context,
+            rows.associate { it.packageName to it.wifiBytes },
+        )
+        val homeTotal = com.tarek.tekanet.service.vpn.HomeNetwork.homeDay(
+            context,
+            com.tarek.tekanet.core.TrustedClock.dayKey(now),
+            total,
+        )
+
         UsageDay(
             // The same key every reader uses. dateKey(now) and the floored dayKey diverge
             // when the floor binds, and the row was then filed under a date nothing read.
             date = com.tarek.tekanet.core.TrustedClock.dayKey(now),
             deviceId = deviceId,
-            wifiBytes = total,
+            wifiBytes = homeTotal,
             mobileBytes = 0L,
-            apps = appRows(byUid, foreground, mustInclude),
+            apps = rows.map { it.copy(wifiBytes = homeRows[it.packageName] ?: it.wifiBytes) }
+                .sortedByDescending { it.totalBytes },
             updatedAt = now,
             // The phone's total without this app's own uid. The app rows below exclude
             // that uid too (the app measuring itself would be a reading of itself), so the
             // accuracy card compares like with like: a speed test under our own uid no
             // longer reads as "the per-app numbers are wrong".
-            deviceBytes = total,
+            deviceBytes = homeTotal,
             connectedSeconds = connectedSeconds,
         )
     }
@@ -220,6 +242,11 @@ class UsageCollector @Inject constructor(
             // changes meaning at midnight is not a measurement the parent can read.
             val own = ownUid()
             val ownBytes = kept.filter { it.uid == own }.sumOf { it.bytes }
+            val pastHome = com.tarek.tekanet.service.vpn.HomeNetwork.homeDay(
+                context,
+                com.tarek.tekanet.core.TrustedClock.rawDayKeyOf(from),
+                total - ownBytes,
+            )
             PastDay(
                 UsageDay(
                     // Dated from the window this read was for, not from the floored
@@ -231,11 +258,11 @@ class UsageCollector @Inject constructor(
                     // The own uid is out of both fields, the way today's row does it: a
                     // finished day that subtracted it from one and not the other made
                     // yesterday's headline jump up at midnight.
-                    wifiBytes = total - ownBytes,
+                    wifiBytes = pastHome,
                     mobileBytes = 0L,
                     apps = emptyList(),
                     updatedAt = com.tarek.tekanet.core.TrustedClock.now(),
-                    deviceBytes = total - ownBytes,
+                    deviceBytes = pastHome,
                     connectedSeconds = 0L,
                 ),
                 closed,

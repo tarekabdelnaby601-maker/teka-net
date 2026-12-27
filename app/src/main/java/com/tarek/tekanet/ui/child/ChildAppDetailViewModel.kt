@@ -218,7 +218,7 @@ class ChildAppDetailViewModel @Inject constructor(
         val today = _state.value.todayBytes
         val blocked = AppLimits.blocked(
             settings = settings,
-            bytesByPackage = com.tarek.tekanet.service.vpn.HomeNetwork.homeApps(mapOf(packageName to today)),
+            bytesByPackage = mapOf(packageName to today),
         )[packageName]
         _state.update {
             it.copy(reason = blocked?.let { block -> AppLimits.describe(block) })
@@ -235,7 +235,7 @@ class ChildAppDetailViewModel @Inject constructor(
         // at midnight, and writing a block over it here would make it permanent.
         if (AppLimits.blocked(
                 settings,
-                com.tarek.tekanet.service.vpn.HomeNetwork.homeApps(mapOf(packageName to _state.value.todayBytes)),
+                mapOf(packageName to _state.value.todayBytes),
             ).containsKey(packageName)
         ) {
             return

@@ -173,7 +173,7 @@ class FeatureChecks @Inject constructor(
             ?: return@onChild fail(context.getString(com.tarek.tekanet.R.string.fc_t138))
         val over = AppLimits.blocked(
             settings,
-            com.tarek.tekanet.service.vpn.HomeNetwork.homeApps(day.apps.associate { it.packageName to it.wifiBytes }),
+            day.apps.associate { it.packageName to it.wifiBytes },
         ).keys
         val missing = over - preferences.perAppBlockedApps()
         if (missing.isEmpty()) {

@@ -93,7 +93,7 @@ fun MonthCompare(days: List<UsageDay>, todayKey: String) {
         style = MaterialTheme.typography.bodySmall,
     )
     // Only days measured in both months, so a gap never reads as a drop.
-    val both = (1..today.dayOfMonth).mapNotNull { day ->
+    val both = (1 until today.dayOfMonth).mapNotNull { day ->
         val a = value(now, day)
         val b = value(before, day)
         if (a != null && b != null) a to b else null
