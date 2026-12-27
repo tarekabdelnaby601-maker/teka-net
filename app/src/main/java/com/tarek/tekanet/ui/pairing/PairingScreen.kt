@@ -92,6 +92,7 @@ fun PairingScreen(
         title = stringResource(R.string.pairing_title),
         subtitle = stringResource(R.string.pairing_subtitle),
     ) {
+        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.pairing_title))
         if (state.loading && code == null) {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {

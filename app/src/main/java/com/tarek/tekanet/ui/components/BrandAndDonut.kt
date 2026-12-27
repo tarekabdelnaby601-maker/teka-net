@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.tarek.tekanet.core.asString
+import com.tarek.tekanet.domain.Size
 import com.tarek.tekanet.ui.theme.LocalPalette
 import com.tarek.tekanet.ui.theme.TekText
 
@@ -65,6 +67,7 @@ fun Donut(parts: List<Pair<String, Long>>) {
     val colors = listOf(palette.accent, palette.accentAlt, palette.warning, palette.positive, palette.textTertiary)
     var picked by remember { mutableStateOf<Int?>(null) }
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(Size.format(total).asString(), style = TekText.title, color = palette.textPrimary)
         Canvas(modifier = Modifier.size(140.dp)) {
             val stroke = 18.dp.toPx()
             var start = -90f
@@ -94,7 +97,7 @@ fun Donut(parts: List<Pair<String, Long>>) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(colors[index % colors.size]))
             Spacer(Modifier.width(8.dp))
             Text(name, modifier = Modifier.weight(1f), style = TekText.label, color = palette.textPrimary)
-            Text("${bytes * 100 / total}%", style = TekText.label, color = palette.textSecondary)
+            Text(Size.format(bytes).asString() + " · ${bytes * 100 / total}%", style = TekText.label, color = palette.textSecondary)
         }
     }
 }

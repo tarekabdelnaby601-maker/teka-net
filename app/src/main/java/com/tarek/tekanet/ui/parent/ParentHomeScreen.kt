@@ -1,5 +1,11 @@
 package com.tarek.tekanet.ui.parent
 
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.AddLink
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.Canvas
+import com.tarek.tekanet.ui.components.heroSurface
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -140,6 +146,7 @@ private fun openUsageAccess(context: android.content.Context) {
 
 @Composable
 fun ParentHomeScreen(
+    onSwitchSide: () -> Unit = {},
     onAddDevice: () -> Unit,
     onOpenSettings: () -> Unit,
     onLock: () -> Unit,
@@ -187,6 +194,11 @@ fun ParentHomeScreen(
     }
     androidx.compose.runtime.LaunchedEffect(state.previewChild) {
         if (previewDialog && !state.previewCodeRejected) previewDialog = false
+    }
+
+    // The side is chosen at the gate, so a switch has to go back through it.
+    androidx.compose.runtime.LaunchedEffect(state.previewChild) {
+        if (state.previewChild) onSwitchSide()
     }
 
     ParentHomeContent(
@@ -342,14 +354,12 @@ fun ParentHomeContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(com.tarek.tekanet.ui.components.heroBrush(state.measuredBytes, total))
+                        .heroSurface(state.measuredBytes, total)
                         .clickable(onClick = actions.onOpenPackage)
                         .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Space.x2),
                 ) {
-                    com.tarek.tekanet.ui.components.BrandMark()
                     Text(stringResource(R.string.home_used), style = TekText.label, color = Color.White)
                     Text(
                         text = if (state.monthMeasured) Size.format((state.measuredBytes * grow.toDouble()).toLong()).asString() else "—",
@@ -357,20 +367,7 @@ fun ParentHomeContent(
                         color = Color.White,
                     )
                     if (total > 0L) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.White.copy(alpha = 0.25f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth((state.measuredBytes.toFloat() / total).coerceIn(0f, 1f) * grow)
-                                    .background(Color.White),
-                            )
-                        }
+                        HomeRing(((state.measuredBytes.toFloat() / total) * grow).coerceIn(0f, 1f), state.monthMeasured)
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = stringResource(R.string.home_package, Size.format(total).asString()),
@@ -393,30 +390,69 @@ fun ParentHomeContent(
                         Text(stringResource(R.string.ds_set_package), style = TekText.label, color = Color.White)
                     }
                     com.tarek.tekanet.ui.components.SparkBars(state.bars) { Size.format(it).asString() }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.x3)) {
-                    Panel(palette = palette, modifier = Modifier.weight(1f), onClick = { tab = TAB_FAMILY }) {
-                        Text(stringResource(R.string.home_online), style = TekText.micro, color = palette.textSecondary)
-                        Text(
-                            "${state.devices.count { it.device.online }} / ${state.devices.size}",
-                            style = TekText.title,
-                            color = palette.textPrimary,
-                        )
+                    state.forecastDate?.let {
+                        Text(stringResource(R.string.dash_forecast, it), style = TekText.micro, color = Color.White)
                     }
-                    Panel(palette = palette, modifier = Modifier.weight(1f), onClick = { tab = TAB_ALERTS }) {
-                        Text(stringResource(R.string.tab_alerts), style = TekText.micro, color = palette.textSecondary)
-                        Text("${state.alerts.size}", style = TekText.title, color = palette.textPrimary)
+                    if (total > 0L) {
+                        Text(stringResource(R.string.home_renews, daysToRenew()), style = TekText.micro, color = Color.White)
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.x2)) {
+                    listOf(
+                        R.string.short_report to actions.onOpenReport,
+                        R.string.short_package to actions.onOpenPackage,
+                        R.string.short_link to actions.onAddDevice,
+                        R.string.short_preview to actions.onTogglePreview,
+                    ).forEachIndexed { index, (name, open) ->
+                        Panel(palette = palette, modifier = Modifier.weight(1f), onClick = open) {
+                            val icon = listOf(
+                                Icons.Filled.Assessment,
+                                Icons.Filled.DataUsage,
+                                Icons.Filled.AddLink,
+                                Icons.Filled.Visibility,
+                            )[index]
+                            androidx.compose.material3.Icon(icon, contentDescription = null, tint = palette.accent)
+                            Text(stringResource(name), style = TekText.micro, color = palette.accent, maxLines = 1)
+                        }
+                    }
+                }
+                val most = state.devices.maxOfOrNull { it.todayBytes }?.coerceAtLeast(1L) ?: 1L
+                state.devices.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.x3)) {
+                        pair.forEach { card ->
+                            Panel(
+                                palette = palette,
+                                modifier = Modifier.weight(1f),
+                                onClick = { actions.onOpenDevice(card.device.deviceId) },
+                            ) {
+                                Text(card.device.displayName, style = TekText.label, color = palette.textPrimary, maxLines = 1)
+                                Text(
+                                    stringResource(if (card.device.online) R.string.tile_online else R.string.tile_away),
+                                    style = TekText.micro,
+                                    color = if (card.device.online) palette.positive else palette.textTertiary,
+                                )
+                                Text(
+                                    if (card.todayMeasured) Size.format(card.todayBytes).asString() else "—",
+                                    style = TekText.title,
+                                    color = palette.textPrimary,
+                                )
+                                if (card.todayMeasured) ProgressBar(fraction = card.todayBytes.toFloat() / most)
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                if (state.categories.isNotEmpty()) CategoryCard(listOf(state.categories))
                 if (state.homeApps.isNotEmpty()) {
                     Panel(palette = palette) {
                         Text(stringResource(R.string.home_top_apps), style = TekText.title, color = palette.textPrimary)
-                        state.homeApps.forEach { (app, deviceName) ->
+                        state.homeApps.forEachIndexed { rank, (app, deviceName) ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(Space.x3),
                             ) {
+                                Text("${rank + 1}", style = TekText.label, color = palette.textTertiary)
                                 com.tarek.tekanet.ui.components.RemoteAppAvatar(
                                     packageName = app.packageName,
                                     label = app.label,
@@ -425,6 +461,8 @@ fun ParentHomeContent(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(app.label, style = TekText.body, color = palette.textPrimary, maxLines = 1)
                                     Text(deviceName, style = TekText.micro, color = palette.textTertiary, maxLines = 1)
+                                    val top = state.homeApps.first().first.totalBytes.coerceAtLeast(1L)
+                                    ProgressBar(fraction = app.totalBytes.toFloat() / top)
                                 }
                                 Text(
                                     Size.format(app.totalBytes).asString(),
@@ -652,6 +690,18 @@ fun ParentHomeContent(
                     val measured = state.devices.filter { it.todayMeasured }
                     val todayText = if (measured.isEmpty()) "—" else
                         Size.format(measured.sumOf { it.todayBytes }).asString()
+                    val worst = checked.maxOf { it.second }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heroSurface(if (worst == 2) 100L else if (worst == 1) 80L else 0L, 100L)
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        HomeRing((checked.size - need).toFloat() / checked.size, true)
+                        Text(stringResource(R.string.health_title), style = TekText.title, color = Color.White)
+                    }
+                    Text(stringResource(R.string.health_day), style = TekText.label, color = palette.textSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.x3)) {
                         listOf(
                             stringResource(R.string.home_online) to
@@ -819,4 +869,23 @@ private fun deviceDetail(device: com.tarek.tekanet.data.model.DeviceDoc): String
         stringResource(R.string.device_never_seen)
     }
     return (missing + seen).joinToString(" · ")
+}
+
+/** The share of the package already used, as a ring on the hero card. */
+@Composable
+internal fun HomeRing(fraction: Float, measured: Boolean) {
+    Box(modifier = Modifier.size(110.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.size(100.dp)) {
+            val stroke = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
+            drawArc(Color.White.copy(alpha = 0.22f), -90f, 360f, false, style = stroke)
+            if (measured) drawArc(Color.White, -90f, 360f * fraction, false, style = stroke)
+        }
+        Text(if (measured) "${(fraction * 100).toInt()}%" else "—", style = TekText.title, color = Color.White)
+    }
+}
+
+/** Days until the monthly package starts over, today included. */
+internal fun daysToRenew(): Int {
+    val now = java.util.Calendar.getInstance()
+    return now.getActualMaximum(java.util.Calendar.DAY_OF_MONTH) - now.get(java.util.Calendar.DAY_OF_MONTH) + 1
 }

@@ -1,5 +1,13 @@
 package com.tarek.tekanet.ui.parent
 
+import com.tarek.tekanet.ui.components.ProgressBar
+import com.tarek.tekanet.ui.components.heroSurface
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material3.Slider
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,61 +83,70 @@ fun PackageScreen(
         state.error?.let { NoticeCard(it.asString(), NoticeTone.Error) }
         RouterCard(packageMb = state.packageMb, measuredBytes = state.measuredBytes)
 
-        SectionCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.package_measured),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = if (state.monthMeasured) {
-                            Size.format(state.measuredBytes).asString()
-                        } else {
-                            stringResource(R.string.stats_month_missing)
-                        },
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = if (state.packageMb > 0) {
-                            stringResource(
-                                R.string.package_of,
-                                Size.format(state.packageMb.toLong() * 1_000_000L).asString(),
-                                Size.format(
-                                    ((state.packageMb - measuredMb).coerceAtLeast(0.0) * 1_000_000).toLong(),
-                                ).asString(),
-                            )
-                        } else {
-                            stringResource(R.string.package_not_set)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (state.packageMb > 0) {
-                    Spacer(Modifier.width(14.dp))
-                    RingGauge(
-                        progress = (measuredMb / state.packageMb).toFloat().coerceIn(0f, 1f),
-                        centerValue = kotlin.math.round((measuredMb / state.packageMb) * 100)
-                            .toInt().toString(),
-                        centerCaption = stringResource(R.string.dash_package_percent),
-                        modifier = Modifier.size(110.dp),
-                    )
-                }
+        val totalBytes = state.packageMb.toLong() * 1_000_000L
+        val leftBytes = (totalBytes - state.measuredBytes).coerceAtLeast(0L)
+        val white = androidx.compose.ui.graphics.Color.White
+        Column(
+            modifier = Modifier.fillMaxWidth().heroSurface(state.measuredBytes, totalBytes).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (totalBytes > 0L) {
+                HomeRing((state.measuredBytes.toFloat() / totalBytes).coerceIn(0f, 1f), state.monthMeasured)
             }
+            Text(stringResource(R.string.package_measured), style = MaterialTheme.typography.labelMedium, color = white)
             Text(
-                text = stringResource(R.string.dash_package_split),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = if (state.monthMeasured) {
+                    Size.format(state.measuredBytes).asString()
+                } else {
+                    stringResource(R.string.stats_month_missing)
+                },
+                style = MaterialTheme.typography.headlineMedium,
+                color = white,
             )
-            if (!state.parentUsageGranted) {
-                Text(
-                    text = stringResource(R.string.dash_package_excludes_you),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+            Text(
+                text = if (totalBytes > 0L) {
+                    stringResource(
+                        R.string.package_of,
+                        Size.format(totalBytes).asString(),
+                        if (state.monthMeasured) Size.format(leftBytes).asString() else "—",
+                    )
+                } else {
+                    stringResource(R.string.package_not_set)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = white,
+            )
+        }
+        Text(
+            text = stringResource(R.string.dash_package_split),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!state.parentUsageGranted) {
+            Text(
+                text = stringResource(R.string.dash_package_excludes_you),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (totalBytes > 0L && state.monthMeasured) {
+            val day = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH)
+            val actual = state.measuredBytes / day
+            SectionCard(title = stringResource(R.string.pace_title)) {
+                KeyLine(
+                    label = stringResource(R.string.pace_allowed),
+                    value = Size.format(leftBytes / daysToRenew()).asString(),
                 )
+                KeyLine(label = stringResource(R.string.pace_actual), value = Size.format(actual).asString())
+            }
+            if (actual > 0L) {
+                var saving by remember { mutableFloatStateOf(20f) }
+                SectionCard(title = stringResource(R.string.save_title)) {
+                    Text(stringResource(R.string.save_percent, saving.toInt()))
+                    Slider(value = saving, onValueChange = { saving = it }, valueRange = 0f..60f)
+                    val perDay = (actual * (1f - saving / 100f)).toLong().coerceAtLeast(1L)
+                    Text(stringResource(R.string.save_lasts, (leftBytes / perDay).toInt(), daysToRenew()))
+                }
             }
         }
 
@@ -162,6 +179,11 @@ fun PackageScreen(
             state.rows.forEachIndexed { index, row ->
                 if (index > 0) DividerLine()
                 DevicePackageRow(row)
+                if (row.monthFresh && state.measuredBytes > 0L) {
+                    val share = (row.monthBytes.toFloat() / state.measuredBytes).coerceIn(0f, 1f)
+                    ProgressBar(fraction = share)
+                    Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
 

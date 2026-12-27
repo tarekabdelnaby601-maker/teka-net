@@ -38,6 +38,7 @@ fun CreateFamilyScreen(
         subtitle = stringResource(R.string.create_subtitle),
         onBack = onBack,
     ) {
+        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.create_title))
         if (!viewModel.backendConfigured) {
             NoticeCard(stringResource(R.string.common_offline_banner), NoticeTone.Warning)
         }

@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -232,6 +233,8 @@ fun ScreenScaffold(
                             )
                         }
                     }
+                        BrandMark()
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             modifier = Modifier.weight(1f),
                             text = title,
@@ -242,6 +245,27 @@ fun ScreenScaffold(
                             ),
                             color = MaterialTheme.colorScheme.onBackground,
                         )
+                        if (onRefresh != null) {
+                            IconButton(onClick = {
+                                if (!refreshing) {
+                                    refreshing = true
+                                    refresh?.invoke()
+                                }
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = stringResource(R.string.top_refresh),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        // Light or dark, from any screen.
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val dark = com.tarek.tekanet.ui.theme.ThemeChoice.dark
+                            ?: androidx.compose.foundation.isSystemInDarkTheme()
+                        TextButton(onClick = { com.tarek.tekanet.ui.theme.ThemeChoice.set(context, !dark) }) {
+                            Text(if (dark) "☀" else "☾", style = MaterialTheme.typography.titleLarge)
+                        }
                         if (subtitle != null) {
                             TextButton(onClick = { showHelp = !showHelp }) {
                                 Text("؟", style = MaterialTheme.typography.labelLarge)
@@ -259,6 +283,18 @@ fun ScreenScaffold(
                     }
                 }
                 LocalHeaderTabs.current?.invoke()
+                // Outside the scrolling column, so it stays put on every child sub-screen.
+                if (PreviewFlag.on && onBack != null) {
+                    androidx.compose.runtime.LaunchedEffect(PreviewFlag.leaving) {
+                        if (PreviewFlag.leaving) onBack()
+                    }
+                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        NoticeCard(text = stringResource(R.string.preview_strip), tone = NoticeTone.Info)
+                        TextButton(onClick = { PreviewFlag.leaving = true }) {
+                            Text(stringResource(R.string.preview_back))
+                        }
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
 
                 if (onRefresh != null && (refreshing || pulled > threshold / 3)) {
@@ -273,13 +309,6 @@ fun ScreenScaffold(
                         .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Sub-screens only: the child home has its own banner with the way out.
-                    if (PreviewFlag.on && onBack != null) {
-                        NoticeCard(
-                            text = androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.preview_strip),
-                            tone = NoticeTone.Info,
-                        )
-                    }
                     content()
                 }
 
@@ -352,12 +381,13 @@ fun SectionCard(
     val dark = LocalDarkTheme.current
     val stagger = LocalCardStagger.current
     val index = remember { stagger?.take() ?: 0 }
-    val shape = MaterialTheme.shapes.medium
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .cardEntrance(index)
+            .shadow(if (dark) 0.dp else 2.dp, shape)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, if (dark) Hairline else MaterialTheme.colorScheme.outlineVariant, shape)
@@ -724,3 +754,17 @@ fun heroBrush(used: Long, total: Long): androidx.compose.ui.graphics.Brush {
     }.map { androidx.compose.ui.graphics.Color(it) }
     return androidx.compose.ui.graphics.Brush.linearGradient(colors)
 }
+
+/** A hero card's surface: the state gradient and a soft glow in its top corner. */
+fun Modifier.heroSurface(used: Long, total: Long): Modifier = this
+    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+    .background(heroBrush(used, total))
+    .drawBehind {
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
+                center = Offset(size.width * 0.85f, 0f),
+                radius = size.width * 0.7f,
+            ),
+        )
+    }

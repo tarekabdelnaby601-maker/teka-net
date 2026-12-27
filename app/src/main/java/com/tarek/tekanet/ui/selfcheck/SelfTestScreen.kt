@@ -70,6 +70,7 @@ fun SelfTestScreen(
         subtitle = stringResource(R.string.self_test_subtitle),
         onBack = onBack,
     ) {
+        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.self_test_title))
         PrimaryButton(
             text = stringResource(
                 if (running) R.string.self_test_running else R.string.self_test_run,

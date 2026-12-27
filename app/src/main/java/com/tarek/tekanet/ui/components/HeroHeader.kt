@@ -1,0 +1,24 @@
+package com.tarek.tekanet.ui.components
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.tarek.tekanet.ui.theme.TekText
+
+/** The hero card of a screen that has no figure of its own to show. */
+@Composable
+fun HeroHeader(title: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().heroSurface(0L, 1L).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BrandMark()
+        Text(title, style = TekText.title, color = Color.White)
+    }
+}

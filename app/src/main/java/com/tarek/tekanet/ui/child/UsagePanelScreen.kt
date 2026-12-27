@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import com.tarek.tekanet.ui.components.SectionCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,6 +117,21 @@ fun UsagePanelContent(
             )
         }
 
+        if (state.bars.size > 7) {
+            SectionCard(title = stringResource(R.string.grid_title)) {
+                com.tarek.tekanet.ui.components.DayGrid(
+                    state.bars.map { Bar(label = it.label, wifi = it.bytes, measured = it.measured) },
+                ) { Size.format(it).asString() }
+            }
+        }
+
+        val counted = state.bars.filter { it.measured }
+        if (counted.isNotEmpty()) {
+            Text(
+                stringResource(R.string.chart_average, Size.format(counted.sumOf { it.bytes } / counted.size).asString()),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
         if (state.bars.isNotEmpty()) {
             UsageBarChart(
                 bars = state.bars.map { bar ->

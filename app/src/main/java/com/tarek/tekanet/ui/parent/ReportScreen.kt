@@ -124,6 +124,9 @@ fun ReportScreen(
         // Only measured devices: a missing week is not a week of zero.
         if (ranked.isNotEmpty() && !state.readFailed) {
             val daily = ranked.sumOf { it.thisWeekBytes / it.thisWeekDayCount.coerceAtLeast(1) }
+            val week = ranked.map { it.device.displayName to it.thisWeekBytes }
+            WeekHero(week.sumOf { it.second }, week.size)
+            TwoDevicesCard(week)
             CategoryCard(ranked.map { it.categoryBytes })
             SavingsCard(daily)
             UpdatesCard(ranked.sumOf { it.updateBytes }, ranked.sumOf { it.thisWeekBytes })

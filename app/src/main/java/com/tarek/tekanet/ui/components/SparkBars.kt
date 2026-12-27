@@ -19,6 +19,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.res.stringResource
+import com.tarek.tekanet.R
 import androidx.compose.ui.unit.dp
 import com.tarek.tekanet.ui.theme.TekText
 
@@ -31,7 +33,7 @@ fun SparkBars(bars: List<Bar>, format: @Composable (Long) -> String) {
     val top = week.maxOf { if (it.measured) it.wifi else 0L }.coerceAtLeast(1L)
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val day = picked?.let { week.getOrNull(it) }
-        val info = if (day == null) " " else day.label + " · " + if (day.measured) format(day.wifi) else "—"
+        val info = if (day == null) " " else shortDay(day.label) + " · " + if (day.measured) format(day.wifi) else "—"
         Text(info, style = TekText.micro, color = Color.White)
         Row(modifier = Modifier.fillMaxWidth()) {
             week.forEachIndexed { index, bar ->
@@ -60,9 +62,17 @@ fun SparkBars(bars: List<Bar>, format: @Composable (Long) -> String) {
                             )
                         }
                     }
-                    Text(bar.label, style = TekText.micro, color = Color.White, maxLines = 1)
+                    Text(
+                        text = if (index == week.lastIndex) stringResource(R.string.spark_today) else shortDay(bar.label),
+                        style = TekText.micro,
+                        color = Color.White,
+                        maxLines = 1,
+                    )
                 }
             }
         }
     }
 }
+
+/** The weekday alone, without the article, so seven of them fit one row. */
+private fun shortDay(label: String): String = label.substringBefore(' ').removePrefix("ال")

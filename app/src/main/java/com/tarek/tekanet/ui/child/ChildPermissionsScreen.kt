@@ -1,5 +1,8 @@
 package com.tarek.tekanet.ui.child
 
+import com.tarek.tekanet.ui.components.heroSurface
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +46,13 @@ fun ChildPermissionsScreen(
     onRecheck: () -> Unit,
 ) {
     ScreenScaffold(title = stringResource(R.string.child_permissions_title)) {
+        val ready = listOf(usageGranted, vpnPrepared, notificationsOk, batteryOk).count { it }
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.fillMaxWidth().heroSurface(if (usageGranted && vpnPrepared) 0L else 80L, 100L).padding(16.dp),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            com.tarek.tekanet.ui.parent.HomeRing(ready / 4f, true)
+        }
         PermissionCard(
             number = 1,
             required = true,

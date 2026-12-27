@@ -312,6 +312,9 @@ fun AppNavHost(
 
         composable(Routes.PARENT_HOME) {
             ParentHomeScreen(
+                onSwitchSide = {
+                    navController.navigate(Routes.GATE) { popUpTo(navController.graph.id) { inclusive = true } }
+                },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onAddDevice = { navController.navigate(Routes.PAIRING) },
                 onLock = {
@@ -411,6 +414,9 @@ fun AppNavHost(
 
         composable(Routes.CHILD_HOME) {
             ChildHomeScreen(
+                onSwitchSide = {
+                    navController.navigate(Routes.GATE) { popUpTo(navController.graph.id) { inclusive = true } }
+                },
                 onJoinFamily = {
                     navController.navigate(Routes.JOIN) {
                         popUpTo(navController.graph.id) { inclusive = true }

@@ -75,6 +75,7 @@ fun SettingsScreen(
         subtitle = state.familyName.takeIf { it.isNotBlank() },
         onBack = onBack,
     ) {
+        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.settings_title))
         // ---- the address that gets the family back
         SectionCard(title = stringResource(R.string.settings_email_title)) {
             KeyValueRow(

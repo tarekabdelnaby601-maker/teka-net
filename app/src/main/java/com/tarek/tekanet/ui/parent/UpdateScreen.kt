@@ -55,6 +55,7 @@ fun UpdateScreen(
         subtitle = stringResource(R.string.index_update_meta),
         onBack = onBack,
     ) {
+        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.update_publish_title))
         Panel(palette = palette) {
             Text(
                 text = stringResource(R.string.update_publish_body),

@@ -79,4 +79,19 @@ fun MonthCompare(days: List<UsageDay>, todayKey: String) {
         stringResource(R.string.months_day, picked, current, last),
         style = MaterialTheme.typography.bodySmall,
     )
+    // Only days measured in both months, so a gap never reads as a drop.
+    val both = (1..today.dayOfMonth).mapNotNull { day ->
+        val a = value(now, day)
+        val b = value(before, day)
+        if (a != null && b != null) a to b else null
+    }
+    val old = both.sumOf { it.second }
+    if (old > 0L) {
+        val percent = ((both.sumOf { it.first } - old) * 100 / old).toInt()
+        Text(
+            stringResource(if (percent >= 0) R.string.months_more else R.string.months_less, kotlin.math.abs(percent), both.size),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (percent > 0) palette.warning else palette.positive,
+        )
+    }
 }

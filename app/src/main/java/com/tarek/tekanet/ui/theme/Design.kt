@@ -258,6 +258,7 @@ fun Modifier.surface(
     level: Surface = Surface.Raised,
     shape: Shape = RoundedCornerShape(Radius.md),
 ): Modifier = this
+    .shadow(if (level == Surface.Flat) 0.dp else 2.dp, shape)
     .clip(shape)
     .background(if (level == Surface.Flat) palette.base else palette.raised)
     .border(1.dp, palette.hairline, shape)
@@ -290,7 +291,7 @@ fun Panel(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shape = RoundedCornerShape(Radius.md)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -338,9 +339,14 @@ fun EmptyPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.x3),
     ) {
+        // Two soft rings around the icon.
         Box(
             modifier = Modifier
-                .size(88.dp)
+                .size(120.dp)
+                .border(1.dp, palette.accent.copy(alpha = 0.12f), RoundedCornerShape(Radius.pill))
+                .padding(8.dp)
+                .border(1.dp, palette.accent.copy(alpha = 0.24f), RoundedCornerShape(Radius.pill))
+                .padding(8.dp)
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(palette.accent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,

@@ -87,6 +87,7 @@ import com.tarek.tekanet.data.repository.CutReason
  */
 @Composable
 fun ChildHomeScreen(
+    onSwitchSide: () -> Unit = {},
     /** The way back to the code entry when this phone has no family. */
     onJoinFamily: () -> Unit = {},
     onOpenApps: () -> Unit,
@@ -98,6 +99,12 @@ fun ChildHomeScreen(
     viewModel: ChildHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var sawPreview by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    androidx.compose.runtime.LaunchedEffect(state.previewChild) {
+        if (state.previewChild) sawPreview = true else if (sawPreview) onSwitchSide()
+    }
     val speedTest by viewModel.speedTest.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Pairing is chosen at launch, so the app restarts into it - but only for the wipe this
@@ -246,6 +253,14 @@ fun ChildHomeContent(
     // The way back. The switch lives on the parent's settings page, which this preview
     // cannot reach, so without this row the phone would be stuck in the child's side.
     var exitDialog by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(state.previewChild, com.tarek.tekanet.ui.components.PreviewFlag.leaving) {
+        val flag = com.tarek.tekanet.ui.components.PreviewFlag
+        if (flag.leaving) {
+            flag.leaving = false
+            // No control code exists any more, so an empty one is accepted.
+            if (state.previewChild) actions.onExitPreview("")
+        }
+    }
     ScreenScaffold(
         onRefresh = actions.onRefresh,
         title = stringResource(R.string.child_home_title),
@@ -434,6 +449,15 @@ fun ChildHomeContent(
                             )
 
             }
+            }
+            if (!state.loading && state.bars.size > 1) {
+                com.tarek.tekanet.ui.components.SparkBars(
+                    state.bars.map {
+                        com.tarek.tekanet.ui.components.Bar(
+                            com.tarek.tekanet.domain.Dates.shortLabel(it.date), it.bytes, it.measured,
+                        )
+                    },
+                ) { Size.format(it).asString() }
             }
         }
 

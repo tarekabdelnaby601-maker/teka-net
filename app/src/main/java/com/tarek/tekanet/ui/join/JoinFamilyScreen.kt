@@ -74,6 +74,7 @@ fun JoinFamilyBody(
         subtitle = stringResource(R.string.join_subtitle),
         onBack = onBack,
     ) {
+        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.join_title))
         if (!backendConfigured) {
             NoticeCard(stringResource(R.string.common_offline_banner), NoticeTone.Warning)
         }

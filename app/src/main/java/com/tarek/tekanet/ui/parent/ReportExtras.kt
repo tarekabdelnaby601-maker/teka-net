@@ -1,5 +1,12 @@
 package com.tarek.tekanet.ui.parent
 
+import com.tarek.tekanet.ui.components.heroSurface
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,10 +57,29 @@ fun SavingsCard(dailyBytes: Long) {
 fun CopyMessageCard(lines: List<Pair<String, Long>>) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    var template by remember { mutableStateOf(0) }
     val title = stringResource(R.string.message_head)
     val body = lines.map { (name, bytes) -> name + ": " + Size.format(bytes).asString() }
-    val message = (listOf(title) + body).joinToString("\n")
+    val total = stringResource(R.string.msg_total, Size.format(lines.sumOf { it.second }).asString())
+    val top = lines.maxByOrNull { it.second }?.first.orEmpty()
+    val tip = stringResource(R.string.msg_kind, top)
+    val message = when (template) {
+        1 -> listOf(title, total)
+        2 -> listOf(title, total, tip)
+        else -> listOf(title) + body
+    }.joinToString("\n")
     SectionCard(title = stringResource(R.string.message_title)) {
+        ChoiceRow(
+            listOf(
+                stringResource(R.string.msg_detailed),
+                stringResource(R.string.msg_short),
+                stringResource(R.string.msg_friendly),
+            ),
+            template,
+        ) {
+            template = it
+            copied = false
+        }
         Text(message, style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = { clipboard.setText(AnnotatedString(message)); copied = true }) {
             Text(stringResource(if (copied) R.string.message_copied else R.string.message_copy))
@@ -92,5 +118,34 @@ fun CategoryCard(perDevice: List<Map<com.tarek.tekanet.data.model.AppCategory, L
     if (parts.isEmpty()) return
     SectionCard(title = stringResource(R.string.cat_title)) {
         com.tarek.tekanet.ui.components.Donut(parts)
+    }
+}
+
+/** This week for every measured phone together, on a hero card. */
+@Composable
+fun WeekHero(bytes: Long, devices: Int) {
+    val white = androidx.compose.ui.graphics.Color.White
+    Column(modifier = Modifier.fillMaxWidth().heroSurface(0L, 1L).padding(20.dp)) {
+        Text(stringResource(R.string.report_this_week), style = MaterialTheme.typography.labelMedium, color = white)
+        Text(Size.format(bytes).asString(), style = MaterialTheme.typography.headlineMedium, color = white)
+        Text(stringResource(R.string.week_devices, devices), style = MaterialTheme.typography.bodySmall, color = white)
+    }
+}
+
+/** Two phones side by side over the same week. */
+@Composable
+fun TwoDevicesCard(lines: List<Pair<String, Long>>) {
+    if (lines.size < 2) return
+    var first by remember { mutableStateOf(0) }
+    var second by remember { mutableStateOf(1) }
+    val a = lines[first.coerceIn(0, lines.lastIndex)]
+    val b = lines[second.coerceIn(0, lines.lastIndex)]
+    val max = maxOf(a.second, b.second, 1L)
+    SectionCard(title = stringResource(R.string.two_title)) {
+        val names = lines.map { it.first }
+        Row(Modifier.horizontalScroll(rememberScrollState())) { ChoiceRow(names, first) { first = it } }
+        Row(Modifier.horizontalScroll(rememberScrollState())) { ChoiceRow(names, second) { second = it } }
+        CompareBar(a.first, a.second, true, max)
+        CompareBar(b.first, b.second, true, max)
     }
 }

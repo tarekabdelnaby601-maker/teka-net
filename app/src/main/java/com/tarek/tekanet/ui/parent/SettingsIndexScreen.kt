@@ -73,14 +73,7 @@ fun SettingsIndexContent(
     featuresAvailable: Boolean = true,
 ) {
     val palette = LocalPalette.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val dark = com.tarek.tekanet.ui.theme.ThemeChoice.dark
-        ?: androidx.compose.foundation.isSystemInDarkTheme()
     Column(verticalArrangement = Arrangement.spacedBy(Space.x4)) {
-        com.tarek.tekanet.ui.components.SecondaryButton(
-            text = stringResource(if (dark) R.string.theme_light else R.string.theme_dark),
-            onClick = { com.tarek.tekanet.ui.theme.ThemeChoice.set(context, !dark) },
-        )
         DashSection(title = stringResource(R.string.index_group_account), accent = palette.accent) {
             Panel(palette = palette) {
                 ListRow(

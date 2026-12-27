@@ -1,5 +1,7 @@
 package com.tarek.tekanet.ui.components
 
+import com.tarek.tekanet.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,7 +64,16 @@ fun DayGrid(days: List<Bar>, format: @Composable (Long) -> String) {
             repeat(7 - week.size) { Box(modifier = Modifier.weight(1f)) }
         }
     }
+    val measured = days.filter { it.measured }
+    val average = if (measured.isEmpty()) 0L else measured.sumOf { it.wifi } / measured.size
     picked?.let { days.getOrNull(it) }?.let { day ->
+        if (day.measured && average > 0L) {
+            Text(
+                stringResource(if (day.wifi >= average) R.string.day_high else R.string.day_quiet),
+                style = TekText.micro,
+                color = if (day.wifi >= average) palette.warning else palette.positive,
+            )
+        }
         Text(
             day.label + " · " + if (day.measured) format(day.wifi) else "—",
             style = TekText.label,

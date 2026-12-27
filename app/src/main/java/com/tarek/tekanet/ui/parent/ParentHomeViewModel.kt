@@ -157,6 +157,7 @@ class ParentHomeViewModel @Inject constructor(
         /** Heaviest apps this week, each with the name of the phone it ran on. */
         val homeApps: List<Pair<AppUsage, String>> = emptyList(),
         val alerts: List<DeviceAlert> = emptyList(),
+        val categories: Map<com.tarek.tekanet.data.model.AppCategory, Long> = emptyMap(),
         val error: UiText? = null,
         val publishingUpdate: Boolean = false,
         val forceUpdate: Boolean = false,
@@ -437,6 +438,7 @@ class ParentHomeViewModel @Inject constructor(
                 parentUsageGranted = parentDevice?.usageAccessGranted ?: false,
                 forecastDate = Limits.forecastDate(packageMb, measuredMb, dailyAverage),
                 topApps = AppRollup.topApps(rangeDaysList, 5),
+                categories = com.tarek.tekanet.domain.AppRollup.byCategory(rangeDaysList),
                 homeApps = monitored.flatMap { device ->
                     AppRollup.topApps(rangeDaysList.filter { it.deviceId == device.deviceId }, 5)
                         .map { it to device.displayName }

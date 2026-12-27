@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.parent
 
+import com.tarek.tekanet.ui.components.heroSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,12 +80,20 @@ fun DeviceStatsScreen(
         StuckNotice(loading = !state.settingsLoaded && state.error == null, onRetry = viewModel::retry)
         state.error?.let { NoticeCard(it.asString(), NoticeTone.Error) }
 
-        SectionCard(title = stringResource(R.string.stats_today)) {
+        val white = androidx.compose.ui.graphics.Color.White
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.fillMaxWidth().heroSurface(0L, 1L).padding(20.dp),
+        ) {
+            Text(stringResource(R.string.stats_today), style = MaterialTheme.typography.labelMedium, color = white)
             Text(
                 text = if (todayMeasured) Size.format(todayBytes).asString() else "—",
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = white,
             )
+            com.tarek.tekanet.ui.components.SparkBars(bars) { Size.format(it).asString() }
+        }
+
+        SectionCard(title = stringResource(R.string.ds_quota_card)) {
             // The headline above is this same number: printing it twice under two labels
             // read as two measurements.
             if (!todayMeasured && !state.loading) {
@@ -175,6 +184,21 @@ fun DeviceStatsScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                com.tarek.tekanet.domain.AppRollup.topApps(listOfNotNull(state.today), 1).firstOrNull()?.let {
+                    Text(stringResource(R.string.habit_top, it.label), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        val heavy = com.tarek.tekanet.domain.AppRollup.topApps(state.days, 5)
+        if (heavy.isNotEmpty()) {
+            SectionCard(title = stringResource(R.string.ds_top5)) {
+                val biggest = heavy.maxOf { it.totalBytes }.coerceAtLeast(1L)
+                heavy.forEach { app ->
+                    com.tarek.tekanet.ui.components.AppUsageLine(
+                        app.packageName, app.label, app.totalBytes, app.totalBytes.toFloat() / biggest,
+                    )
+                }
             }
         }
 

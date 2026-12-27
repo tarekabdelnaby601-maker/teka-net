@@ -86,6 +86,7 @@ fun ChildPermissionsPage(
     }
 
     ScreenScaffold(title = stringResource(R.string.permissions_title), onBack = onBack) {
+        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.permissions_title))
         if (blocking) {
             // The one sentence a child phone has to be able to read by itself: it is not
             // ready, this is why, and it is not going anywhere until it is.

@@ -68,6 +68,7 @@ fun ForcedUpdateScreen(
     }
 
     ScreenScaffold(title = stringResource(R.string.gate_update_title)) {
+        com.tarek.tekanet.ui.components.HeroHeader(stringResource(R.string.gate_update_title))
         Text(
             text = stringResource(R.string.gate_update_body),
             style = MaterialTheme.typography.bodyMedium,

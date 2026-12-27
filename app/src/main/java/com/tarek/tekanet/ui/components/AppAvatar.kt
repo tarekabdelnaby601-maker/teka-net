@@ -70,7 +70,17 @@ fun AppAvatar(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.linearGradient(paletteFor(packageName))),
+                    .background(
+                        paletteFor(packageName).first().let { base ->
+                            Brush.verticalGradient(
+                                listOf(
+                                    androidx.compose.ui.graphics.lerp(base, Color.White, 0.15f),
+                                    base,
+                                    androidx.compose.ui.graphics.lerp(base, Color.Black, 0.22f),
+                                ),
+                            )
+                        },
+                    ),
             )
             Text(
                 text = initial(label, packageName),
