@@ -129,7 +129,7 @@ class SavingModeVpnService : VpnService() {
             // Off Wi-Fi there is nothing to enforce and nothing to rebuild. Going foreground
             // and stopping made the platform retry on its own backoff, so an always-on phone
             // on mobile data cycled a foreground service and its notification.
-            if (!onWifiNow()) {
+            if (!onWifiNow() && !BlockNet.anyMobile(this)) {
                 // Started by the system and nothing to do: stop it, or a started service is
                 // left running with nobody to stop it.
                 stopSelf(startId)

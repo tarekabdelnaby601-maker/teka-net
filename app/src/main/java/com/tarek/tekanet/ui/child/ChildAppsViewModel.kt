@@ -301,7 +301,7 @@ class ChildAppsViewModel @Inject constructor(
             }
             val enforcing = com.tarek.tekanet.service.vpn.EnforcementNow.isEnforcing(
                 settings = live,
-                rules = childBlocks + capBlocks,
+                rules = com.tarek.tekanet.service.vpn.BlockNet.now(context, childBlocks) + capBlocks,
                 monthBytes = monthBytes,
                 nowMillis = com.tarek.tekanet.core.TrustedClock.now(),
             )

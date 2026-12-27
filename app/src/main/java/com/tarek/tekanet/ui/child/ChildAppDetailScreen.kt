@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import androidx.compose.runtime.setValue
 import com.tarek.tekanet.core.asString
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +26,6 @@ import com.tarek.tekanet.ui.components.NoticeCard
 import com.tarek.tekanet.ui.components.NoticeTone
 import com.tarek.tekanet.ui.components.ScreenScaffold
 import com.tarek.tekanet.ui.components.SectionCard
-import com.tarek.tekanet.ui.components.SwitchRow
 
 /**
  * One app, from the child's side: what it used, when it was last used, and the switch
@@ -43,7 +43,11 @@ fun ChildAppDetailScreen(
         subtitle = viewModel.packageName,
         onBack = onBack,
     ) {
-        com.tarek.tekanet.ui.components.HeroHeader(state.label.ifBlank { viewModel.packageName })
+        com.tarek.tekanet.ui.components.AppHero(
+            state.label.ifBlank { viewModel.packageName },
+            viewModel.packageName,
+            state.icon,
+        )
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppAvatar(
@@ -108,16 +112,18 @@ fun ChildAppDetailScreen(
         }
 
         SectionCard(title = stringResource(R.string.child_app_cut_title)) {
-            SwitchRow(
-                title = stringResource(R.string.child_app_cut_switch),
-                subtitle = if (state.lockedByParent) {
-                    stringResource(R.string.child_app_cut_parent)
-                } else {
-                    stringResource(R.string.child_app_cut_hint)
-                },
-                checked = !state.blocked,
+            Text(
+                text = stringResource(
+                    if (state.lockedByParent) R.string.child_app_cut_parent else R.string.child_app_cut_hint,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            BlockNetChips(
+                packageName = viewModel.packageName,
+                blocked = state.blocked,
                 enabled = !state.lockedByParent,
-                onCheckedChange = { on -> viewModel.setBlocked(!on) },
+                onBlock = { viewModel.setBlocked(it) },
             )
             state.reason?.let { reason ->
                 NoticeCard(

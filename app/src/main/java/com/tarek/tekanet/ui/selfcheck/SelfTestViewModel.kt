@@ -804,7 +804,7 @@ class SelfTestViewModel @Inject constructor(
             com.tarek.tekanet.domain.features.FeatureFlags
                 .isOn(cached, com.tarek.tekanet.domain.features.FeatureId.APP_CAP) &&
             cached.perAppDataLimitsEnabled
-        val rules = child.size + (if (capOn) limits.size else 0) + parentRules
+        val rules = com.tarek.tekanet.service.vpn.BlockNet.now(context, child).size + (if (capOn) limits.size else 0) + parentRules
         when {
             // An unread document is not "nothing is set": the parent's list could be in it,
             // and this row said «الحجب متوقف ومفيش حاجة متوقفة» over a phone that never

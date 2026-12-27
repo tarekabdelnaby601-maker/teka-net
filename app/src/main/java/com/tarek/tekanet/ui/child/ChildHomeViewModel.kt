@@ -54,6 +54,7 @@ import kotlinx.coroutines.withContext
  */
 @HiltViewModel
 class ChildHomeViewModel @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val sessionRepository: SessionRepository,
     private val familyRepository: com.tarek.tekanet.data.remote.FamilyRepository,
     private val settingsRepository: SettingsRepository,
@@ -562,7 +563,8 @@ class ChildHomeViewModel @Inject constructor(
         // left a stale set here and the screen said a block was not being enforced.
         val capsOn = settings != null && com.tarek.tekanet.domain.features.FeatureFlags
             .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.APP_CAP)
-        return runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet()) +
+        // Only the blocks that hold on this connection.
+        return com.tarek.tekanet.service.vpn.BlockNet.now(appContext, runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet())) +
             if (capsOn) {
                 runCatching { preferences.perAppBlockedApps() }.getOrDefault(emptySet())
             } else {

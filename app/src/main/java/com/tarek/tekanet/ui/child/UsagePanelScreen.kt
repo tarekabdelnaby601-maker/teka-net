@@ -70,6 +70,7 @@ fun UsagePanelContent(
     ScreenScaffold(
         title = stringResource(R.string.usage_panel_title),
         onBack = onBack,
+        onRefresh = { onPick(state.range) },
     ) {
         UsageRangeChips(
             range = state.range,

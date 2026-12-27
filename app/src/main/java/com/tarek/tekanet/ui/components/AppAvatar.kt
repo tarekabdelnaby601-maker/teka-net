@@ -1,5 +1,8 @@
 package com.tarek.tekanet.ui.components
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.getValue
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -139,3 +142,54 @@ private fun paletteFor(packageName: String): List<Color> {
     val index = ((packageName.hashCode() % palettes.size) + palettes.size) % palettes.size
     return palettes[index]
 }
+
+/** The app page's hero, in the app's own colour fading to night blue. */
+@Composable
+fun AppHero(title: String, packageName: String, png: String?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val brand by androidx.compose.runtime.produceState(paletteFor(packageName).first(), png, packageName) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            (decode(png) ?: installedIcon(context, packageName))?.let { brandColor(it) }
+        } ?: value
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        androidx.compose.ui.graphics.lerp(brand, Color.Black, 0.2f),
+                        Color(0xFF111A2E),
+                    ),
+                ),
+            )
+            .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)))
+            .padding(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title, style = com.tarek.tekanet.ui.theme.TekText.title, color = Color.White)
+    }
+}
+
+/** The average of the icon's coloured pixels; null when it is all grey or clear. */
+private fun brandColor(icon: ImageBitmap): Color? = runCatching {
+    val bitmap = icon.asAndroidBitmap()
+    var r = 0L
+    var g = 0L
+    var b = 0L
+    var n = 0
+    val hsv = FloatArray(3)
+    for (x in 0 until bitmap.width step 4) {
+        for (y in 0 until bitmap.height step 4) {
+            val pixel = bitmap.getPixel(x, y)
+            android.graphics.Color.colorToHSV(pixel, hsv)
+            if (android.graphics.Color.alpha(pixel) < 200 || hsv[1] < 0.3f || hsv[2] < 0.2f) continue
+            r += android.graphics.Color.red(pixel)
+            g += android.graphics.Color.green(pixel)
+            b += android.graphics.Color.blue(pixel)
+            n++
+        }
+    }
+    if (n == 0) null else Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+}.getOrNull()

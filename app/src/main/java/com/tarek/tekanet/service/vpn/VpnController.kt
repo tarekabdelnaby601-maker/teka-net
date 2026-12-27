@@ -308,7 +308,15 @@ class VpnController @Inject constructor(
         // foreground-only one, an unknown foreground (screen off, or usage access gone)
         // returned early and left the tunnel running on mobile data, capturing and dropping
         // every app: WhatsApp, the bank, everything. Off Wi-Fi nothing may be enforced.
-        if (!VpnPolicy.mayEnforce(environment)) {
+        // Away from home only the child's own blocks that asked for this connection hold.
+        val awayBlocks: Set<String>? = if (VpnPolicy.mayEnforce(environment)) {
+            null
+        } else {
+            val read = runCatching { preferences.childBlockedApps() }.getOrNull()
+            read?.let { lastLocalBlocks = it }
+            BlockNet.away(context, read ?: lastLocalBlocks)
+        }
+        if (awayBlocks != null && awayBlocks.isEmpty()) {
             publishDecision(reason, null, environment, "+OFF_WIFI")
             stopAndConfirm()
             return Outcome.NOTHING
@@ -333,7 +341,7 @@ class VpnController @Inject constructor(
         val anyBlocks = settings.blockedApps.isNotEmpty() ||
             runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet()).isNotEmpty() ||
             runCatching { preferences.perAppBlockedApps() }.getOrDefault(emptySet()).isNotEmpty()
-        if (!nothingInFront && settings.foregroundOnly && environment.foregroundPackage == null &&
+        if (awayBlocks == null && !nothingInFront && settings.foregroundOnly && environment.foregroundPackage == null &&
             !quotaCuts && !manualCutNow && !anyBlocks
         ) {
             // A stale or missing sample is what the screen-off state looks like, and the
@@ -360,7 +368,9 @@ class VpnController @Inject constructor(
         } else {
             emptySet()
         }
-        val localBlocks = childBlocks + limitBlocks
+        // At home a mobile-data-only block does not apply.
+        val localBlocks = childBlocks.filter { BlockNet.get(context, it) != BlockNet.MOBILE }.toSet() +
+            limitBlocks
         // One decision, from one place. The blocked set, the excluded set, whether this is
         // a device-wide cut and why: read together so the tunnel, the dedupe and the label
         // below cannot disagree about the same state.
@@ -376,10 +386,14 @@ class VpnController @Inject constructor(
         } else {
             emptyList()
         }
-        val plan = VpnPolicy(
-            settings.copy(blockedApps = (settings.blockedApps + inBackground).distinct()),
-            localBlocks,
-        ).plan(environment)
+        val plan = if (awayBlocks != null) {
+            VpnPlan(awayBlocks, emptySet(), cutAll = false, reason = CutReason.NONE)
+        } else {
+            VpnPolicy(
+                settings.copy(blockedApps = (settings.blockedApps + inBackground).distinct()),
+                localBlocks,
+            ).plan(environment)
+        }
         // Published before anything acts on it: the decision is what the report needs, and
         // every branch below can return early.
         publishDecision(reason, plan, environment)

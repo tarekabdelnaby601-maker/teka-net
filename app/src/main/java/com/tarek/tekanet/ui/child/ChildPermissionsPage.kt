@@ -85,7 +85,11 @@ fun ChildPermissionsPage(
         }
     }
 
-    ScreenScaffold(title = stringResource(R.string.permissions_title), onBack = onBack) {
+    ScreenScaffold(
+        title = stringResource(R.string.permissions_title),
+        onBack = onBack,
+        onRefresh = { viewModel.refresh() },
+    ) {
         com.tarek.tekanet.ui.components.CounterHero(
             listOf(
                 androidx.compose.ui.res.stringResource(com.tarek.tekanet.R.string.hero_ready) to "${state.granted.size} / ${ChildPermissionsViewModel.Key.entries.size}",

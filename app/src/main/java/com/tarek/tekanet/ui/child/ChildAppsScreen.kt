@@ -1,5 +1,6 @@
 package com.tarek.tekanet.ui.child
 
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Switch
@@ -149,6 +150,7 @@ fun ChildAppsContent(
         },
         onBack = onBack,
         scrollable = false,
+        onRefresh = onRetry,
     ) {
         OutlinedTextField(
             value = state.query,
@@ -281,7 +283,7 @@ fun ChildAppsContent(
                         share = (tile.bytes.toFloat() / biggest).coerceIn(0f, 1f),
                         measuredToday = state.todayMeasured,
                         onOpen = { onOpenApp(tile.packageName) },
-                        onToggleBlock = { onToggleBlock(tile.packageName, !tile.blocked) },
+                        onToggleBlock = { blocked -> onToggleBlock(tile.packageName, blocked) },
                     )
                 }
             }
@@ -296,18 +298,17 @@ private fun AppRow(
     share: Float,
     measuredToday: Boolean,
     onOpen: () -> Unit,
-    onToggleBlock: () -> Unit,
+    onToggleBlock: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             // The whole row opens the app, and it dims while the app is cut, so a blocked
             // app looks like a blocked app at a glance.
-            .alpha(if (tile.blocked) 0.55f else 1f)
             .clickable(onClick = onOpen)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Right to left: the icon first, then the name, then the button at the far left.
         AppAvatar(
@@ -315,8 +316,9 @@ private fun AppRow(
             label = tile.label,
             png = tile.icon,
             size = 38.dp,
+            modifier = Modifier.alpha(if (tile.blocked) 0.55f else 1f),
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).alpha(if (tile.blocked) 0.55f else 1f)) {
             Text(
                 text = tile.label,
                 style = MaterialTheme.typography.bodyMedium,
@@ -348,34 +350,28 @@ private fun AppRow(
                         .background(MaterialTheme.colorScheme.primary),
                 )
             }
+            // Under the name, so the boxes keep their room.
+            if (tile.capBlocked) {
+                // The app used today's cap, and the child cannot lift that from here.
+                Text(
+                    text = stringResource(R.string.child_apps_cap_blocked),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (tile.lockedByParent) {
+                // The row says who set the block, so a dead tap is never the only answer.
+                Text(
+                    text = stringResource(R.string.child_apps_parent_blocked),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        if (tile.capBlocked) {
-            // Said, not silently disabled: the app is stopped because it used today's cap,
-            // and the child cannot lift that from here.
-            Text(
-                text = stringResource(R.string.child_apps_cap_blocked),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else if (tile.lockedByParent) {
-            // The same, for the other rule that holds an app shut from this screen: the
-            // button is drawn as unavailable and the row says who set the block, so a tap
-            // that does nothing is never the only answer the child gets.
-            Text(
-                text = stringResource(R.string.child_apps_parent_blocked),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        // On means the app has internet.
-        val toggleLabel = stringResource(
-            if (tile.blocked) R.string.apps_unblock_button else R.string.apps_block_button,
-        )
-        Switch(
-            checked = !tile.blocked,
+        BlockNetChips(
+            packageName = tile.packageName,
+            blocked = tile.blocked,
             enabled = !tile.lockedByParent && !tile.capBlocked,
-            onCheckedChange = { onToggleBlock() },
-            modifier = Modifier.semantics { contentDescription = toggleLabel },
+            onBlock = onToggleBlock,
         )
     }
 }

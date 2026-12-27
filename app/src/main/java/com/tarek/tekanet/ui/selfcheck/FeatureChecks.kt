@@ -138,7 +138,7 @@ class FeatureChecks @Inject constructor(
         }.getOrNull()
         val fromParent = live?.enforcedBlocks().orEmpty()
         val arrived = settings.enforcedBlocks()
-        val wanted = (arrived + preferences.childBlockedApps())
+        val wanted = (arrived + com.tarek.tekanet.service.vpn.BlockNet.now(context, preferences.childBlockedApps()))
             .filter { it in installed }
         val applied = vpnState.applied.value
         val missing = (fromParent - arrived).filter { it in installed }

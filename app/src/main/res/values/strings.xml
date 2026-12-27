@@ -1310,4 +1310,9 @@
     <string name="net_test_permission">إذن الموقع «طوال الوقت» ناقص</string>
     <string name="net_test_name">متوصل بـ:</string>
     <string name="net_test_button">اختبر الشبكة</string>
+    <string name="block_net_wifi">الواي فاي</string>
+    <string name="block_net_mobile">بيانات الهاتف</string>
+    <string name="block_net_both">الاتنين</string>
+    <string name="block_net_mobile_short">بيانات</string>
+    <string name="block_net_wifi_short">واي فاي</string>
 </resources>
