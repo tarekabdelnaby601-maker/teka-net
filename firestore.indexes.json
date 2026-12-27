@@ -1,5 +1,0 @@
-{
-  "//": "No composite indexes. Every query in the app uses either a document path or a single equality filter, and all ordering is done in memory, so nothing has to be created in the Firebase console.",
-  "indexes": [],
-  "fieldOverrides": []
-}
