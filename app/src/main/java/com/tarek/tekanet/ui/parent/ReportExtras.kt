@@ -1,0 +1,96 @@
+package com.tarek.tekanet.ui.parent
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import com.tarek.tekanet.R
+import com.tarek.tekanet.ui.components.SectionCard
+import com.tarek.tekanet.core.asString
+import com.tarek.tekanet.domain.Size
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChoiceRow(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { index, label ->
+            FilterChip(selected = index == selected, onClick = { onPick(index) }, label = { Text(label) })
+        }
+    }
+}
+
+/** A projection for display only: nothing here limits any phone. */
+@Composable
+fun SavingsCard(dailyBytes: Long) {
+    var pick by remember { mutableStateOf(0) }
+    val percents = listOf(10, 25, 50)
+    SectionCard(title = stringResource(R.string.saver_title)) {
+        ChoiceRow(percents.map { "$it%" }, pick) { pick = it }
+        Text(
+            stringResource(R.string.saver_result, Size.format(dailyBytes * percents[pick] / 100 * 30).asString()),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(stringResource(R.string.saver_note), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+fun CopyMessageCard(lines: List<Pair<String, Long>>) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.message_head)
+    val body = lines.map { (name, bytes) -> name + ": " + Size.format(bytes).asString() }
+    val message = (listOf(title) + body).joinToString("\n")
+    SectionCard(title = stringResource(R.string.message_title)) {
+        Text(message, style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { clipboard.setText(AnnotatedString(message)); copied = true }) {
+            Text(stringResource(if (copied) R.string.message_copied else R.string.message_copy))
+        }
+    }
+}
+
+@Composable
+fun UpdatesCard(updates: Long, total: Long) {
+    SectionCard(title = stringResource(R.string.updates_title)) {
+        Text(Size.format(updates).asString(), style = MaterialTheme.typography.titleMedium)
+        if (total > 0L) {
+            Text(
+                stringResource(R.string.updates_share, (updates * 100 / total).toInt()),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+fun CategoryCard(perDevice: List<Map<com.tarek.tekanet.data.model.AppCategory, Long>>) {
+    val names = com.tarek.tekanet.data.model.AppCategory.entries.map { category ->
+        category to stringResource(
+            when (category) {
+                com.tarek.tekanet.data.model.AppCategory.GAMES -> R.string.cat_games
+                com.tarek.tekanet.data.model.AppCategory.SOCIAL -> R.string.cat_social
+                com.tarek.tekanet.data.model.AppCategory.VIDEO -> R.string.cat_video
+                com.tarek.tekanet.data.model.AppCategory.STUDY -> R.string.cat_study
+                com.tarek.tekanet.data.model.AppCategory.OTHER -> R.string.cat_other
+            },
+        )
+    }
+    val parts = names.map { (category, name) -> name to perDevice.sumOf { it[category] ?: 0L } }
+        .filter { it.second > 0L }
+    if (parts.isEmpty()) return
+    SectionCard(title = stringResource(R.string.cat_title)) {
+        com.tarek.tekanet.ui.components.Donut(parts)
+    }
+}
