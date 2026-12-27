@@ -208,6 +208,15 @@ fun ChildAppsContent(
             }
         }
 
+        if (!state.loading) {
+            com.tarek.tekanet.ui.components.CounterHero(
+                listOf(
+                    stringResource(R.string.count_shown) to state.tiles.size.toString(),
+                    stringResource(R.string.count_blocked) to state.blockedCount.toString(),
+                ),
+            )
+        }
+
         if (state.loading) {
             // The list is a PackageManager read over every installed app: while it runs,
             // "لسه مفيش تطبيقات على الجهاز" was a claim about the phone, not about a read

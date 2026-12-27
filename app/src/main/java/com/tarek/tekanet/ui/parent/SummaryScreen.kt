@@ -55,6 +55,7 @@ fun SummaryScreen(
         title = stringResource(R.string.summary_title),
         subtitle = stringResource(R.string.summary_subtitle),
         onBack = onBack,
+        onRefresh = viewModel::retry,
     ) {
         Row(
             modifier = Modifier

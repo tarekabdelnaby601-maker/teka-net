@@ -28,6 +28,8 @@ data class ReportImage(
     val blocks: List<ReportBlock>,
     val emptyTitle: String,
     val emptySubtitle: String,
+    /** The family's week by app category, already named. */
+    val categories: List<Pair<String, Long>> = emptyList(),
 )
 
 /**
@@ -44,45 +46,48 @@ object ReportImageRenderer {
     private const val WIDTH = 1080
     private const val PAD = 72f
     private const val CARD_PAD = 60f
-    private const val CARD_RADIUS = 90f
+    private const val CARD_RADIUS = 24f
     private const val CARD_GAP = 48f
     private const val ROW_HEIGHT = 78f
     private const val TITLE_HEIGHT = 92f
     private const val APPS_GAP = 40f
 
-    private const val BACKGROUND = 0xFF050A0B.toInt()
-    private const val CARD_TOP = 0xFF122422.toInt()
-    private const val CARD_MID = 0xFF0A1514.toInt()
-    private const val CARD_BOTTOM = 0xFF081110.toInt()
-    private const val TEXT = 0xFFEAF5F2.toInt()
-    private const val MUTED = 0xFF7FA39C.toInt()
-    private const val HAIRLINE = 0x1778FFE1
-    private const val TEAL_GLOW = 0x333EE0BE
-    private const val BLUE_GLOW = 0x243A8CFF
+    private const val BACKGROUND = 0xFFF3F5F9.toInt()
+    private const val CARD = 0xFFFFFFFF.toInt()
+    private const val TEXT = 0xFF101828.toInt()
+    private const val MUTED = 0xFF667085.toInt()
+    private const val HAIRLINE = 0xFFE6E9F0.toInt()
+    private const val WHITE = 0xFFFFFFFF.toInt()
+    private const val HEADER_HEIGHT = 340f
+    private val SLICES = intArrayOf(
+        0xFF0E5F52.toInt(), 0xFF1546B0.toInt(), 0xFF5CCBB0.toInt(), 0xFFB45F06.toInt(), 0xFF98A2B3.toInt(),
+    )
 
     private const val RTL = "\u200F"
 
-    fun render(image: ReportImage): Bitmap {
+    private var regular: Typeface = Typeface.DEFAULT
+    private var heavy: Typeface = Typeface.DEFAULT_BOLD
+
+    fun render(image: ReportImage, regularFace: Typeface?, boldFace: Typeface?): Bitmap {
+        regular = regularFace ?: Typeface.DEFAULT
+        heavy = boldFace ?: Typeface.DEFAULT_BOLD
         // Over-allocate, then crop to what was actually drawn: no second measuring pass
         // that could disagree with the drawing pass.
         val estimate = 800 + image.blocks.sumOf { block ->
             500 + (block.rows.size + block.topApps.size) * ROW_HEIGHT.toInt()
-        } + 400
+        } + 900
 
         // RGB_565, not ARGB_8888: a five-device report is about 6400 px tall, and the
         // 32-bit buffer plus the crop copy peaked around 52 MB on a phone that may have far
         // less free. The report is flat colour and text, so the half-size buffer is enough.
         val tall = Bitmap.createBitmap(WIDTH, estimate, Bitmap.Config.RGB_565)
         val canvas = Canvas(tall)
-        drawBackground(canvas, estimate)
-
-        var y = 150f
-        val namePaint = paint(88f, TEXT, bold = true)
-        val rangePaint = paint(46f, MUTED)
-        drawRight(canvas, image.familyName, namePaint, WIDTH - PAD, y + 88f)
-        y += 88f + 70f
-        drawRight(canvas, image.rangeLabel, rangePaint, WIDTH - PAD, y + 46f)
-        y += 46f + 90f
+        canvas.drawColor(BACKGROUND)
+        drawHeader(canvas, image)
+        var y = HEADER_HEIGHT + CARD_GAP
+        if (image.categories.isNotEmpty()) {
+            y = drawCategories(canvas, image.categories, y) + CARD_GAP
+        }
 
         if (image.blocks.isEmpty()) {
             y = drawEmpty(canvas, image, y)
@@ -159,18 +164,10 @@ object ReportImageRenderer {
     private fun drawCard(canvas: Canvas, top: Float, height: Float) {
         val rect = RectF(PAD, top, WIDTH - PAD, top + height)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                rect.left,
-                rect.top,
-                rect.right,
-                rect.bottom,
-                intArrayOf(CARD_TOP, CARD_MID, CARD_BOTTOM),
-                null,
-                Shader.TileMode.CLAMP,
-            )
+            color = CARD
+            setShadowLayer(18f, 0f, 6f, 0x14000000)
         }
         canvas.drawRoundRect(rect, CARD_RADIUS, CARD_RADIUS, fill)
-
         val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2f
@@ -179,40 +176,70 @@ object ReportImageRenderer {
         canvas.drawRoundRect(rect, CARD_RADIUS, CARD_RADIUS, edge)
     }
 
-    private fun drawBackground(canvas: Canvas, height: Int) {
-        val background = Paint().apply { color = BACKGROUND }
-        canvas.drawRect(0f, 0f, WIDTH.toFloat(), height.toFloat(), background)
-
-        val teal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                WIDTH / 2f,
-                80f,
-                900f,
-                intArrayOf(TEAL_GLOW, Color.TRANSPARENT),
-                null,
-                Shader.TileMode.CLAMP,
+    /** The gradient band with the mark, the family and the week. */
+    private fun drawHeader(canvas: Canvas, image: ReportImage) {
+        val rect = RectF(0f, -48f, WIDTH.toFloat(), HEADER_HEIGHT)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, WIDTH.toFloat(), HEADER_HEIGHT,
+                intArrayOf(0xFF0E5F52.toInt(), 0xFF115284.toInt(), 0xFF1546B0.toInt()),
+                null, Shader.TileMode.CLAMP,
             )
         }
-        canvas.drawRect(0f, 0f, WIDTH.toFloat(), height.toFloat(), teal)
-
-        val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                WIDTH / 2f,
-                height.toFloat(),
-                1000f,
-                intArrayOf(BLUE_GLOW, Color.TRANSPARENT),
-                null,
-                Shader.TileMode.CLAMP,
-            )
+        canvas.drawRoundRect(rect, 48f, 48f, fill)
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(120f, 40f, 420f, 0x40FFFFFF, Color.TRANSPARENT, Shader.TileMode.CLAMP)
         }
-        canvas.drawRect(0f, 0f, WIDTH.toFloat(), height.toFloat(), blue)
+        canvas.drawRoundRect(rect, 48f, 48f, glow)
+
+        // The mark: a white arc, a mint arc inside it and the dot.
+        val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 12f
+            strokeCap = Paint.Cap.ROUND
+            color = WHITE
+        }
+        val cx = 140f
+        val cy = 190f
+        canvas.drawArc(RectF(cx - 62f, cy - 62f, cx + 62f, cy + 62f), 215f, 110f, false, arc)
+        arc.color = 0xFF5CCBB0.toInt()
+        canvas.drawArc(RectF(cx - 34f, cy - 34f, cx + 34f, cy + 34f), 215f, 110f, false, arc)
+        canvas.drawCircle(cx, cy, 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WHITE })
+
+        drawRight(canvas, image.familyName, paint(76f, WHITE, bold = true), WIDTH - PAD, 160f, WIDTH - 340f)
+        drawRight(canvas, image.rangeLabel, paint(42f, 0xD9FFFFFF.toInt()), WIDTH - PAD, 250f, WIDTH - 340f)
+    }
+
+    /** One stacked bar for the week's categories, then a line for each. */
+    private fun drawCategories(canvas: Canvas, parts: List<Pair<String, Long>>, top: Float): Float {
+        val total = parts.sumOf { it.second }.coerceAtLeast(1L)
+        val height = CARD_PAD * 2 + 48f + parts.size * ROW_HEIGHT
+        drawCard(canvas, top, height)
+        val left = PAD + CARD_PAD
+        val right = WIDTH - PAD - CARD_PAD
+        var y = top + CARD_PAD
+        var end = right
+        parts.forEachIndexed { index, part ->
+            val width = (right - left) * part.second / total
+            canvas.drawRect(end - width, y, end, y + 28f, Paint().apply { color = SLICES[index % SLICES.size] })
+            end -= width
+        }
+        y += 48f
+        parts.forEachIndexed { index, part ->
+            val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SLICES[index % SLICES.size] }
+            canvas.drawCircle(right - 14f, y + 42f, 14f, dot)
+            drawRight(canvas, part.first, paint(42f, TEXT), right - 44f, y + 56f)
+            drawLeft(canvas, "${part.second * 100 / total}%", paint(42f, MUTED), left, y + 56f)
+            y += ROW_HEIGHT
+        }
+        return top + height
     }
 
     private fun paint(sizePx: Float, color: Int, bold: Boolean = false): Paint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = sizePx
             this.color = color
-            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            typeface = if (bold) heavy else regular
             isSubpixelText = true
         }
 

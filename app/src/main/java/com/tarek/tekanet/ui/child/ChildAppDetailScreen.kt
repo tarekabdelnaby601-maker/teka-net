@@ -43,6 +43,7 @@ fun ChildAppDetailScreen(
         subtitle = viewModel.packageName,
         onBack = onBack,
     ) {
+        com.tarek.tekanet.ui.components.HeroHeader(state.label.ifBlank { viewModel.packageName })
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppAvatar(

@@ -1,5 +1,8 @@
 package com.tarek.tekanet.ui.components
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TextButton
 import com.tarek.tekanet.ui.theme.LocalPalette
@@ -676,7 +679,38 @@ fun SwitchRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        TekaSwitch(checked, onCheckedChange, enabled)
+    }
+}
+
+/** The 50x28 pill switch with a 22dp knob. */
+@Composable
+private fun TekaSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val shift by androidx.compose.animation.core.animateDpAsState(if (checked) 22.dp else 0.dp, label = "knob")
+    Box(
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .size(width = 50.dp, height = 28.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(if (checked) colors.primary else colors.outlineVariant)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = androidx.compose.ui.semantics.Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .offset(x = shift)
+                .size(22.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(androidx.compose.ui.graphics.Color.White),
+        )
     }
 }
 
@@ -702,7 +736,8 @@ fun NumberStepper(
         }
         OutlinedButton(
             onClick = { onValueChange((value - step).coerceAtLeast(min)) },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.size(44.dp),
+            contentPadding = PaddingValues(0.dp),
         ) { Text("−") }
         // The number can be typed, not only stepped: a 200 GB quota is 200 taps
         // otherwise, and a stepper that only moves in 1000 MB jumps cannot express a
@@ -739,7 +774,8 @@ fun NumberStepper(
         )
         OutlinedButton(
             onClick = { onValueChange((value + step).coerceAtMost(max)) },
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.size(44.dp),
+            contentPadding = PaddingValues(0.dp),
         ) { Text("+") }
     }
 }

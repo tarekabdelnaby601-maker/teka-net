@@ -125,21 +125,12 @@ fun UsagePanelContent(
             }
         }
 
-        val counted = state.bars.filter { it.measured }
-        if (counted.isNotEmpty()) {
-            Text(
-                stringResource(R.string.chart_average, Size.format(counted.sumOf { it.bytes } / counted.size).asString()),
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
         if (state.bars.isNotEmpty()) {
             UsageBarChart(
                 bars = state.bars.map { bar ->
                     Bar(label = bar.label, wifi = bar.bytes, measured = bar.measured)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(208.dp),
+                modifier = Modifier.fillMaxWidth(),
                 wifiColor = MintBright,
             )
         }

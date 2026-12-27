@@ -1,5 +1,8 @@
 package com.tarek.tekanet.ui.parent
 
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -58,11 +61,21 @@ fun MonthCompare(days: List<UsageDay>, todayKey: String) {
                         value(before, day) to palette.accentAlt.copy(alpha = 0.55f),
                         value(now, day) to palette.accent,
                     ).forEach { (bytes, color: Color) ->
-                        val tall = if (bytes == null) 1f else (80f * bytes / top).coerceAtLeast(3f)
-                        Box(
-                            Modifier.width(7.dp).height(tall.dp)
-                                .background(if (bytes == null) palette.hairline else color),
-                        )
+                        val tall = (80f * (bytes ?: 0L) / top).coerceAtLeast(3f)
+                        if (bytes == null) {
+                            // Not measured: a dashed baseline, never a zero.
+                            Canvas(Modifier.width(7.dp).height(2.dp)) {
+                                drawLine(
+                                    color = palette.textTertiary,
+                                    start = Offset(0f, size.height / 2f),
+                                    end = Offset(size.width, size.height / 2f),
+                                    strokeWidth = size.height,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 1.5.dp.toPx())),
+                                )
+                            }
+                        } else {
+                            Box(Modifier.width(7.dp).height(tall.dp).background(color))
+                        }
                     }
                 }
                 Text(

@@ -1,6 +1,7 @@
 package com.tarek.tekanet.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -20,5 +21,18 @@ fun HeroHeader(title: String) {
     ) {
         BrandMark()
         Text(title, style = TekText.title, color = Color.White)
+    }
+}
+
+/** A few counts side by side on a hero card. */
+@Composable
+fun CounterHero(counts: List<Pair<String, String>>) {
+    Row(modifier = Modifier.fillMaxWidth().heroSurface(0L, 1L).padding(16.dp)) {
+        counts.forEach { (name, value) ->
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(value, style = TekText.title, color = Color.White)
+                Text(name, style = TekText.micro, color = Color.White)
+            }
+        }
     }
 }

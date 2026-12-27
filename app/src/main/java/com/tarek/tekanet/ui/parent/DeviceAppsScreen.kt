@@ -54,6 +54,7 @@ fun DeviceAppsScreen(
             null
         },
         onBack = onBack,
+        onRefresh = { viewModel.refresh() },
         scrollable = false,
     ) {
         if (!state.inventoryLoaded && !state.loading) {
@@ -91,6 +92,15 @@ fun DeviceAppsScreen(
 
         // An empty day is not a day of zeros: if the phone has not sent per-app data,
         // say so instead of printing "مفيش بيانات" under every app as if it were measured.
+        if (state.apps.isNotEmpty()) {
+            com.tarek.tekanet.ui.components.CounterHero(
+                listOf(
+                    stringResource(R.string.count_apps) to state.apps.size.toString(),
+                    stringResource(R.string.count_used) to state.usage.values.count { it.totalBytes > 0L }.toString(),
+                ),
+            )
+        }
+
         if (state.usage.isEmpty() && state.rows.isNotEmpty()) {
             NoticeCard(stringResource(R.string.apps_no_report), NoticeTone.Info)
         }

@@ -28,16 +28,22 @@ class ReportExporter @Inject constructor(
         familyName: String,
         rangeLabel: String,
         blocks: List<ReportBlock>,
+        categories: List<Pair<String, Long>>,
     ): Intent = withContext(Dispatchers.IO) {
         val image = ReportImage(
             familyName = familyName,
             rangeLabel = rangeLabel,
             blocks = blocks,
+            categories = categories,
             emptyTitle = context.getString(R.string.report_empty),
             emptySubtitle = context.getString(R.string.report_empty_sub),
         )
 
-        val bitmap = ReportImageRenderer.render(image)
+        val bitmap = ReportImageRenderer.render(
+            image,
+            androidx.core.content.res.ResourcesCompat.getFont(context, R.font.cairo_regular),
+            androidx.core.content.res.ResourcesCompat.getFont(context, R.font.cairo_bold),
+        )
         val directory = File(context.cacheDir, "reports").apply { mkdirs() }
         prune(directory)
         val file = File(directory, "tekanet-report-${System.currentTimeMillis()}.png")

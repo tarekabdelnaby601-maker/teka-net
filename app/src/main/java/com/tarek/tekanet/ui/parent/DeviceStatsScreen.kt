@@ -73,6 +73,7 @@ fun DeviceStatsScreen(
         title = stringResource(R.string.stats_title),
         subtitle = state.device?.displayName,
         onBack = onBack,
+        onRefresh = viewModel::retry,
     ) {
         if (state.offline) {
             NoticeCard(stringResource(R.string.detail_offline), NoticeTone.Warning)
@@ -203,8 +204,31 @@ fun DeviceStatsScreen(
         }
 
         if (range > 7) {
+            androidx.compose.runtime.LaunchedEffect(state.device?.deviceId) {
+                if (state.device != null && state.months == null) viewModel.loadMonths()
+            }
+            val today = java.time.LocalDate.parse(Dates.daysAgoKey(0))
+            val first = today.withDayOfMonth(1)
+            val known = (state.months.orEmpty() + state.days).associateBy { it.date }
+            val month = (0 until today.lengthOfMonth()).map { offset ->
+                val day = known[first.plusDays(offset.toLong()).toString()]
+                Bar(label = "${offset + 1}", wifi = day?.wifiBytes ?: 0L, measured = day != null)
+            }
             SectionCard(title = stringResource(R.string.grid_title)) {
-                com.tarek.tekanet.ui.components.DayGrid(bars) { Size.format(it).asString() }
+                com.tarek.tekanet.ui.components.DayGrid(
+                    month,
+                    weekdays = true,
+                    start = first,
+                    todayIndex = today.dayOfMonth - 1,
+                    topApp = { index ->
+                        com.tarek.tekanet.domain.AppRollup
+                            .topApps(listOfNotNull(known[first.plusDays(index.toLong()).toString()]), 1)
+                            .firstOrNull()?.label
+                    },
+                ) { Size.format(it).asString() }
+                if (month.none { it.measured }) {
+                    Text(stringResource(R.string.detail_no_data), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
 

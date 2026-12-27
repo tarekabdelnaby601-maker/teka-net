@@ -456,8 +456,8 @@ fun BottomBar(
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Box(
                         modifier = Modifier
-                            .offset(y = (-14).dp)
-                            .size(58.dp)
+                            .offset(y = (-24).dp)
+                            .size(56.dp)
                             .clip(CircleShape)
                             .background(
                                 androidx.compose.ui.graphics.Brush.linearGradient(

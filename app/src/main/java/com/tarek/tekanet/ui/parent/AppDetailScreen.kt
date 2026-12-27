@@ -76,6 +76,7 @@ fun AppDetailScreen(
         // Both ways out write first: the arrow and the system back gesture.
         onBack = { viewModel.saveAndExit(onBack) },
     ) {
+        com.tarek.tekanet.ui.components.HeroHeader(label)
         StuckNotice(loading = !state.settingsLoaded && state.error == null, onRetry = viewModel::retry)
         state.error?.let { NoticeCard(it.asString(), NoticeTone.Error) }
 

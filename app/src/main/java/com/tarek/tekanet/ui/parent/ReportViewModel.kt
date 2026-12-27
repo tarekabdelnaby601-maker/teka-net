@@ -51,6 +51,10 @@ class ReportViewModel @Inject constructor(
         val lastWeekMeasured: Boolean = true,
         val thisWeekDayCount: Int = 7,
         val updateBytes: Long = 0L,
+        /** Bytes per day key over the two weeks read; a day with no document is absent. */
+        val dayBytes: Map<String, Long> = emptyMap(),
+        /** The same total split by app, for one bar each. */
+        val updateApps: List<com.tarek.tekanet.data.model.AppUsage> = emptyList(),
         val categoryBytes: Map<com.tarek.tekanet.data.model.AppCategory, Long> = emptyMap(),
         val lastWeekDayCount: Int = 7,
     )
@@ -95,19 +99,22 @@ class ReportViewModel @Inject constructor(
             // since the parent last opened the app was missing from the report.
             val devicesRead = runCatching { familyRepository.fetchDevicesOnce(familyId) }
             val devices = devicesRead.getOrDefault(emptyList())
-            val from = Dates.daysAgoKey(13)
+            val twoWeeksFrom = Dates.daysAgoKey(13)
+            // The family calendar needs the whole month as well as the two weeks compared.
+            val monthFrom = java.time.LocalDate.parse(Dates.daysAgoKey(0)).withDayOfMonth(1).toString()
+            val from = minOf(twoWeeksFrom, monthFrom)
             val thisWeekFrom = Dates.daysAgoKey(6)
 
             var readFailed = devicesRead.isFailure
             val reports = devices.map { device ->
                 val read = runCatching {
-                    usageRepository.fetchForReport(familyId, device.deviceId, 14, from)
+                    usageRepository.fetchForReport(familyId, device.deviceId, 31, from)
                 }
                 if (read.isFailure) readFailed = true
                 if (read.getOrNull()?.second == true) readFailed = true
                 val days: List<UsageDay> = read.getOrNull()?.first.orEmpty()
                 val thisWeekDays = days.filter { it.date >= thisWeekFrom }
-                val lastWeekDays = days.filter { it.date < thisWeekFrom }
+                val lastWeekDays = days.filter { it.date >= twoWeeksFrom && it.date < thisWeekFrom }
                 DeviceReport(
                     device = device,
                     thisWeekBytes = thisWeekDays.sumOf { it.totalBytes },
@@ -119,6 +126,9 @@ class ReportViewModel @Inject constructor(
                     updateBytes = AppRollup.topApps(thisWeekDays, Int.MAX_VALUE)
                         .filter { it.packageName in UPDATE_PACKAGES }
                         .sumOf { it.totalBytes },
+                    dayBytes = days.associate { it.date to it.totalBytes },
+                    updateApps = AppRollup.topApps(thisWeekDays, Int.MAX_VALUE)
+                        .filter { it.packageName in UPDATE_PACKAGES },
                     // A device added last week, a phone that was off, and a failed fetch all
                     // summed to 0, and the screen, the notification and the shared image said
                     // "0 bytes" as if that were a measurement.
@@ -211,12 +221,24 @@ class ReportViewModel @Inject constructor(
             emptyList()
         }
 
+        val categories = com.tarek.tekanet.data.model.AppCategory.entries.map { category ->
+            val name = when (category) {
+                com.tarek.tekanet.data.model.AppCategory.GAMES -> R.string.cat_games
+                com.tarek.tekanet.data.model.AppCategory.SOCIAL -> R.string.cat_social
+                com.tarek.tekanet.data.model.AppCategory.VIDEO -> R.string.cat_video
+                com.tarek.tekanet.data.model.AppCategory.STUDY -> R.string.cat_study
+                com.tarek.tekanet.data.model.AppCategory.OTHER -> R.string.cat_other
+            }
+            context.getString(name) to ranked.sumOf { it.categoryBytes[category] ?: 0L }
+        }.filter { it.second > 0L }
+
         viewModelScope.launch {
             runCatching {
                 exporter.export(
                     familyName = current.familyName,
                     rangeLabel = current.rangeLabel,
                     blocks = comparison + blocks,
+                    categories = categories,
                 )
             }.onSuccess { intent ->
                 _state.update { it.copy(exporting = false, share = intent) }

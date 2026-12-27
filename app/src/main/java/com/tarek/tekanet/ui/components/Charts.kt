@@ -1,5 +1,12 @@
 package com.tarek.tekanet.ui.components
 
+import com.tarek.tekanet.domain.Size as DataSize
+import com.tarek.tekanet.core.asString
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -65,7 +72,23 @@ fun UsageBarChart(
     }
     val labelStride = if (bars.size > 14) (bars.size / 6).coerceAtLeast(1) else 1
 
+    var picked by remember(bars) { mutableStateOf<Int?>(null) }
+    val measured = bars.filter { it.measured }
+    val average = if (measured.isEmpty()) 0L else measured.sumOf { it.wifi } / measured.size
+    val selected = picked?.let { bars.getOrNull(it) }
+    val averageColor = LocalPalette.current.accentAlt
+
     Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = when {
+                selected == null -> stringResource(R.string.chart_tap_hint)
+                selected.measured -> selected.label + " · " + DataSize.format(selected.wifi).asString()
+                else -> selected.label + " · " + stringResource(R.string.report_not_measured)
+            } + " — " + stringResource(R.string.chart_average, DataSize.format(average).asString()),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -81,8 +104,20 @@ fun UsageBarChart(
                         bar = bar,
                         maxValue = maxValue,
                         index = index,
-                        wifiColor = wifiColor,
-                        modifier = Modifier.weight(1f),
+                        wifiColor = if (index == picked) averageColor else wifiColor,
+                        modifier = Modifier.weight(1f).clickable { picked = index },
+                    )
+                }
+            }
+            if (average > 0L) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val y = size.height * (1f - average.toFloat() / maxValue)
+                    drawLine(
+                        color = averageColor.copy(alpha = 0.55f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
                     )
                 }
             }
@@ -112,6 +147,8 @@ fun UsageBarChart(
         ) {
             // One series: the family counts Wi-Fi, so there is nothing to stack under it.
             LegendDot(wifiColor, stringResource(R.string.legend_wifi))
+            LegendDot(averageColor, stringResource(R.string.legend_average))
+            LegendDot(wifiColor.copy(alpha = 0.18f), stringResource(R.string.report_not_measured))
         }
     }
 }
@@ -266,7 +303,7 @@ fun RingGauge(
         if (reduce) {
             sweep.snapTo(safe)
         } else {
-            sweep.animateTo(safe, tween(durationMillis = 900, easing = FastOutSlowInEasing))
+            sweep.animateTo(safe, tween(durationMillis = 700, easing = FastOutSlowInEasing))
         }
     }
 
@@ -279,7 +316,7 @@ fun RingGauge(
                 // The sheet's track, not a white veil: on the light theme a white track
                 // on a white card is invisible, so the ring read as a broken arc.
                 color = trackColor ?: palette.track,
-                startAngle = 90f,
+                startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
                 topLeft = Offset(inset, inset),
@@ -292,7 +329,7 @@ fun RingGauge(
                 // second accent survived, and it read as a different product's chart.
                 drawArc(
                     color = progressColor ?: palette.accent,
-                    startAngle = 90f,
+                    startAngle = -90f,
                     sweepAngle = angle,
                     useCenter = false,
                     topLeft = Offset(inset, inset),
@@ -301,7 +338,7 @@ fun RingGauge(
                 )
                 drawArc(
                     color = (progressColor ?: palette.accent).copy(alpha = 0.25f),
-                    startAngle = 90f,
+                    startAngle = -90f,
                     sweepAngle = angle,
                     useCenter = false,
                     topLeft = Offset(inset - 4.dp.toPx(), inset - 4.dp.toPx()),

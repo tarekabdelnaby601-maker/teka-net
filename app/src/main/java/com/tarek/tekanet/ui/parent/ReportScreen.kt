@@ -56,6 +56,7 @@ fun ReportScreen(
         title = stringResource(R.string.report_title),
         subtitle = stringResource(R.string.report_subtitle),
         onBack = onBack,
+        onRefresh = viewModel::retry,
     ) {
         PrimaryButton(
             text = stringResource(R.string.report_export),
@@ -128,8 +129,22 @@ fun ReportScreen(
             WeekHero(week.sumOf { it.second }, week.size)
             TwoDevicesCard(week)
             CategoryCard(ranked.map { it.categoryBytes })
-            SavingsCard(daily)
-            UpdatesCard(ranked.sumOf { it.updateBytes }, ranked.sumOf { it.thisWeekBytes })
+            SavingsCard(
+                daily,
+                com.tarek.tekanet.data.model.AppCategory.entries.associateWith { category ->
+                    ranked.sumOf { (it.categoryBytes[category] ?: 0L) / it.thisWeekDayCount.coerceAtLeast(1) }
+                },
+            )
+            FamilyCalendar(state.reports.map { it.device.displayName to it.dayBytes })
+            UpdatesCard(
+                updates = ranked.sumOf { it.updateBytes },
+                total = ranked.sumOf { it.thisWeekBytes },
+                apps = ranked.flatMap { it.updateApps }
+                    .groupBy { it.packageName }
+                    .map { (_, same) -> same.first().label to same.sumOf { it.totalBytes } }
+                    .filter { it.second > 0L }
+                    .sortedByDescending { it.second },
+            )
             CopyMessageCard(ranked.map { it.device.displayName to it.thisWeekBytes })
         }
         state.reports.forEach { report ->
@@ -169,5 +184,32 @@ fun ReportScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** The whole family's month; a day no device reported stays unmeasured. */
+@Composable
+private fun FamilyCalendar(devices: List<Pair<String, Map<String, Long>>>) {
+    val today = java.time.LocalDate.parse(com.tarek.tekanet.domain.Dates.daysAgoKey(0))
+    val first = today.withDayOfMonth(1)
+    val bars = (0 until today.lengthOfMonth()).map { offset ->
+        val key = first.plusDays(offset.toLong()).toString()
+        com.tarek.tekanet.ui.components.Bar(
+            label = "${offset + 1}",
+            wifi = devices.sumOf { it.second[key] ?: 0L },
+            measured = devices.any { key in it.second },
+        )
+    }
+    SectionCard(title = stringResource(R.string.family_grid_title)) {
+        com.tarek.tekanet.ui.components.DayGrid(
+            bars,
+            weekdays = true,
+            start = first,
+            todayIndex = today.dayOfMonth - 1,
+            topDevice = { index ->
+                val key = first.plusDays(index.toLong()).toString()
+                devices.filter { (it.second[key] ?: 0L) > 0L }.maxByOrNull { it.second[key] ?: 0L }?.first
+            },
+        ) { Size.format(it).asString() }
     }
 }

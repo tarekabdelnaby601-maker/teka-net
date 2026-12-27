@@ -138,6 +138,8 @@
     <string name="dash_alerts">تنبيهات</string>
     <string name="dash_top_apps">أكثر التطبيقات استخدامًا</string>
     <string name="legend_wifi">واي فاي</string>
+    <string name="legend_average">المتوسط</string>
+    <string name="chart_tap_hint">دوس على أي عمود</string>
 
     <!-- Alerts -->
     <string name="alert_quota">%1$s: الحصة خلصت</string>
@@ -1208,7 +1210,7 @@
     <string name="habit_higher">النهارده أعلى من المعتاد بـ %1$d%%</string>
     <string name="habit_lower">النهارده أهدى من المعتاد بـ %1$d%%</string>
     <string name="habit_usual">النهارده في المعتاد</string>
-    <string name="grid_title">تقويم آخر 30 يوم</string>
+    <string name="grid_title">تقويم الشهر</string>
     <string name="sum_attention">محتاج متابعة</string>
     <string name="sum_today">استهلاك النهارده</string>
     <string name="saver_title">لو خففنا شوية</string>
@@ -1262,9 +1264,23 @@
     <string name="ds_quota_card">الباقة</string>
     <string name="habit_top">أعلى تطبيق النهارده: %1$s</string>
     <string name="ds_top5">أعلى 5 تطبيقات</string>
-    <string name="day_high">يوم عالي</string>
-    <string name="day_quiet">يوم هادي</string>
+        <string name="day_high_by">يوم عالي: أعلى من المتوسط بـ %1$d%%</string>
+    <string name="day_quiet_by">يوم هادي: أقل من المتوسط بـ %1$d%%</string>
+    <string name="day_unmeasured_note">مفيش قياس اتسجل لليوم ده، عشان كده مش محسوب كصفر.</string>
+    <string name="grid_less">أقل</string>
+    <string name="grid_more">أكتر</string>
+    <string name="grid_measured">متقاس %1$d يوم</string>
+    <string name="family_grid_title">تقويم العيلة (الشهر ده)</string>
+    <string name="saver_all">الكل</string>
+    <string name="day_top_device">أعلى جهاز: %1$s</string>
+    <string name="speed_fastest">أعلى متوسط سرعة</string>
+    <string name="saver_cut">تخفيف %1$d%%</string>
+    <string name="saver_new_daily">المتوسط اليومي الجديد تقريباً %1$s</string>
     <string name="months_more">أعلى من الشهر اللي فات بـ%1$d%% (%2$d يوم متقاس)</string>
     <string name="months_less">أقل من الشهر اللي فات بـ%1$d%% (%2$d يوم متقاس)</string>
     <string name="chart_average">المتوسط في اليوم: %1$s</string>
+    <string name="count_apps">كل التطبيقات</string>
+    <string name="count_used">استهلكت نت</string>
+    <string name="count_shown">ظاهر</string>
+    <string name="count_blocked">محجوب</string>
 </resources>

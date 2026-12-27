@@ -59,6 +59,7 @@ import com.tarek.tekanet.ui.theme.TekText
 
 /** What the child screen can do, as plain lambdas, so it can be rendered off-device. */
 data class ChildDetailActions(
+    val onRefresh: () -> Unit = {},
     val onOpenStats: () -> Unit = {},
     val onOpenSection: (DeviceSection) -> Unit = {},
     val onOpenApps: () -> Unit = {},
@@ -103,6 +104,7 @@ fun ChildDetailScreen(
             onOpenStats = onOpenStats,
             onOpenSection = onOpenSection,
             onOpenApps = onOpenApps,
+            onRefresh = { viewModel.retry() },
             onSetCutMode = viewModel::setCutMode,
             onSetCutInternet = viewModel::setCutInternet,
             onRemove = viewModel::removeDevice,
@@ -142,6 +144,7 @@ fun ChildDetailContent(
             stringResource(R.string.dash_device_line, it.deviceModel, it.androidRelease, it.appVersion)
         },
         onBack = onBack,
+        onRefresh = actions.onRefresh,
         bottomBar = {
             BottomBar(
                 items = listOf(

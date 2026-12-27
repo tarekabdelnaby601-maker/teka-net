@@ -40,14 +40,40 @@ fun ChoiceRow(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
 
 /** A projection for display only: nothing here limits any phone. */
 @Composable
-fun SavingsCard(dailyBytes: Long) {
-    var pick by remember { mutableStateOf(0) }
-    val percents = listOf(10, 25, 50)
+fun SavingsCard(dailyBytes: Long, categoryDaily: Map<com.tarek.tekanet.data.model.AppCategory, Long>) {
+    var pick by remember { mutableStateOf(3) }
+    var percent by remember { mutableStateOf(25f) }
+    val categories = listOf(
+        com.tarek.tekanet.data.model.AppCategory.VIDEO,
+        com.tarek.tekanet.data.model.AppCategory.SOCIAL,
+        com.tarek.tekanet.data.model.AppCategory.GAMES,
+    )
+    val target = categories.getOrNull(pick)?.let { categoryDaily[it] ?: 0L } ?: dailyBytes
+    val saved = target * percent.toInt() / 100
     SectionCard(title = stringResource(R.string.saver_title)) {
-        ChoiceRow(percents.map { "$it%" }, pick) { pick = it }
+        ChoiceRow(
+            listOf(
+                stringResource(R.string.cat_video),
+                stringResource(R.string.cat_social),
+                stringResource(R.string.cat_games),
+                stringResource(R.string.saver_all),
+            ),
+            pick,
+        ) { pick = it }
+        androidx.compose.material3.Slider(
+            value = percent,
+            onValueChange = { percent = kotlin.math.round(it / 5f) * 5f },
+            valueRange = 0f..50f,
+            steps = 9,
+        )
+        Text(stringResource(R.string.saver_cut, percent.toInt()), style = MaterialTheme.typography.bodySmall)
         Text(
-            stringResource(R.string.saver_result, Size.format(dailyBytes * percents[pick] / 100 * 30).asString()),
+            stringResource(R.string.saver_result, Size.format(saved * 30).asString()),
             style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            stringResource(R.string.saver_new_daily, Size.format((dailyBytes - saved).coerceAtLeast(0L)).asString()),
+            style = MaterialTheme.typography.bodySmall,
         )
         Text(stringResource(R.string.saver_note), style = MaterialTheme.typography.bodySmall)
     }
@@ -88,7 +114,7 @@ fun CopyMessageCard(lines: List<Pair<String, Long>>) {
 }
 
 @Composable
-fun UpdatesCard(updates: Long, total: Long) {
+fun UpdatesCard(updates: Long, total: Long, apps: List<Pair<String, Long>>) {
     SectionCard(title = stringResource(R.string.updates_title)) {
         Text(Size.format(updates).asString(), style = MaterialTheme.typography.titleMedium)
         if (total > 0L) {
@@ -96,6 +122,14 @@ fun UpdatesCard(updates: Long, total: Long) {
                 stringResource(R.string.updates_share, (updates * 100 / total).toInt()),
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+        apps.forEach { (name, bytes) ->
+            Text(
+                name + " · " + Size.format(bytes).asString(),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+            )
+            com.tarek.tekanet.ui.components.ProgressBar(fraction = bytes.toFloat() / updates.coerceAtLeast(1L))
         }
     }
 }

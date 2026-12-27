@@ -27,6 +27,9 @@ import com.tarek.tekanet.ui.components.ScreenScaffold
 import com.tarek.tekanet.ui.components.SectionCard
 import com.tarek.tekanet.ui.components.StatusDot
 import com.tarek.tekanet.ui.components.StuckNotice
+import com.tarek.tekanet.ui.components.heroSurface
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Color
 
 /**
  * Average speed, per device and per app.
@@ -52,6 +55,7 @@ fun SpeedPanelScreen(
     ScreenScaffold(
         title = stringResource(R.string.speed_panel_title),
         onBack = onBack,
+        onRefresh = viewModel::retry,
     ) {
         Text(
             text = stringResource(R.string.speed_panel_note),
@@ -82,6 +86,28 @@ fun SpeedPanelScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        // The speed card: the fastest average of the period, and whose it is.
+        state.devices.filter { it.mbps != null }.maxByOrNull { it.mbps ?: 0.0 }?.let { fastest ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heroSurface(0L, 0L)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    stringResource(R.string.speed_fastest),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                )
+                Text(
+                    stringResource(R.string.speed_panel_device_avg, viewModel.format(fastest.mbps!!)),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = Color.White,
+                )
+                Text(fastest.name, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            }
         }
 
         state.devices.forEach { device ->
