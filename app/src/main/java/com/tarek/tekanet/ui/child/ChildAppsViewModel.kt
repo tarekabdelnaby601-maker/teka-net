@@ -47,6 +47,7 @@ class ChildAppsViewModel @Inject constructor(
     private val usageCollector: UsageCollector,
     private val childBlockRepository: ChildBlockRepository,
     private val vpnController: VpnController,
+    private val monitoringScheduler: com.tarek.tekanet.service.MonitoringScheduler,
     private val vpnState: com.tarek.tekanet.data.repository.VpnState,
     private val permissions: DevicePermissions,
 ) : ViewModel() {
@@ -214,7 +215,7 @@ class ChildAppsViewModel @Inject constructor(
         if (blockState.lockedByParent(packageName)) return
         // Lifting a cap here would rewrite a one-day stop into a permanent block on the
         // same app.
-        if (com.tarek.tekanet.domain.AppLimits.blocked(settings, bytesToday).containsKey(packageName)) {
+        if (com.tarek.tekanet.domain.AppLimits.blocked(settings, com.tarek.tekanet.service.vpn.HomeNetwork.homeApps(bytesToday)).containsKey(packageName)) {
             return
         }
         val childBlocked = if (blocked) {
@@ -228,9 +229,9 @@ class ChildAppsViewModel @Inject constructor(
             // Read, change, write, all inside the write: this screen and the app's own
             // screen each hold the set they read when they opened, and writing that whole
             // set back let one screen's cut silently undo the other's.
-            val stored = runCatching { preferences.childBlockedApps() }.getOrDefault(childBlocked)
-            val next = if (blocked) stored + packageName else stored - packageName
-            runCatching { preferences.setChildBlockedApps(next) }
+            val next = runCatching { preferences.changeChildBlockedApp(packageName, blocked) }
+                .getOrDefault(childBlocked)
+            if (blocked) runCatching { monitoringScheduler.startForChild() }
             // rederiveSoon, not rederive: this coroutine is cancelled with the screen, and a
             // block persisted a moment before the person left the list never reached the
             // tunnel. The controller owns its own scope, so the apply outlives the screen.
@@ -349,7 +350,7 @@ class ChildAppsViewModel @Inject constructor(
         val query = _state.value.query.trim()
         // The phone's own per-app cap, from the same pure rule the service cuts on, so the
         // list cannot disagree with the tunnel about which app is stopped today.
-        val capBlocked = com.tarek.tekanet.domain.AppLimits.blocked(settings, bytesToday).keys
+        val capBlocked = com.tarek.tekanet.domain.AppLimits.blocked(settings, com.tarek.tekanet.service.vpn.HomeNetwork.homeApps(bytesToday)).keys
         val tiles = installed
             .filter { app ->
                 com.tarek.tekanet.domain.SearchText.matches(query, app.label, app.packageName)

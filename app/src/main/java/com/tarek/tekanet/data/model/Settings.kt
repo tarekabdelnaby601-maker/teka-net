@@ -102,6 +102,12 @@ data class DeviceSettings(
     val disabledFeatures: List<String> = emptyList(),
     /** Wi-Fi name the rules apply on; empty means every Wi-Fi. */
     val homeSsid: String = "",
+    /** A top-up for one month only ("2026-12"): the set limit itself never moves. */
+    val quotaExtraMb: Int = 0,
+    val quotaExtraMonth: String = "",
+    /** The same for one day only ("2026-12-27"). */
+    val dailyExtraMb: Int = 0,
+    val dailyExtraDay: String = "",
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "monitoringEnabled" to monitoringEnabled,
@@ -122,6 +128,10 @@ data class DeviceSettings(
         "perAppDataLimitsMb" to perAppDataLimitsMb,
         "disabledFeatures" to disabledFeatures,
         "homeSsid" to homeSsid,
+        "quotaExtraMb" to quotaExtraMb,
+        "quotaExtraMonth" to quotaExtraMonth,
+        "dailyExtraMb" to dailyExtraMb,
+        "dailyExtraDay" to dailyExtraDay,
     )
 
     /**
@@ -158,6 +168,10 @@ data class DeviceSettings(
                 perAppDataLimitsMb = map.intMap("perAppDataLimitsMb"),
                 disabledFeatures = map.stringList("disabledFeatures"),
                 homeSsid = map["homeSsid"] as? String ?: "",
+                quotaExtraMb = map.int("quotaExtraMb"),
+                quotaExtraMonth = map["quotaExtraMonth"] as? String ?: "",
+                dailyExtraMb = map.int("dailyExtraMb"),
+                dailyExtraDay = map["dailyExtraDay"] as? String ?: "",
             )
         }
     }

@@ -117,6 +117,7 @@ class SavingModeVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (startId != 0) lastStartId = startId
+        if (intent?.action == ACTION_START) pendingStarts.updateAndGet { maxOf(0, it - 1) }
         // No extras means the system started us: always-on VPN after a reboot, or a
         // restart after the process was killed. Android gives no intent to read here, so
         // the tunnel is rebuilt from what the phone already stores. Returning sticky
@@ -751,6 +752,32 @@ class SavingModeVpnService : VpnService() {
     companion object {
         @Volatile
         private var instance: SavingModeVpnService? = null
+
+        /**
+         * Starts sent and not delivered yet. Stopping the service in that gap crashes the
+         * app: the system expects startForeground() for every startForegroundService().
+         */
+        private val pendingStarts = java.util.concurrent.atomic.AtomicInteger()
+
+        fun start(context: Context, intent: Intent): Boolean {
+            pendingStarts.incrementAndGet()
+            val sent = runCatching {
+                androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            }.isSuccess
+            if (!sent) pendingStarts.decrementAndGet()
+            return sent
+        }
+
+        /** Stops the service; with a start still on its way, the stop is queued behind it. */
+        fun stop(context: Context) {
+            if (pendingStarts.get() > 0 &&
+                start(context, startIntent(context, emptySet(), emptySet(), ""))
+            ) {
+                return
+            }
+            stopRunning()
+            runCatching { context.stopService(Intent(context, SavingModeVpnService::class.java)) }
+        }
 
         /**
          * Android keeps an established VpnService bound, so stopService alone never closes

@@ -46,12 +46,24 @@ class AddQuotaReceiver : BroadcastReceiver() {
                     val device = entry.familyRepository().fetchDevicesOnce(familyId)
                         .first { it.deviceId == deviceId }
                     val settings = device.settings
-                    check(settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0)
+                    val monthly = settings.wifiQuotaMb > 0
+                    val daily = settings.wifiDailyQuotaMb > 0
+                    check(settings.wifiQuotaEnabled && (monthly || daily))
+                    // Temporary: this month's and today's top-ups, never the limits themselves.
+                    val quota = com.tarek.tekanet.domain.DailyQuota
                     entry.settingsRepository().write(
                         familyId,
                         deviceId,
-                        settings.copy(wifiQuotaMb = settings.wifiQuotaMb + ADD_MB),
-                        changedKeys = setOf("wifiQuotaMb"),
+                        settings.copy(
+                            quotaExtraMb = if (monthly) quota.monthExtraMb(settings) + ADD_MB else settings.quotaExtraMb,
+                            quotaExtraMonth = if (monthly) com.tarek.tekanet.core.TrustedClock.monthKey() else settings.quotaExtraMonth,
+                            dailyExtraMb = if (daily) quota.dayExtraMb(settings) + ADD_MB else settings.dailyExtraMb,
+                            dailyExtraDay = if (daily) com.tarek.tekanet.core.TrustedClock.dayKey() else settings.dailyExtraDay,
+                        ),
+                        changedKeys = buildSet {
+                            if (monthly) addAll(listOf("quotaExtraMb", "quotaExtraMonth"))
+                            if (daily) addAll(listOf("dailyExtraMb", "dailyExtraDay"))
+                        },
                     )
                 }
             }.isSuccess

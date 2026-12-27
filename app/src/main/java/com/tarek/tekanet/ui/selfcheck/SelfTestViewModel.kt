@@ -579,6 +579,8 @@ class SelfTestViewModel @Inject constructor(
                 value = doc(
                     if (settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0) {
                         context.getString(com.tarek.tekanet.R.string.st_x17, settings.wifiQuotaMb.toString())
+                    } else if (settings.wifiQuotaEnabled && settings.wifiDailyQuotaMb > 0) {
+                        context.getString(com.tarek.tekanet.R.string.st_daily_only, settings.wifiDailyQuotaMb.toString())
                     } else {
                         context.getString(com.tarek.tekanet.R.string.st_t19)
                     },

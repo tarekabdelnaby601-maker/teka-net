@@ -113,9 +113,9 @@ fun ChildAppDetailScreen(
                 } else {
                     stringResource(R.string.child_app_cut_hint)
                 },
-                checked = state.blocked,
+                checked = !state.blocked,
                 enabled = !state.lockedByParent,
-                onCheckedChange = viewModel::setBlocked,
+                onCheckedChange = { on -> viewModel.setBlocked(!on) },
             )
             state.reason?.let { reason ->
                 NoticeCard(

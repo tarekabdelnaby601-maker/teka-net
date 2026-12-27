@@ -329,7 +329,7 @@ class SyncManager @Inject constructor(
         val settings = runCatching { settingsRepository.cached(session.deviceId) }
             .getOrDefault(DeviceSettings())
         // A "cut everything" quota stays enforced with monitoring off, so it still needs readings.
-        val quotaCuts = settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0 &&
+        val quotaCuts = settings.wifiQuotaEnabled && (settings.wifiQuotaMb > 0 || settings.wifiDailyQuotaMb > 0) &&
             settings.wifiQuotaAction == com.tarek.tekanet.data.model.QuotaAction.BLOCK_ALL &&
             com.tarek.tekanet.domain.features.FeatureFlags
                 .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)

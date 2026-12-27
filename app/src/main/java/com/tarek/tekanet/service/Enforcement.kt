@@ -48,7 +48,7 @@ object Enforcement {
             return true
         }
         // A quota only counts when it can really cut, and only while its area is on.
-        if (settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0 &&
+        if (settings.wifiQuotaEnabled && (settings.wifiQuotaMb > 0 || settings.wifiDailyQuotaMb > 0) &&
             settings.wifiQuotaAction == QuotaAction.BLOCK_ALL &&
             com.tarek.tekanet.domain.features.FeatureFlags
                 .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)

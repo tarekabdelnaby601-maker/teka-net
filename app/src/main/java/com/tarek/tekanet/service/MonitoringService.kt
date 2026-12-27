@@ -444,6 +444,19 @@ class MonitoringService : Service() {
             // The child's own blocks live in preferences, and a rejoin has to restore
             // them at once rather than at the next quarter-hour check.
             runCatching { refreshChildBlocks(currentSettings) }
+            runCatching {
+                val capped = currentSettings.perAppDataLimitsMb.keys
+                if (capped.isNotEmpty() &&
+                    com.tarek.tekanet.service.vpn.HomeNetwork.wanted(applicationContext).isNotBlank()
+                ) {
+                    syncManager.collectToday(capped.toSet(), fill = false)?.apps?.let { apps ->
+                        com.tarek.tekanet.service.vpn.HomeNetwork.markApps(
+                            applicationContext,
+                            apps.associate { it.packageName to it.wifiBytes },
+                        )
+                    }
+                }
+            }
             rederive()
         }
     }
@@ -548,14 +561,14 @@ class MonitoringService : Service() {
         // The same sum the parent's package screen adds up: this phone's stored days for
         // this month. A second, month-long query is how the quota and the screen ended up
         // disagreeing about what was left.
-        val monthRead = if (known && settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0) {
+        val monthRead = if (known && settings.wifiQuotaEnabled && (settings.wifiQuotaMb > 0 || settings.wifiDailyQuotaMb > 0)) {
             usageRepository.monthBytes(deviceId, usageCollector.monthKey())
         } else {
             null
         }
         // A month that could not be read is unknown, not zero: deciding on a zero lifted a
         // cut that was in force and told the parent the child had used nothing.
-        if (monthRead == null && known && settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0) {
+        if (monthRead == null && known && settings.wifiQuotaEnabled && (settings.wifiQuotaMb > 0 || settings.wifiDailyQuotaMb > 0)) {
             known = false
         }
         return CheckFacts(
@@ -645,7 +658,8 @@ class MonitoringService : Service() {
         reason: VpnController.Reason = VpnController.Reason.SETTINGS,
         settings: DeviceSettings? = null,
     ) {
-        scope.launch { runCatching { vpnController.rederive(reason, settings) } }
+        // Two quick edits can launch out of order: take the newest document when running.
+        scope.launch { runCatching { vpnController.rederive(reason, settings?.let { currentSettings }) } }
     }
 
     /**
@@ -741,7 +755,7 @@ class MonitoringService : Service() {
         val quotaPossible = !manual &&
             settings.cutMode != CutMode.MANUAL &&
             settings.wifiQuotaEnabled &&
-            settings.wifiQuotaMb > 0 &&
+            (settings.wifiQuotaMb > 0 || settings.wifiDailyQuotaMb > 0) &&
             settings.wifiQuotaAction == QuotaAction.BLOCK_ALL
         if (!manual && !quotaPossible) return
         val monthRead = usageRepository.monthBytes(deviceId, usageCollector.monthKey())
@@ -754,7 +768,7 @@ class MonitoringService : Service() {
         if (freshMonth) return
         val quota = settings.cutMode != CutMode.MANUAL &&
             settings.wifiQuotaEnabled &&
-            settings.wifiQuotaMb > 0 &&
+            (settings.wifiQuotaMb > 0 || settings.wifiDailyQuotaMb > 0) &&
             settings.wifiQuotaAction == QuotaAction.BLOCK_ALL &&
             // An unreadable month counts as spent here. This function only re-applies a cut
             // that should already be in force, and deciding "not spent" on a failed read
@@ -770,6 +784,8 @@ class MonitoringService : Service() {
         if (!manual && !quota) return
         // Off Wi-Fi there is nothing to keep up: the controller takes the tunnel down.
         if (!onWifi()) return
+        // Away from the home network nothing is cut on purpose: not a failure to report.
+        if (!com.tarek.tekanet.service.vpn.HomeNetwork.applies(applicationContext, settings.homeSsid)) return
         // A cut that cannot run because the phone never gave consent is the worst state
         // of all: the screen says the internet is cut and it is not. Say so, once a day.
         if (!vpnController.isPrepared()) {
@@ -882,7 +898,15 @@ class MonitoringService : Service() {
         if (cut) {
             val month = facts.month
             val used = facts.monthBytes
-            reportOnce("quotaCut:$month") {
+            // A daily cut is news every day it happens, a monthly one once.
+            val monthly = settings.wifiQuotaMb > 0 &&
+                used >= com.tarek.tekanet.domain.DailyQuota.monthLimitMb(settings).toLong() * BYTES_PER_MB
+            val extra = if (monthly) {
+                com.tarek.tekanet.domain.DailyQuota.monthExtraMb(settings)
+            } else {
+                com.tarek.tekanet.domain.DailyQuota.dayExtraMb(settings)
+            }
+            reportOnce("quotaCut:${if (monthly) month else facts.today}" + if (extra > 0) "+$extra" else "") {
                 alertRepository.report(
                     familyId,
                     deviceId,
@@ -905,7 +929,7 @@ class MonitoringService : Service() {
     private fun quotaReached(settings: DeviceSettings, facts: CheckFacts): Boolean {
         // Manual mode: the device-wide switch is the only thing that cuts.
         if (settings.cutMode == CutMode.MANUAL) return false
-        if (!settings.wifiQuotaEnabled || settings.wifiQuotaMb <= 0) return false
+        if (!settings.wifiQuotaEnabled || (settings.wifiQuotaMb <= 0 && settings.wifiDailyQuotaMb <= 0)) return false
         if (!com.tarek.tekanet.domain.features.FeatureFlags
             .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)) return false
         if (settings.wifiQuotaAction != QuotaAction.BLOCK_ALL) return false
@@ -977,7 +1001,7 @@ class MonitoringService : Service() {
         settings: DeviceSettings,
         facts: CheckFacts,
     ) {
-        if (!settings.wifiQuotaEnabled || settings.wifiQuotaMb <= 0) return
+        if (!settings.wifiQuotaEnabled || (settings.wifiQuotaMb <= 0 && settings.wifiDailyQuotaMb <= 0)) return
         // The switch is the parent's word: with the quota area off, the family was still
         // getting quarter, half, three quarters and ninety notices about it.
         if (!com.tarek.tekanet.domain.features.FeatureFlags
@@ -985,13 +1009,13 @@ class MonitoringService : Service() {
         if (!facts.usageKnown) return
 
         val used = facts.monthBytes
-        val quota = settings.wifiQuotaMb.toLong() * BYTES_PER_MB
+        val quota = com.tarek.tekanet.domain.DailyQuota.monthLimitMb(settings).toLong() * BYTES_PER_MB
         if (preferences.dataNoticesEnabled()) {
             val allowance = com.tarek.tekanet.domain.DailyQuota.allowance(settings, facts.yesterdayBytes)
             val dayLow = settings.wifiDailyQuotaMb > 0 && (facts.todayBytes ?: 0L) >= allowance * 8 / 10
             val key = when {
                 dayLow -> "low20:${facts.today}"
-                used >= quota * 8 / 10 -> "low20:${facts.month}"
+                quota > 0L && used >= quota * 8 / 10 -> "low20:${facts.month}"
                 else -> null
             }
             if (key != null && preferences.marker(key) != "1") {
@@ -999,6 +1023,7 @@ class MonitoringService : Service() {
                 notifications.showQuotaStage(80)
             }
         }
+        if (quota <= 0L) return
         val stage = LimitMonitor.stageReached(used, quota) ?: return
 
         val marker = LimitMonitor.markerOf(stage, facts.month)
@@ -1128,7 +1153,10 @@ class MonitoringService : Service() {
             }
             return
         }
-        val bytes = apps.associate { it.packageName to it.wifiBytes }
+        val bytes = com.tarek.tekanet.service.vpn.HomeNetwork.markApps(
+            applicationContext,
+            apps.associate { it.packageName to it.wifiBytes },
+        )
         val blocked = AppLimits.blocked(settings = settings, bytesByPackage = bytes)
         if (settings.perAppDataLimitsEnabled &&
             com.tarek.tekanet.domain.features.FeatureFlags

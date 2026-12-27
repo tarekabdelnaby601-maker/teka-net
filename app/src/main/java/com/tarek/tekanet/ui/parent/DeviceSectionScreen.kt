@@ -96,6 +96,22 @@ fun DeviceSectionScreen(
                         max = 500_000,
                         label = stringResource(R.string.features_quota_mb),
                     )
+                    if (settings.wifiQuotaMb > 0) {
+                        val quota = com.tarek.tekanet.domain.DailyQuota
+                        TemporaryExtra(
+                            title = stringResource(R.string.extra_month_title),
+                            current = quota.monthExtraMb(settings),
+                            onAdd = { mb ->
+                                viewModel.edit {
+                                    it.copy(
+                                        quotaExtraMb = quota.monthExtraMb(it) + mb,
+                                        quotaExtraMonth = com.tarek.tekanet.core.TrustedClock.monthKey(),
+                                    )
+                                }
+                            },
+                            onClear = { viewModel.edit { it.copy(quotaExtraMb = 0) } },
+                        )
+                    }
                     if (settings.wifiQuotaMb <= 0) {
                         Text(
                             text = stringResource(R.string.quota_zero_hint),
@@ -111,6 +127,20 @@ fun DeviceSectionScreen(
                         label = stringResource(R.string.quota_daily_mb),
                     )
                     if (settings.wifiDailyQuotaMb > 0) {
+                        val quota = com.tarek.tekanet.domain.DailyQuota
+                        TemporaryExtra(
+                            title = stringResource(R.string.extra_day_title),
+                            current = quota.dayExtraMb(settings),
+                            onAdd = { mb ->
+                                viewModel.edit {
+                                    it.copy(
+                                        dailyExtraMb = quota.dayExtraMb(it) + mb,
+                                        dailyExtraDay = com.tarek.tekanet.core.TrustedClock.dayKey(),
+                                    )
+                                }
+                            },
+                            onClear = { viewModel.edit { it.copy(dailyExtraMb = 0) } },
+                        )
                         SwitchRow(
                             title = stringResource(R.string.quota_carry),
                             checked = settings.wifiCarryOver,
@@ -225,4 +255,32 @@ private fun PermissionLine(label: String, granted: Boolean, hint: String) {
 private fun quotaActionLabel(action: QuotaAction): String = when (action) {
     QuotaAction.ALERT -> stringResource(R.string.quota_alert)
     QuotaAction.BLOCK_ALL -> stringResource(R.string.quota_block_all)
+}
+
+/** A top-up for the current day or month only; any number of megabytes. */
+@androidx.compose.runtime.Composable
+private fun TemporaryExtra(title: String, current: Int, onAdd: (Int) -> Unit, onClear: () -> Unit) {
+    val (text, setText) = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf("500")
+    }
+    androidx.compose.material3.OutlinedTextField(
+        value = text,
+        onValueChange = { typed -> setText(typed.filter { it.isDigit() }.take(6)) },
+        singleLine = true,
+        label = { Text(title) },
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+        ),
+    )
+    androidx.compose.material3.FilledTonalButton(
+        enabled = (text.toIntOrNull() ?: 0) > 0,
+        onClick = { onAdd(text.toIntOrNull() ?: 0) },
+    ) {
+        Text(stringResource(R.string.extra_add, text))
+    }
+    if (current > 0) {
+        androidx.compose.material3.TextButton(onClick = onClear) {
+            Text(stringResource(R.string.extra_clear, current.toString()))
+        }
+    }
 }

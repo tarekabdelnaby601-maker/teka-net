@@ -322,6 +322,43 @@ fun ChildDetailContent(
                         singleLine = true,
                         label = { Text(stringResource(R.string.home_net_field)) },
                     )
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    var asked by androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(0)
+                    }
+                    val current = androidx.compose.runtime.remember(asked) {
+                        com.tarek.tekanet.service.vpn.HomeNetwork.currentSsid(context)
+                    }
+                    val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+                    ) {
+                        asked++
+                        com.tarek.tekanet.service.vpn.HomeNetwork.currentSsid(context)?.let { ssid = it }
+                    }
+                    if (current != null && ssid.isNotBlank() && current != ssid.trim()) {
+                        Text(
+                            stringResource(R.string.home_net_mismatch, current),
+                            style = com.tarek.tekanet.ui.theme.TekText.micro,
+                        )
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val now = com.tarek.tekanet.service.vpn.HomeNetwork.currentSsid(context)
+                            if (now != null) {
+                                ssid = now
+                                asked++
+                            } else {
+                                askLocation.launch(
+                                    arrayOf(
+                                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                        android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    ),
+                                )
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.home_net_use_current))
+                    }
                     androidx.compose.material3.FilledTonalButton(
                         enabled = state.settingsLoaded && ssid.trim() != settings.homeSsid,
                         onClick = { actions.onHomeSsid(ssid) },

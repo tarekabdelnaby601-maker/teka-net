@@ -178,7 +178,7 @@
     <string name="features_foreground_only">إنترنت للتطبيق اللي قدام بس</string>
     <string name="features_quota">حصة الواي فاي</string>
     <string name="features_quota_enabled">حصة شهرية</string>
-    <string name="quota_zero_hint">الحصة على صفر، يعني مفيش حصة شغالة. اكتب رقم بالميجا.</string>
+    <string name="quota_zero_hint">مفيش حصة شهرية. حصة اليوم تحت بتشتغل لوحدها لو كتبت رقم.</string>
     <string name="features_quota_mb">الحصة بالميجا</string>
     <string name="features_quota_action">لما الحصة تخلص</string>
     <string name="features_apply">تطبيق الإعدادات على كل الأجهزة</string>
@@ -720,8 +720,8 @@
     <string name="hub_cut_switch">اقطع الواي فاي عن الجهاز ده</string>
     <string name="hub_cut_on">الواي فاي مقطوع عن الجهاز ده لحد ما ترجّعه. الداتا مش بتتأثر.</string>
     <string name="child_app_cut_title">الإنترنت</string>
-    <string name="child_app_cut_switch">اقطع النت عن التطبيق ده</string>
-    <string name="child_app_cut_hint">دوس تاني يفتحه.</string>
+    <string name="child_app_cut_switch">النت شغال للتطبيق ده</string>
+    <string name="child_app_cut_hint">اقفل الزرار عشان تقطع النت عنه.</string>
     <string name="child_app_cut_parent">مقفول من الجهاز الرئيسي، ومش بيتفتح من هنا.</string>
     <string name="child_bytes_unknown">مش متسجل</string>
     <string name="child_bytes_unknown_hint">لسه مفيش استهلاك على الواي فاي النهارده.</string>
@@ -1094,7 +1094,7 @@
     <string name="usage_panel_nothing">مفيش أي يوم متقاس في النطاق ده.</string>
     <string name="usage_panel_apps_today">التطبيقات النهاردة</string>
     <string name="usage_panel_apps_range">التطبيقات في النطاق</string>
-    <string name="child_home_usage_card">الاستهلاك</string>
+    <string name="child_home_usage_card">الاستهلاك (كل الشبكات)</string>
     <string name="child_home_usage_hint">الأيام والشهور والسنة، وكل تطبيق لوحده</string>
     <string name="child_home_usage_open">افتح لوحة الاستهلاك</string>
     <string name="child_range_from">من تاريخ</string>
@@ -1257,4 +1257,11 @@
     <string name="home_net_field">اسم الشبكة</string>
     <string name="home_net_child_hint">عشان التطبيق يعرف اسم الشبكة لازم إذن الموقع «السماح طوال الوقت». لا يتم تتبع مكانك.</string>
     <string name="home_net_allow">اسمح بالإذن</string>
+    <string name="home_net_use_current">استخدم الشبكة اللي أنا عليها</string>
+    <string name="home_net_mismatch">الموبايل ده متوصل دلوقتي بشبكة تانية: %1$s</string>
+    <string name="st_daily_only">%1$s ميجا في اليوم</string>
+    <string name="extra_month_title">زيادة مؤقتة للشهر ده (ميجا)</string>
+    <string name="extra_day_title">زيادة مؤقتة للنهارده (ميجا)</string>
+    <string name="extra_add">زود %1$s ميجا</string>
+    <string name="extra_clear">الزيادة الحالية %1$s ميجا، دوس للإلغاء</string>
 </resources>

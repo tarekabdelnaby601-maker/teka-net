@@ -70,7 +70,7 @@ object FeatureFlags {
      * turned red at 90 with nothing behind it.
      */
     fun quotaOn(settings: DeviceSettings): Boolean =
-        settings.wifiQuotaEnabled && settings.wifiQuotaMb > 0 && isOn(settings, FeatureId.QUOTA)
+        settings.wifiQuotaEnabled && (settings.wifiQuotaMb > 0 || settings.wifiDailyQuotaMb > 0) && isOn(settings, FeatureId.QUOTA)
 
     val switchable: List<FeatureId> =
         FeatureId.entries - setOf(FeatureId.ALERTS, FeatureId.FORCED_UPDATE)

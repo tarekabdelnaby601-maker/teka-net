@@ -91,7 +91,11 @@ class FeatureControlViewModel @Inject constructor(
                     .catch { }
                     .collect { settings ->
                         _state.update {
-                            it.copy(settings = settings, loading = false, settingsLoaded = true)
+                            it.copy(
+                                settings = if (it.dirty) it.settings else settings,
+                                loading = false,
+                                settingsLoaded = true,
+                            )
                         }
                     }
             } else {
@@ -120,7 +124,11 @@ class FeatureControlViewModel @Inject constructor(
                         _state.update { it.copy(loading = false, error = null) }
                     } else {
                         _state.update {
-                            it.copy(settings = settings, loading = false, settingsLoaded = true)
+                            it.copy(
+                                settings = if (it.dirty) it.settings else settings,
+                                loading = false,
+                                settingsLoaded = true,
+                            )
                         }
                     }
                 }

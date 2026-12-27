@@ -55,6 +55,44 @@ object HomeNetwork {
             .filter { it.key.startsWith("away_$period") }
             .sumOf { it.value as? Long ?: 0L }
 
+    @Volatile
+    private var appAway: Map<String, Long> = emptyMap()
+
+    /** Each app's bytes without what it used on other Wi-Fi today. */
+    fun homeApps(bytes: Map<String, Long>): Map<String, Long> =
+        bytes.mapValues { (name, value) -> (value - (appAway[name] ?: 0L)).coerceAtLeast(0L) }
+
+    /**
+     * Android cannot split an app's counter by network name, so the count is marked while
+     * away and the growth since the mark is set aside. Approximate around a switch.
+     */
+    @Synchronized
+    fun markApps(context: Context, bytes: Map<String, Long>): Map<String, Long> {
+        sample(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        val day = com.tarek.tekanet.core.TrustedClock.dayKey()
+        val sameDay = prefs.getString("appday", "") == day
+        if (!sameDay) {
+            prefs.all.keys.filter { it.startsWith("appaway_") || it.startsWith("appmark_") }
+                .forEach { editor.remove(it) }
+            editor.putString("appday", day)
+        }
+        val away = prefs.getBoolean("away", false)
+        val totals = mutableMapOf<String, Long>()
+        bytes.forEach { (name, value) ->
+            val mark = if (sameDay) prefs.getLong("appmark_$name", -1L) else -1L
+            var total = if (sameDay) prefs.getLong("appaway_$name", 0L) else 0L
+            if (mark >= 0L) total += (value - mark).coerceAtLeast(0L)
+            if (away) editor.putLong("appmark_$name", value) else editor.remove("appmark_$name")
+            editor.putLong("appaway_$name", total)
+            totals[name] = total
+        }
+        editor.apply()
+        appAway = totals
+        return homeApps(bytes)
+    }
+
     fun wanted(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "").orEmpty()
 

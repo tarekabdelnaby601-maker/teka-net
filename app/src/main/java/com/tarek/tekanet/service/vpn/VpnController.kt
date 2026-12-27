@@ -235,8 +235,7 @@ class VpnController @Inject constructor(
         // stopService, not startService: this runs from onDestroy, where a start is a
         // background service start that throws, and the throw left the tunnel alive with
         // nobody left to change it.
-        SavingModeVpnService.stopRunning()
-        runCatching { context.stopService(Intent(context, SavingModeVpnService::class.java)) }
+        SavingModeVpnService.stop(context)
     }
 
     /**
@@ -417,12 +416,15 @@ class VpnController @Inject constructor(
             excluded == appliedNow.fallbackFor &&
             appliedNow.blocked == blocked
         // Nothing installed to block: there is no tunnel to wait for.
-        if (!vpnState.isActive.value && !cutAll && excluded.isEmpty() &&
+        // "Applied" is what the tunnel has now, not what is still on its way to it: after a
+        // quick block and unblock the old state looked applied and the newer start stood.
+        val sameAsRequested = excluded == lastExcluded && blocked == lastBlocked && cutAll == lastCutAll
+        if (sameAsRequested && !vpnState.isActive.value && !cutAll && excluded.isEmpty() &&
             blocked == vpnState.idleBlocked
         ) {
             return Outcome.APPLIED
         }
-        if (appliedNow.valid &&
+        if (sameAsRequested && appliedNow.valid &&
             vpnState.isActive.value &&
             (
                 escalated ||
@@ -453,9 +455,7 @@ class VpnController @Inject constructor(
         // refused on Android 8+, and the refusal was swallowed as UNKNOWN - a block that
         // was written and never enforced. The service posts its notice in the first
         // moment of onStartCommand, so the platform's five seconds are never at risk.
-        val started = runCatching {
-            androidx.core.content.ContextCompat.startForegroundService(context, intent)
-        }.isSuccess
+        val started = SavingModeVpnService.start(context, intent)
         if (!started) {
             // Record nothing as applied, and leave the running tunnel alone: stopping it
             // opened the phone instead of keeping the last block, which is the opposite of
@@ -496,8 +496,7 @@ class VpnController @Inject constructor(
         // stopService, not a stop intent: an intent is a background service start, which
         // throws when it comes from a worker or from onDestroy, and the tunnel then stayed
         // up with the app believing it was down.
-        SavingModeVpnService.stopRunning()
-        runCatching { context.stopService(Intent(context, SavingModeVpnService::class.java)) }
+        SavingModeVpnService.stop(context)
     }
 
     /**
@@ -577,7 +576,7 @@ class VpnController @Inject constructor(
         if (!VpnPolicy.mayEnforce(environment)) return false
         // Manual mode: the device-wide switch is the only thing that cuts.
         if (settings.cutMode == CutMode.MANUAL) return false
-        if (!settings.wifiQuotaEnabled || settings.wifiQuotaMb <= 0) return false
+        if (!settings.wifiQuotaEnabled || (settings.wifiQuotaMb <= 0 && settings.wifiDailyQuotaMb <= 0)) return false
         if (!com.tarek.tekanet.domain.features.FeatureFlags
             .isOn(settings, com.tarek.tekanet.domain.features.FeatureId.QUOTA)) return false
         if (settings.wifiQuotaAction != QuotaAction.BLOCK_ALL) return false

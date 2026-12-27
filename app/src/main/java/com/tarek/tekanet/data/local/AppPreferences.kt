@@ -407,6 +407,18 @@ class AppPreferences @Inject constructor(
 
     private fun todayKey(): String = java.time.LocalDate.parse(com.tarek.tekanet.core.TrustedClock.dayKey()).toString()
 
+    /** Read, change and write in one edit, so two quick taps both land. */
+    suspend fun changeChildBlockedApp(packageName: String, blocked: Boolean): Set<String> {
+        var result = emptySet<String>()
+        context.dataStore.edit { prefs ->
+            val stored = prefs[Keys.CHILD_BLOCKED].orEmpty().split(",").filter { it.isNotBlank() }.toSet()
+            val next = if (blocked) stored + packageName else stored - packageName
+            prefs[Keys.CHILD_BLOCKED] = next.joinToString(",")
+            result = next
+        }
+        return result
+    }
+
     suspend fun setChildBlockedApps(packages: Set<String>) {
         context.dataStore.edit { prefs ->
             prefs[Keys.CHILD_BLOCKED] = packages.joinToString(",")

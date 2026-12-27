@@ -172,7 +172,10 @@ class FeatureChecks @Inject constructor(
         if (!permissions.hasUsageAccess()) return@onChild fail(context.getString(com.tarek.tekanet.R.string.fc_t137))
         val day = usageCollector.collectToday(session.deviceId, settings.perAppDataLimitsMb.keys)
             ?: return@onChild fail(context.getString(com.tarek.tekanet.R.string.fc_t138))
-        val over = AppLimits.blocked(settings, day.apps.associate { it.packageName to it.wifiBytes }).keys
+        val over = AppLimits.blocked(
+            settings,
+            com.tarek.tekanet.service.vpn.HomeNetwork.homeApps(day.apps.associate { it.packageName to it.wifiBytes }),
+        ).keys
         val missing = over - preferences.perAppBlockedApps()
         if (missing.isEmpty()) {
             ok(context.getString(com.tarek.tekanet.R.string.fc_x7, over.size.toString()))
@@ -183,14 +186,19 @@ class FeatureChecks @Inject constructor(
 
     private suspend fun quota() = onChild { session, settings ->
         if (!isOn(settings, FeatureId.QUOTA) || !settings.wifiQuotaEnabled ||
-            settings.wifiQuotaMb <= 0 || settings.cutMode == CutMode.MANUAL
+            (settings.wifiQuotaMb <= 0 && settings.wifiDailyQuotaMb <= 0) || settings.cutMode == CutMode.MANUAL
         ) {
             return@onChild skip(context.getString(com.tarek.tekanet.R.string.fc_t139))
         }
         val used = usageRepository.monthBytes(session.deviceId, usageCollector.monthKey())
             ?: return@onChild fail(context.getString(com.tarek.tekanet.R.string.fc_t140))
         val applied = vpnState.applied.value
-        val reached = used >= settings.wifiQuotaMb.toLong() * 1_000_000L
+        val reached = com.tarek.tekanet.domain.DailyQuota.spent(
+            settings,
+            used,
+            usageRepository.storedDayBytes(session.deviceId, com.tarek.tekanet.core.TrustedClock.dayKey()),
+            usageRepository.storedDayBytes(session.deviceId, com.tarek.tekanet.domain.Dates.daysAgoKey(1)),
+        )
         when {
             !reached -> ok(context.getString(com.tarek.tekanet.R.string.fc_t141))
             settings.wifiQuotaAction == QuotaAction.ALERT -> ok(context.getString(com.tarek.tekanet.R.string.fc_t142))

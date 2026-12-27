@@ -52,6 +52,7 @@ class ChildAppDetailViewModel @Inject constructor(
     private val iconRenderer: AppIconRenderer,
     private val usageCollector: UsageCollector,
     private val vpnController: VpnController,
+    private val monitoringScheduler: com.tarek.tekanet.service.MonitoringScheduler,
 ) : ViewModel() {
 
     val packageName: String = savedStateHandle.get<String>("packageName").orEmpty()
@@ -217,7 +218,7 @@ class ChildAppDetailViewModel @Inject constructor(
         val today = _state.value.todayBytes
         val blocked = AppLimits.blocked(
             settings = settings,
-            bytesByPackage = mapOf(packageName to today),
+            bytesByPackage = com.tarek.tekanet.service.vpn.HomeNetwork.homeApps(mapOf(packageName to today)),
         )[packageName]
         _state.update {
             it.copy(reason = blocked?.let { block -> AppLimits.describe(block) })
@@ -234,7 +235,7 @@ class ChildAppDetailViewModel @Inject constructor(
         // at midnight, and writing a block over it here would make it permanent.
         if (AppLimits.blocked(
                 settings,
-                mapOf(packageName to _state.value.todayBytes),
+                com.tarek.tekanet.service.vpn.HomeNetwork.homeApps(mapOf(packageName to _state.value.todayBytes)),
             ).containsKey(packageName)
         ) {
             return
@@ -246,9 +247,9 @@ class ChildAppDetailViewModel @Inject constructor(
             // screen and the write cannot leave a block that only ever existed in memory.
             // Read, change, write in one go: this screen's copy was read when it opened, and
             // writing the whole set back undid every cut the list screen made since.
-            val stored = runCatching { preferences.childBlockedApps() }.getOrDefault(childBlocked)
-            val next = if (blocked) stored + packageName else stored - packageName
-            runCatching { preferences.setChildBlockedApps(next) }
+            val next = runCatching { preferences.changeChildBlockedApp(packageName, blocked) }
+                .getOrDefault(childBlocked)
+            if (blocked) runCatching { monitoringScheduler.startForChild() }
             // rederiveSoon, not rederive: this coroutine lives in the screen's scope, and
             // leaving the screen cancelled the rederive after the block had been written,
             // so it was stored and shown and never reached the tunnel. The controller's own

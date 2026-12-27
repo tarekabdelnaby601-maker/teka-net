@@ -28,7 +28,7 @@ object EnforcementNow {
         monthBytes: Long?,
         nowMillis: Long,
     ): Boolean {
-        val quota = settings.wifiQuotaMb.toLong() * BYTES_PER_MB
+        val quota = com.tarek.tekanet.domain.DailyQuota.monthLimitMb(settings).toLong() * BYTES_PER_MB
         return VpnPolicy(settings, rules)
             .plan(
                 VpnEnvironment(
@@ -42,7 +42,8 @@ object EnforcementNow {
                     quotaExhausted = monthBytes != null &&
                         FeatureFlags.quotaOn(settings) &&
                         settings.wifiQuotaAction == QuotaAction.BLOCK_ALL &&
-                        monthBytes >= quota,
+                        ((quota > 0L && monthBytes >= quota) ||
+                            com.tarek.tekanet.domain.DailyQuota.dailyReached),
                     nowMillis = nowMillis,
                 ),
             )

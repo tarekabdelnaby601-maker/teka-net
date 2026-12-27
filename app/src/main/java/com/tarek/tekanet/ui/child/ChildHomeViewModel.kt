@@ -623,7 +623,7 @@ class ChildHomeViewModel @Inject constructor(
         // One quota: this device's own, the only one that is enforced.
         // The switch decides, as it does in every execution path: a family that switched
         // the quota off was still shown «فاضل X» and a ring that turned red at 90.
-        val quotaMb = if (com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(settings)) settings.wifiQuotaMb else 0
+        val quotaMb = if (com.tarek.tekanet.domain.features.FeatureFlags.quotaOn(settings)) com.tarek.tekanet.domain.DailyQuota.monthLimitMb(settings) else 0
         val quotaBytes = if (quotaMb > 0) quotaMb.toLong() * BYTES_PER_MB else 0L
         val remaining = (quotaBytes - monthBytes).coerceAtLeast(0L)
         _state.update {
