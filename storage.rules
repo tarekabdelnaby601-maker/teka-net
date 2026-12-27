@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Teka net - Storage rules
+//
+//   families/{familyId}/updates/{apk}    the family's published app build
+//
+// The parent writes; every signed-in device reads, because a phone that is behind has to
+// be able to fetch the build without the parent touching it. Nothing else is readable or
+// writable at all.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    match /families/{familyId}/updates/{fileName} {
+      // Membership, not merely a login: the build is the family's, and any signed-in
+      // account that guessed a family id could download it.
+      // get, not read: read also allows list, which let any member enumerate every build
+      // ever published in the family.
+      allow get: if request.auth != null
+        && (
+          firestore.get(/databases/(default)/documents/families/$(familyId)).data.parentUid == request.auth.uid
+          || request.auth.uid in firestore.get(/databases/(default)/documents/families/$(familyId)).data.get('members', [])
+        );
+
+      allow write: if request.auth != null
+        && firestore.get(/databases/(default)/documents/families/$(familyId)).data.parentUid == request.auth.uid
+        && request.resource.size < 200 * 1024 * 1024
+        && request.resource.contentType == 'application/vnd.android.package-archive';
+
+      // Without this the size check failed on delete, so an old build could never be
+      // removed and every published APK stayed in the bucket for ever.
+      allow delete: if request.auth != null
+        && firestore.get(/databases/(default)/documents/families/$(familyId)).data.parentUid == request.auth.uid;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
