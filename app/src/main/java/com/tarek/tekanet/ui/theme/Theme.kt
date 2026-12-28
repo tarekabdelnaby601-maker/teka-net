@@ -98,8 +98,17 @@ fun TekaNetTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkColors else LightColors
+    // The whole app, both roles: smaller on every phone, smallest on narrow ones, and a
+    // large system font is capped.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val scale = (width / 440f).coerceIn(0.78f, 0.92f)
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+            density.density * scale,
+            density.fontScale.coerceAtMost(1.1f),
+        ),
         LocalDarkTheme provides false,
         LocalPalette provides if (darkTheme) DarkPalette else LightPalette,
     ) {

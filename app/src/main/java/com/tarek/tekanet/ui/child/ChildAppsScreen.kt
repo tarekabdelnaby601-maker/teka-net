@@ -1,5 +1,8 @@
 package com.tarek.tekanet.ui.child
 
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,6 +97,8 @@ fun ChildAppsScreen(
         onOpenApp = onOpenApp,
         onQuery = viewModel::setQuery,
         onFilter = viewModel::setFilter,
+        onShowSystem = viewModel::setShowSystem,
+        onUnblockAll = viewModel::unblockAll,
         onHome = onHome,
         onStartTunnel = {
             // A preview of the child's screen on the parent's phone must never ask for a
@@ -128,7 +133,29 @@ fun ChildAppsContent(
     onStartTunnel: () -> Unit,
     onRetry: () -> Unit,
     onToggleBlock: (String, Boolean) -> Unit,
+    onShowSystem: (Boolean) -> Unit = {},
+    onUnblockAll: () -> Unit = {},
 ) {
+    var searching by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    var askAll by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (askAll) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askAll = false },
+            text = { Text(stringResource(R.string.child_unblock_all_ask)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { askAll = false; onUnblockAll() }) {
+                    Text(stringResource(R.string.child_unblock_all))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { askAll = false }) {
+                    Text(stringResource(R.string.child_cancel))
+                }
+            },
+        )
+    }
     ScreenScaffold(
         bottomBar = {
             ChildBar(
@@ -139,49 +166,66 @@ fun ChildAppsContent(
             )
         },
         title = stringResource(R.string.child_apps_panel_title),
-        subtitle = if (state.blockedCount > 0) {
-            pluralStringResource(
-                R.plurals.child_apps_blocked_count,
-                state.blockedCount,
-                state.blockedCount.toString(),
-            )
-        } else {
-            null
-        },
         onBack = onBack,
         scrollable = false,
         onRefresh = onRetry,
     ) {
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = onQuery,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text(stringResource(R.string.child_apps_search)) },
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                ChildAppsViewModel.Filter.ALL to R.string.apps_filter_all,
-                ChildAppsViewModel.Filter.BLOCKED to R.string.apps_filter_blocked,
-                ChildAppsViewModel.Filter.OPEN to R.string.apps_filter_open,
-            ).forEach { (filter, title) ->
-                androidx.compose.material3.FilterChip(
-                    selected = state.filter == filter,
-                    onClick = { onFilter(filter) },
-                    label = { Text(stringResource(title)) },
-                )
+        if (searching) {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = onQuery,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.child_apps_search)) },
+                trailingIcon = {
+                    androidx.compose.material3.IconButton(onClick = { onQuery(""); searching = false }) {
+                        androidx.compose.material3.Icon(Icons.Filled.Clear, null)
+                    }
+                },
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(
+                    ChildAppsViewModel.Filter.ALL to R.string.apps_filter_all,
+                    ChildAppsViewModel.Filter.BLOCKED to R.string.apps_filter_blocked,
+                    ChildAppsViewModel.Filter.OPEN to R.string.apps_filter_open,
+                ).forEach { (filter, title) ->
+                    val on = state.filter == filter
+                    val colors = MaterialTheme.colorScheme
+                    androidx.compose.material3.Surface(
+                        selected = on,
+                        onClick = { onFilter(filter) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (on) colors.primary else colors.surface,
+                        contentColor = if (on) colors.onPrimary else colors.onSurfaceVariant,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, if (on) colors.primary else colors.outline,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = (if (on) "✓ " else "") + stringResource(title),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                }
+                androidx.compose.material3.IconButton(onClick = { searching = true }) {
+                    androidx.compose.material3.Icon(
+                        Icons.Filled.Search, stringResource(R.string.child_apps_search),
+                    )
+                }
             }
         }
 
-        if (state.enforcing && !state.tunnelUp && !state.onWifi) {
-            // Off Wi-Fi the tunnel cannot be up at all, so a button here would be a tap
-            // that does nothing: the phone says what it needs instead.
-            NoticeCard(
-                text = stringResource(R.string.child_apps_tunnel_off_wifi),
-                tone = NoticeTone.Warning,
-            )
-        } else if (state.enforcing && !state.tunnelUp) {
+        val somethingBlocked = state.blockedCount > 0 || state.capStopped > 0
+        if (somethingBlocked && state.enforcing && !state.tunnelUp) {
             // Said before the list, not after a tap: a block cannot hold while the filter
             // is not running, and the person needs to know that before he sets one.
             // Only when there is something to enforce: with nothing blocked the tunnel is
@@ -211,12 +255,35 @@ fun ChildAppsContent(
         }
 
         if (!state.loading) {
-            com.tarek.tekanet.ui.components.CounterHero(
-                listOf(
-                    stringResource(R.string.count_shown) to state.tiles.size.toString(),
-                    stringResource(R.string.count_blocked) to state.blockedCount.toString(),
-                ),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.child_apps_summary,
+                        Size.format(state.totalBytes).asString(),
+                        state.blockedCount.toString(),
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.ownBlocks > 0) {
+                    androidx.compose.material3.TextButton(onClick = { askAll = true }) {
+                        Text(stringResource(R.string.child_unblock_all))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(
+                    checked = state.showSystem,
+                    onCheckedChange = onShowSystem,
+                )
+                Text(
+                    text = stringResource(R.string.child_apps_show_system),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
         }
 
         if (state.loading) {
@@ -258,11 +325,6 @@ fun ChildAppsContent(
         } else {
             // One list, composed as it scrolls: a phone with 150 apps composes the eight
             // rows on screen, not all 150 at once.
-            Text(
-                text = stringResource(R.string.child_apps_switch_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
             com.tarek.tekanet.ui.components.KeepAtTop(
                 listState,
@@ -306,7 +368,7 @@ private fun AppRow(
             // The whole row opens the app, and it dims while the app is cut, so a blocked
             // app looks like a blocked app at a glance.
             .clickable(onClick = onOpen)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -315,7 +377,7 @@ private fun AppRow(
             packageName = tile.packageName,
             label = tile.label,
             png = tile.icon,
-            size = 38.dp,
+            size = 32.dp,
             modifier = Modifier.alpha(if (tile.blocked) 0.55f else 1f),
         )
         Column(modifier = Modifier.weight(1f).alpha(if (tile.blocked) 0.55f else 1f)) {
@@ -326,7 +388,20 @@ private fun AppRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            if (tile.lockedByParent) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(
+                        Icons.Filled.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 3.dp).height(12.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.child_apps_from_parent),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            } else {
+                Text(
                 text = if (tile.inToday) {
                     // A row that says zero is a measured zero, and it printed "not in
                     // today's list" like an app the day never mentioned.
@@ -341,11 +416,12 @@ private fun AppRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            }
             if (tile.inToday && share > 0f) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(share.coerceAtLeast(0.02f))
-                        .height(4.dp)
+                        .height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(MaterialTheme.colorScheme.primary),
                 )
@@ -355,13 +431,6 @@ private fun AppRow(
                 // The app used today's cap, and the child cannot lift that from here.
                 Text(
                     text = stringResource(R.string.child_apps_cap_blocked),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else if (tile.lockedByParent) {
-                // The row says who set the block, so a dead tap is never the only answer.
-                Text(
-                    text = stringResource(R.string.child_apps_parent_blocked),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

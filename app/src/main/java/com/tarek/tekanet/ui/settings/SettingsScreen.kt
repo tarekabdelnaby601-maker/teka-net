@@ -205,6 +205,8 @@ fun SettingsScreen(
 
         // ---- the app's own lock
         // ---- the role, and the way out of a wrong one
+        com.tarek.tekanet.ui.components.ShareAppButton()
+
         SectionCard(title = stringResource(R.string.settings_role_title)) {
             KeyValueRow(
                 label = stringResource(R.string.settings_role_label),

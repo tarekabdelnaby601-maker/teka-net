@@ -62,8 +62,8 @@ internal fun BlockNetChips(
                 contentColor = if (on) colors.onErrorContainer else colors.onSurfaceVariant,
                 border = BorderStroke(1.dp, if (on) colors.error else colors.outlineVariant),
                 modifier = Modifier
-                    .width(44.dp)
-                    .height(42.dp)
+                    .width(42.dp)
+                    .height(38.dp)
                     .toggleable(value = on, enabled = enabled, role = Role.Checkbox) {
                         net = if (on) null else choice
                         BlockNet.set(context, packageName, if (on) BlockNet.WIFI else choice)
@@ -74,7 +74,7 @@ internal fun BlockNetChips(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
                     Text(stringResource(label), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }

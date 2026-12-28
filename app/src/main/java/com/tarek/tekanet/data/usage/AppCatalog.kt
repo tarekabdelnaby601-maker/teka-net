@@ -45,8 +45,16 @@ class AppCatalog @Inject constructor(
     fun installedApps(): List<InstalledApp> {
         val pm = context.packageManager
         val packages = runCatching {
-            pm.getInstalledPackages(PackageManager.GET_META_DATA)
+            pm.getInstalledPackages(0)
         }.getOrDefault(emptyList())
+
+        val launchable = runCatching {
+            pm.queryIntentActivities(
+                android.content.Intent(android.content.Intent.ACTION_MAIN)
+                    .addCategory(android.content.Intent.CATEGORY_LAUNCHER),
+                0,
+            ).map { it.activityInfo.packageName }.toSet()
+        }.getOrDefault(emptySet())
 
         return packages.mapNotNull { info ->
             val appInfo = info.applicationInfo ?: return@mapNotNull null
@@ -54,7 +62,8 @@ class AppCatalog @Inject constructor(
             // background app, a game installed through another one, a system component with
             // data - could never be blocked, and the parent had no row to set a rule on.
             // The tunnel blocks by package name, so the list only has to be honest.
-            val system = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val system = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                info.packageName !in launchable
             InstalledApp(
                 packageName = info.packageName,
                 label = runCatching { pm.getApplicationLabel(appInfo).toString() }

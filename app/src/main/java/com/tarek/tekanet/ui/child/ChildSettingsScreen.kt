@@ -91,6 +91,8 @@ fun ChildSettingsScreen(
             )
         }
 
+        com.tarek.tekanet.ui.components.ShareAppButton()
+
         Column(verticalArrangement = Arrangement.spacedBy(Space.x2)) {
             Text(
                 text = stringResource(R.string.child_settings_version, versionName),

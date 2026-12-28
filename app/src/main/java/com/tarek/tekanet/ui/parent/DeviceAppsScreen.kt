@@ -83,6 +83,15 @@ fun DeviceAppsScreen(
             singleLine = true,
             label = { Text(stringResource(R.string.apps_search)) },
         )
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Checkbox(
+                checked = state.showSystem,
+                onCheckedChange = viewModel::setShowSystem,
+            )
+            Text(stringResource(R.string.child_apps_show_system))
+        }
 
         Text(
             text = stringResource(R.string.apps_coverage_note),

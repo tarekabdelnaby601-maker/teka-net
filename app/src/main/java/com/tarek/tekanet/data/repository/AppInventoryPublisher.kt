@@ -50,6 +50,7 @@ class AppInventoryPublisher @Inject constructor(
         val publishedToday = preferences.marker(DAY) == today?.date.orEmpty()
         if (dirty || !publishedToday) {
             val apps = runCatching { catalog.installedApps() }.getOrDefault(emptyList())
+                .filter { it.packageName != BuildConfig.APPLICATION_ID }
             if (apps.isEmpty()) return
 
             publishInventoryIfChanged(familyId, session.deviceId, apps)

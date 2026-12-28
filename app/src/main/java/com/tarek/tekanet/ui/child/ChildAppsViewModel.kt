@@ -103,6 +103,11 @@ class ChildAppsViewModel @Inject constructor(
         val capStopped: Int = 0,
         /** This is the parent's preview of a child's phone: nothing here may ask for a tunnel. */
         val preview: Boolean = false,
+        val showSystem: Boolean = false,
+        /** Bytes of every listed app today. */
+        val totalBytes: Long = 0L,
+        /** Blocks the child set himself, the ones "lift all" can lift. */
+        val ownBlocks: Int = 0,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -118,6 +123,33 @@ class ChildAppsViewModel @Inject constructor(
     private val requested = mutableSetOf<String>()
     private var appsReadFailed = false
     private var todayMeasured = false
+    /** Blocked rows sit first, frozen until the filter changes so a tap never moves a row. */
+    private var pinned: Set<String>? = null
+
+    /** The list from the last visit, so the page opens at once while the phone is re-read. */
+    private val cacheFile get() = java.io.File(context.filesDir, "child_apps.tsv")
+
+    private fun cachedApps(): List<InstalledApp> = runCatching {
+        cacheFile.readLines().mapNotNull { line ->
+            val part = line.split('\t', limit = 3)
+            if (part.size < 3) null else InstalledApp(part[0], part[2], catalog.category(part[0]), part[1] == "1")
+        }
+    }.getOrDefault(emptyList())
+
+    /** Here "system" means a system package with no icon to open: the ones hidden by default. */
+    private fun readApps(): List<InstalledApp> {
+        // This app is never listed: it must keep its connection.
+        val apps = catalog.installedApps()
+            .filter { it.packageName != context.packageName }
+        runCatching {
+            cacheFile.writeText(
+                apps.joinToString("\n") {
+                    "${it.packageName}\t${if (it.system) 1 else 0}\t${it.label.replace('\n', ' ')}"
+                },
+            )
+        }
+        return apps
+    }
 
     init {
         viewModelScope.launch {
@@ -138,12 +170,17 @@ class ChildAppsViewModel @Inject constructor(
             deviceId = session.deviceId
             familyId = session.familyId.orEmpty()
 
-            val read = withContext(Dispatchers.IO) { runCatching { catalog.installedApps() } }
-            installed = read.getOrDefault(emptyList())
-            appsReadFailed = read.isFailure
             blockState = blockState.copy(
                 childBlocked = runCatching { preferences.childBlockedApps() }.getOrDefault(emptySet()),
             )
+            installed = withContext(Dispatchers.IO) { cachedApps() }
+            if (installed.isNotEmpty()) {
+                rebuild()
+                _state.update { it.copy(loading = false) }
+            }
+            val read = withContext(Dispatchers.IO) { runCatching { readApps() } }
+            installed = read.getOrDefault(installed)
+            appsReadFailed = read.isFailure && installed.isEmpty()
             rebuild()
             if (familyId.isBlank()) {
                 _state.update { it.copy(loading = false) }
@@ -155,6 +192,8 @@ class ChildAppsViewModel @Inject constructor(
                     .catch { }
                     .collect { updated: DeviceSettings ->
                         settings = updated
+                        // The main device's blocks arrive after the list: order it again.
+                        if (blockState.parentBlocked.toSet() != updated.enforcedBlocks().toSet()) pinned = null
                         blockState = blockState.copy(parentBlocked = updated.enforcedBlocks())
                         rebuild()
                         // A block the parent just set is a rule and nothing more until the
@@ -305,13 +344,19 @@ class ChildAppsViewModel @Inject constructor(
                 monthBytes = monthBytes,
                 nowMillis = com.tarek.tekanet.core.TrustedClock.now(),
             )
+            // Away from Wi-Fi only the child's mobile-data blocks need the filter.
+            val needed = if (onWifi) {
+                enforcing
+            } else {
+                com.tarek.tekanet.service.vpn.BlockNet.away(context, childBlocks).isNotEmpty()
+            }
             _state.update {
-                it.copy(onWifi = onWifi, enforcing = enforcing, capStopped = capBlocks.size)
+                it.copy(onWifi = onWifi, enforcing = needed, capStopped = capBlocks.size)
             }
             if (com.tarek.tekanet.domain.FilterRule.shouldStart(
                     vpnActive = _state.value.tunnelUp,
-                    hasBlocks = enforcing,
-                    onWifi = onWifi,
+                    hasBlocks = needed,
+                    onWifi = onWifi || needed,
                 )
             ) {
                 startTunnel()
@@ -322,7 +367,7 @@ class ChildAppsViewModel @Inject constructor(
     /** Reads the installed list again after a failed read. */
     fun retryApps() {
         viewModelScope.launch {
-            val read = withContext(Dispatchers.IO) { runCatching { catalog.installedApps() } }
+            val read = withContext(Dispatchers.IO) { runCatching { readApps() } }
             if (read.isSuccess) {
                 installed = read.getOrDefault(emptyList())
                 appsReadFailed = false
@@ -341,7 +386,38 @@ class ChildAppsViewModel @Inject constructor(
         rebuild()
     }
 
+    fun setShowSystem(value: Boolean) {
+        _state.update { it.copy(showSystem = value) }
+        rebuild()
+    }
+
+    /** Lifts every block the child set; the main device's and the daily caps stay. */
+    fun unblockAll() {
+        val mine = blockState.childBlocked
+        blockState = blockState.copy(childBlocked = emptySet())
+        rebuild()
+        viewModelScope.launch {
+            var next = mine
+            mine.forEach {
+                com.tarek.tekanet.service.vpn.BlockNet.set(
+                    context, it, com.tarek.tekanet.service.vpn.BlockNet.WIFI,
+                )
+                next = runCatching { preferences.changeChildBlockedApp(it, false) }.getOrDefault(next - it)
+            }
+            runCatching {
+                vpnController.rederiveSoon(com.tarek.tekanet.service.vpn.VpnController.Reason.CHILD_BLOCKS)
+            }
+            runCatching { com.tarek.tekanet.service.MonitoringService.refreshNotice(context) }
+            if (familyId.isNotBlank() && deviceId.isNotBlank() &&
+                !runCatching { sessionRepository.childDataMustNotBePublished() }.getOrDefault(false)
+            ) {
+                runCatching { childBlockRepository.publish(familyId, deviceId, next) }
+            }
+        }
+    }
+
     fun setFilter(value: Filter) {
+        pinned = null
         _state.update { it.copy(filter = value) }
         rebuild()
     }
@@ -351,7 +427,16 @@ class ChildAppsViewModel @Inject constructor(
         // The phone's own per-app cap, from the same pure rule the service cuts on, so the
         // list cannot disagree with the tunnel about which app is stopped today.
         val capBlocked = com.tarek.tekanet.domain.AppLimits.blocked(settings, bytesToday).keys
+        if (pinned == null && installed.isNotEmpty()) {
+            pinned = installed.map { it.packageName }.filter { blockState.isBlocked(it) }.toSet()
+        }
+        val first = pinned.orEmpty()
         val tiles = installed
+            // A blocked or used app is shown whatever it is.
+            .filter {
+                _state.value.showSystem || query.isNotEmpty() || !it.system ||
+                    blockState.isBlocked(it.packageName) || (bytesToday[it.packageName] ?: 0L) > 0L
+            }
             .filter { app ->
                 com.tarek.tekanet.domain.SearchText.matches(query, app.label, app.packageName)
             }
@@ -363,7 +448,8 @@ class ChildAppsViewModel @Inject constructor(
                 }
             }
             .sortedWith(
-                compareByDescending<InstalledApp> { bytesToday[it.packageName] ?: 0L }
+                compareByDescending<InstalledApp> { it.packageName in first }
+                    .thenByDescending { bytesToday[it.packageName] ?: 0L }
                     .thenBy { it.label },
             )
             .map { app ->
@@ -385,7 +471,8 @@ class ChildAppsViewModel @Inject constructor(
             it.copy(
                 tiles = tiles,
                 blockedCount = blockedCount,
-
+                totalBytes = bytesToday.values.sum(),
+                ownBlocks = blockState.childBlocked.size,
                 appsReadFailed = appsReadFailed,
                 todayMeasured = todayMeasured,
             )

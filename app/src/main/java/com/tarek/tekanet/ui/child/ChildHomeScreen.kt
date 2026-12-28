@@ -175,7 +175,8 @@ fun ChildHomeScreen(
         if (com.tarek.tekanet.domain.FilterRule.shouldStart(
                 vpnActive = state.vpnActive,
                 hasBlocks = state.hasBlocks,
-                onWifi = state.onWifi,
+                // Mobile-data blocks need the filter too; the controller decides.
+                onWifi = state.onWifi || state.hasBlocks,
             )
         ) {
             viewModel.startProtection()

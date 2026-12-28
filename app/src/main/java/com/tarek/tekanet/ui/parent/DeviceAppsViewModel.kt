@@ -52,6 +52,7 @@ class DeviceAppsViewModel @Inject constructor(
         val icons: Map<String, String> = emptyMap(),
         val usage: Map<String, AppUsage> = emptyMap(),
         val query: String = "",
+        val showSystem: Boolean = false,
         /** When this phone last reported anything, for the "this list may be old" line. */
         val lastSeenAt: Long = 0L,
         /** The list is real but the phone has gone quiet since it sent it. */
@@ -142,6 +143,11 @@ class DeviceAppsViewModel @Inject constructor(
         rebuild()
     }
 
+    fun setShowSystem(value: Boolean) {
+        _state.update { it.copy(showSystem = value) }
+        rebuild()
+    }
+
     fun refresh() {
         if (familyId.isBlank() || deviceId.isBlank()) return
         viewModelScope.launch {
@@ -160,6 +166,11 @@ class DeviceAppsViewModel @Inject constructor(
             val query = current.query.trim()
             val rows = current.apps
                 .asSequence()
+                // The same rule as the child's list; a used or searched app always shows.
+                .filter { info ->
+                    current.showSystem || query.isNotEmpty() || !info.system ||
+                        (current.usage[info.packageName]?.totalBytes ?: 0L) > 0L
+                }
                 .filter { info ->
                     com.tarek.tekanet.domain.SearchText.matches(query, info.label, info.packageName)
                 }
